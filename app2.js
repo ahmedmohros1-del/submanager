@@ -1091,8 +1091,11 @@ function aiFallback(fallback){
      إلا لو المحلي نفسه معندوش إجابة فمنزوّدش «مش فاهم» على الخطأ. */
   function suffix(){
     var local = text();
-    return local && local !== chatHelp()
-      ? "\nفجاوبتك من الجهاز:\n" + local : "";
+    /* المقارنة بقائمة ردود المساعدة نفسها، من غير ما ننادي chatHelp
+       فيستهلك رد من القائمة على الفاضي */
+    var isHelp = typeof HELP_REPLIES !== "undefined" &&
+      HELP_REPLIES.indexOf(String(local || "").trim()) >= 0;
+    return local && !isHelp ? "\nفجاوبتك من الجهاز:\n" + local : "";
   }
   return { text:text, suffix:suffix };
 }
@@ -2135,4 +2138,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-     }
+  }
