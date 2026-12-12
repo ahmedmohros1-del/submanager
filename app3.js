@@ -428,6 +428,25 @@ function prepareChatAction(a){
         " — الباقي: " + money(Math.max(0, totalDue - rPaidAmount)) };
   }
 
+  if(type === "add_expense"){
+    var expTitle = actionText(a.title, 120);
+    if(!expTitle) return actionQuestion("المصروف ده اسمه إيه؟");
+    var expAmount = actionNum(a.amount);
+    if(expAmount == null || expAmount <= 0) return actionQuestion("المصروف بمبلغ كام؟");
+    var expDate = todayStr();
+    if(actionText(a.date)){
+      expDate = validDateStr(a.date);
+      if(!expDate) return actionQuestion("تاريخ المصروف مش مفهوم، اكتبه زي 2026-12-12.");
+    }
+    var expCat = actionText(a.category, 60);
+    return { ok:true,
+      action:{ type:type, title:expTitle, category:expCat,
+        amount:expAmount, date:expDate },
+      summary:"أسجّل مصروف؟\nالاسم: " + expTitle +
+        (expCat ? "\nالتصنيف: " + expCat : "") +
+        "\nالمبلغ: " + money(expAmount) +
+        "\nالتاريخ: " + fmtDate(expDate) };
+  }
   if(type === "add_sale"){
     var saleService = actionText(a.service, 120);
     if(!saleService) return actionQuestion("البيع ده لخدمة أو باقة إيه؟");
@@ -1185,6 +1204,14 @@ function executeChatAction(action){
     return "اتجدّد اشتراك " + action.customerName + " في " + action.platformName +
       " ✅ هيخلص " + fmtDate(sub.end);
   }
+  if(action.type === "add_expense"){
+    if(!state.expenses) state.expenses = [];
+    state.expenses.push({
+      id: uid(), title: action.title, category: action.category || "",
+      date: action.date, amount: num(action.amount), notes: ""
+    });
+    return "اتسجل مصروف " + action.title + " بمبلغ " + money(action.amount) + " ✅";
+  }
   if(action.type === "add_sale"){
     if(!state.sales) state.sales = [];
     state.sales.push({
@@ -1690,6 +1717,8 @@ function chatActionProducerKeys(raw){
     pushEntityKey(keys, actionEntityKey("plan", raw.newName));
     pushEntityKey(keys, actionEntityKey("plan",
       actionText(raw.platform) + "|" + actionText(raw.newName)));
+  } else if(type === "add_expense"){
+    pushEntityKey(keys, actionEntityKey("expense", actionText(raw.title)));
   } else if(type === "add_sale"){
     pushEntityKey(keys, actionEntityKey("sale",
       actionText(raw.service) + "|" + actionText(raw.customer)));
