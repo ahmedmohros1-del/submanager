@@ -80,6 +80,16 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ error: { code: 401, message: 'API key not valid', status: 'UNAUTHENTICATED' } }));
       return;
     }
+    /* مفتاح سليم بس الحصة خلصت: 429 بكلام الحصة، مش 401 */
+    if(authHdr.indexOf('NOQUOTA') >= 0){
+      res.statusCode = 429;
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ error: { code: 429,
+        message: 'You exceeded your current quota, please check your plan and billing details. Quota exceeded for quota metric GenerateContent requests.',
+        status: 'RESOURCE_EXHAUSTED',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'RATE_LIMIT_EXCEEDED' }] } }));
+      return;
+    }
     let dbg = '';
     log.push({ gemini: isGemini, stream: !!(j && (j.stream || isGemini)), bytes: body.length,
       sysLen, dataLen, q: q.slice(0, 40), retry, text:'', url:req.url });
