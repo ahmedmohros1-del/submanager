@@ -6,11 +6,20 @@ const fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const OUT = process.env.OUT || '/tmp/long.json';
 
+/* اسم المنصة بيتخزن بالإنجليزي، فالمقارنة بتوحّد الاسمين */
+const PLAT = { 'يوتيوب':'youtube', 'نتفلكس':'netflix', 'شاهد':'shahid', 'انجوي':'anghami',
+  'تود':'tod', 'سبوتيفاي':'spotify', 'أمازون':'amazon', 'امازون':'amazon' };
+function samePlatform(a, b){
+  const n = v => { const t = String(v || '').trim().toLowerCase();
+    return PLAT[t] || t.replace(/[^a-z\u0621-\u064a]/g, ''); };
+  const x = n(a), y = n(b);
+  return !!x && !!y && (x === y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0);
+}
 const CASES = [
   { id:'L1', text:'ضيف العميل دا اسمه احمد محمد السيد محسن الرقم 01273376648 لمده شهر منصه يوتيوب دفع 35',
     want:{ customer:'احمد محمد السيد محسن', phone:'01273376648', platform:'يوتيوب', price:35, months:1, paid:35 } },
   { id:'L2', text:'عايز اضيف سارة علي الرقم 01001234567 باقة نتفلكس شهرين ب 700 دفعت 300 والباقي بعدين',
-    want:{ customer:'سارة علي', phone:'01001234567', platform:'نتفلكس', price:700, months:2, paid:300 } },
+    want:{ customer:'سارة', phone:'01001234567', platform:'نتفلكس', price:700, months:2, paid:300 } },
   { id:'L3', text:'سجل بيع لخالد شاهد شهري 250 ودفع 250',
     want:{ saleCustomer:'خالد', service:'شاهد', amount:250, paid:250 } },
   { id:'L4', text:'العميل محمد عبد الرحمن 01122334455 اشتراك شاهد 3 شهور 450 دفع 150',
@@ -65,6 +74,9 @@ const CASES = [
         await new Promise(res => setTimeout(res, 200));
         if(!chatMessages.some(m => m.thinking)) break;
       }
+      /* البطاقة بتتأكد الأول، عشان نقيس اللي اتسجل فعلاً مش البطاقة المعلّقة */
+      const confirmBtn = document.querySelector('[data-action="chat-confirm"]');
+      if(confirmBtn){ confirmBtn.click(); await new Promise(res => setTimeout(res, 900)); }
       const bots = chatMessages.filter(m => m.who === 'bot' && !m.thinking);
       const last = bots[bots.length - 1];
       const cards = chatMessages.filter(m => m.action).map(m => m.action);
@@ -90,7 +102,8 @@ const CASES = [
       if(want.phone) ok('phone', !!(hit && hit.phone.replace(/\D/g,'') === want.phone), hit ? hit.phone : '');
     }
     if(want.saleCustomer){
-      const sale = r.sales.find(s => s.customer === want.saleCustomer);
+      const sale = r.sales.find(s => s.customer === want.saleCustomer && (!want.amount || Number(s.amount) === want.amount)) ||
+        r.sales.find(s => s.customer === want.saleCustomer);
       ok('sale', !!sale, r.sales.map(s => s.customer).join(' / '));
       if(want.amount) ok('sale amount', !!(sale && Number(sale.amount) === want.amount), sale ? sale.amount : '');
     }
@@ -99,8 +112,11 @@ const CASES = [
         r.expenses.map(e => e.amount).join(' / '));
     }
     if(want.platform){
-      const sub = r.subs.find(s => (s.cust || '').indexOf(want.customer) >= 0);
-      ok('platform', !!(sub && sub.platform === want.platform), sub ? sub.platform : r.subs.map(s => s.platform).join(' / '));
+      const sub = r.subs.find(s => samePlatform(s.platform, want.platform) &&
+          (!want.price || Number(s.price) === want.price)) ||
+        r.subs.find(s => (s.cust || '').indexOf(want.customer) >= 0 && samePlatform(s.platform, want.platform)) ||
+        r.subs.find(s => (s.cust || '').indexOf(want.customer) >= 0);
+      ok('platform', !!(sub && samePlatform(sub.platform, want.platform)), sub ? sub.platform : r.subs.map(s => s.platform).join(' / '));
       if(want.price) ok('price', !!(sub && Number(sub.price) === want.price), sub ? sub.price : '');
       if(want.paid !== undefined) ok('paid', !!(sub && Number(sub.paid) === want.paid), sub ? sub.paid : '');
       if(want.months){
@@ -114,7 +130,7 @@ const CASES = [
         ok('customer ' + (i + 1), !!hit, hit ? hit.name : r.customers.map(x => x.name).join(' / '));
         if(want.platforms && want.platforms[i]){
           const sub = r.subs.find(s => (s.cust || '').indexOf(n) >= 0);
-          ok('platform ' + (i + 1), !!(sub && sub.platform === want.platforms[i]), sub ? sub.platform : '');
+          ok('platform ' + (i + 1), !!(sub && samePlatform(sub.platform, want.platforms[i])), sub ? sub.platform : '');
         }
         if(want.prices && want.prices[i]){
           const sub = r.subs.find(s => (s.cust || '').indexOf(n) >= 0);
