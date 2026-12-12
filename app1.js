@@ -1,3 +1,4 @@
+
 "use strict";
 /* SubManager — بسيط: حساباتي الرئيسية + عملائي.
    البيانات مشفرة على الجهاز: AES-256-GCM، والمفتاح ملفوف
@@ -1457,6 +1458,41 @@ function answerQuestion(raw){
         : "مش مسجل رقم لـ " + phoneCust.name + " لسه.";
     }
     return "رقم مين؟";
+  }
+
+  /* الفلوس: من نفس حساب شاشة المالية بالظبط (مبيعات − مصروفات = ربح) */
+  if(typeof financeTotals === "function" &&
+     hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح",
+       "صافي","ايراد","دخل","دخلت","كسبت"])){
+    /* «الشهر ده» في الفلوس معناها الشهر كله من أوله، مش من النهارده،
+       عشان تتفق مع شاشة المالية. */
+    var finRange;
+    if(hasAny(q, ["الشهر اللي فات","الشهر الماضي","الشهر اللي فاتت"]))
+      finRange = financeRange("last");
+    else if(hasAny(q, ["كل الفتره","كل الفترة","من الاول","من أول","طول الفتره"]))
+      finRange = financeRange("all");
+    else if(hasAny(q, ["الشهر","شهر"]) &&
+            !hasAny(q, ["النهارده","النهاردة","امبارح","يوم"]))
+      finRange = financeRange("month");
+    else if(range && range.from)
+      finRange = { from:range.from, to:range.to, label:range.label || "" };
+    else
+      finRange = financeRange("month");
+    var fin = financeTotals(finRange);
+    var finLabel = finRange.label || "الفترة دي";
+    var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
+    var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
+    var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
+    rememberCtx({ intent:"income", range:finRange });
+    if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
+      return "المبيعات " + money(fin.sales) + " − المصروفات " + money(fin.expTotal) +
+        " = الربح " + money(fin.profit) + " (" + finLabel + ").";
+    if(wantsExpNow && !wantsSalesNow)
+      return "مصروفات " + finLabel + ": " + money(fin.expTotal) +
+        ". والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".";
+    return "مبيعات " + finLabel + ": " + money(fin.sales) +
+      "، اتدفع منها " + money(fin.paid) + "، والباقي على العملاء " + money(fin.owed) +
+      ". والمصروفات " + money(fin.expTotal) + "، فالربح " + money(fin.profit) + ".";
   }
 
   /* دخل / مبيعات */
