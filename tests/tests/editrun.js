@@ -142,21 +142,69 @@ const OUT = process.env.OUT || '/tmp/edit.json';
   check('subscription: marked paid at the new price', Number(subAfter.paid) === 450, subAfter.paid);
   check('subscription: plan cost still flows to the subscription', Number(subAfter.cost) === 100, subAfter.cost);
 
-  /* ---------- 4) هل فيه أي شاشة تعدّل خطة (باقة)؟ ---------- */
-  const planUi = await p.evaluate(() => {
-    const found = [];
-    ['edit-plan','add-plan','edit-platform','add-platform'].forEach(a => {
-      if(document.querySelector('[data-action="' + a + '"]')) found.push(a);
-    });
-    goto('settings'); 
-    ['edit-plan','add-plan','edit-platform','add-platform'].forEach(a => {
-      if(document.querySelector('[data-action="' + a + '"]')) found.push(a + '@settings');
-    });
-    return found;
+  /* ---------- 4) تعديل باقة (خطة) من الإعدادات ---------- */
+  await p.evaluate(() => { goto('settings'); });
+  await sleep(500);
+  const openedPlan = await p.evaluate(() => {
+    const b = document.querySelector('[data-action="edit-plan"][data-id="pl1"]');
+    if(!b) return false;
+    b.click(); return true;
   });
-  /* لحد ما يبقى فيه محرر باقات، الشاشة مفيش فيها أي زرار يعدّل خطة،
-     وده اللي بنقيسه دلوقتي: الفحص ده بيتقلب لما المحرر يتضاف. */
-  check('plans: no edit control exists yet (known gap, flip when added)', planUi.length === 0, planUi.join(',') || 'none found');
+  await sleep(400);
+  check('plan: edit form opens from settings', openedPlan);
+  const filledPlan = await p.evaluate(() => {
+    const f = document.querySelector('form[data-form="plan"]');
+    if(!f) return false;
+    f.querySelector('[name="planName"]').value = 'شهري';
+    f.querySelector('[name="price"]').value = '500';
+    f.querySelector('[name="cost"]').value = '120';
+    f.requestSubmit();
+    return true;
+  });
+  check('plan: edit form submits', filledPlan);
+  await sleep(900);
+  const priceBeforePlan = await p.evaluate(() => state.subscriptions.filter(x => x.id === 's1')[0].price);
+  const planAfter = await p.evaluate(() => {
+    const pl = state.platforms.filter(x => x.id === 'p1')[0];
+    const plan = (pl.plans || []).filter(x => x.id === 'pl1')[0];
+    const s1 = state.subscriptions.filter(x => x.id === 's1')[0];
+    const fin = financeTotals(financeRange('month'));
+    return { price:plan && plan.price, cost:plan && plan.cost, name:plan && plan.name,
+      subCost:s1 && s1.cost, subPrice:s1 && s1.price, finCost:fin.costTotal,
+      shown: document.body.innerText.indexOf('السعر 500') >= 0 };
+  });
+  check('plan: new price saved', Number(planAfter.price) === 500, planAfter.price);
+  check('plan: new cost saved', Number(planAfter.cost) === 120, planAfter.cost);
+  check('plan: the settings list shows the new price', planAfter.shown);
+  check('plan: the subscription on that plan takes the new cost', Number(planAfter.subCost) === 120, planAfter.subCost);
+  check('plan: the customer price on that subscription is not changed',
+    Number(planAfter.subPrice) === Number(priceBeforePlan), planAfter.subPrice + ' vs ' + priceBeforePlan);
+  check('plan: the finance cost line follows the plan cost', Number(planAfter.finCost) === 120, planAfter.finCost);
+
+  /* باقة جديدة على منصة جديدة من نفس الشاشة */
+  const addedPlan = await p.evaluate(() => {
+    const btns = Array.prototype.slice.call(document.querySelectorAll('[data-action="add-plan"]'));
+    const b = btns.filter(x => !x.getAttribute('data-platform'))[0] || btns[0];
+    if(!b) return false;
+    b.click();
+    const f = document.querySelector('form[data-form="plan"]');
+    if(!f) return false;
+    f.querySelector('[name="platform"]').value = 'Shahid';
+    f.querySelector('[name="planName"]').value = 'سنة';
+    f.querySelector('[name="price"]').value = '900';
+    f.querySelector('[name="cost"]').value = '500';
+    f.requestSubmit();
+    return true;
+  });
+  await sleep(900);
+  const newPlan = await p.evaluate(() => {
+    const pl = state.platforms.filter(x => normalizeChatText(x.name) === normalizeChatText('Shahid'))[0];
+    const plan = pl ? (pl.plans || [])[0] : null;
+    return { found:!!pl, name:plan && plan.name, price:plan && plan.price, cost:plan && plan.cost };
+  });
+  check('plan: a new platform and plan can be added', addedPlan && newPlan.found, JSON.stringify(newPlan));
+  check('plan: the new plan keeps its price and cost',
+    newPlan.name === 'سنة' && Number(newPlan.price) === 900 && Number(newPlan.cost) === 500, JSON.stringify(newPlan));
 
   /* ---------- 5) الإحفظ فعلاً بعد إعادة تحميل ---------- */
   await p.reload({ waitUntil:'load' });
@@ -164,11 +212,15 @@ const OUT = process.env.OUT || '/tmp/edit.json';
   await login();
   await sleep(1500);
   const afterReload = await p.evaluate(() => {
+    const pl = state.platforms.filter(x => x.id === 'p1')[0];
+    const plan = (pl.plans || []).filter(x => x.id === 'pl1')[0];
+    const s1 = state.subscriptions.filter(x => x.id === 's1')[0];
     const c = state.customers.filter(x => x.id === 'c1')[0];
     const a = state.accounts.filter(x => x.id === 'a1')[0];
     const s = state.subscriptions.filter(x => x.id === 's1')[0];
     return { cName:c && c.name, cPhone:c && c.phone, aName:a && a.name,
-      aSeats:a && a.seats, aCost:a && a.renewalCost, sPrice:s && s.price };
+      aSeats:a && a.seats, aCost:a && a.renewalCost, sPrice:s && s.price,
+      planPrice:plan && plan.price, planCost:plan && plan.cost, subCost:s1 && s1.cost };
   });
   check('reload: customer name persisted', afterReload.cName === 'خالد محمد', afterReload.cName);
   check('reload: customer phone persisted', afterReload.cPhone === '01099998888', afterReload.cPhone);
@@ -176,6 +228,9 @@ const OUT = process.env.OUT || '/tmp/edit.json';
   check('reload: account seats persisted', Number(afterReload.aSeats) === 5, afterReload.aSeats);
   check('reload: account renewal cost persisted', Number(afterReload.aCost) === 120, afterReload.aCost);
   check('reload: subscription price persisted', Number(afterReload.sPrice) === 450, afterReload.sPrice);
+  check('reload: plan price persisted', Number(afterReload.planPrice) === 500, afterReload.planPrice);
+  check('reload: plan cost persisted', Number(afterReload.planCost) === 120, afterReload.planCost);
+  check('reload: subscription cost persisted', Number(afterReload.subCost) === 120, afterReload.subCost);
 
   const pass = results.filter(r => r.ok).length;
   console.log('EDIT RUN', pass + '/' + results.length, 'PASS', results.filter(r=>r.ok).length, 'FAIL', results.length - pass);
