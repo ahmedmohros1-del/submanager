@@ -28,7 +28,7 @@ function financeSalesRows(){
   (state.sales || []).forEach(function(s){
     rows.push({ kind:"manual", id:s.id, date:s.date || "",
       customer:s.customerName || "", service:s.service || "",
-      amount:num(s.amount), paid:num(s.paid), notes:s.notes || "" });
+      amount:num(s.amount), paid:num(s.paid), cost:0, notes:s.notes || "" });
   });
   state.subscriptions.forEach(function(s){
     var cust = findCustomer(s.customerId);
@@ -38,14 +38,16 @@ function financeSalesRows(){
     if(!hist.length){
       if(s.start)
         rows.push({ kind:"sub", id:s.id, date:s.start, customer:name,
-          service:plat, amount:num(s.price), paid:num(s.paid), notes:"" });
+          service:plat, amount:num(s.price), paid:num(s.paid),
+          cost:num(s.cost), notes:"" });
       return;
     }
     hist.forEach(function(h, i){
       if(String(h.type || "") === "دفع") return;
       rows.push({ kind:"sub", id:s.id + "-" + i, date:h.date || "",
         customer:name, service:plat + (h.type ? " · " + h.type : ""),
-        amount:num(h.price), paid:num(h.paid), notes:"" });
+        amount:num(h.price), paid:num(h.paid),
+        cost:(h.cost != null ? num(h.cost) : num(s.cost)), notes:"" });
     });
   });
   return rows.sort(function(a, b){
@@ -69,9 +71,28 @@ function financeTotals(range){
     return a.date < b.date ? 1 : -1;
   });
   var expTotal = expenses.reduce(function(sum, e){ return sum + expenseAmount(e); }, 0);
+  /* تكلفة الاشتراكات: اللي بيدفعه للمزوّد ومسجّل على الاشتراك نفسه.
+     لو هو كمان سجّل دفعة للمزوّد كمصروف بإيده، بنخصمها من السطر ده
+     بدل ما تتخصم مرتين — المصروف بيتحسب في المصروفات، والسطر بيغطي
+     الباقي بس. */
+  var costRaw = 0;
+  rows.forEach(function(r){ costRaw += num(r.cost); });
+  var platformWords = [];
+  try{
+    (state.platforms || []).forEach(function(pl){ platformWords.push(normalizeChatText(pl.name)); });
+  }catch(e){}
+  var providerLike = 0;
+  expenses.forEach(function(e){
+    var txt = normalizeChatText((e.title || "") + " " + (e.category || "") + " " + (e.notes || ""));
+    var hit = /اشتراك|اشتراكات|تكلفه|تكلفة|سعر الشرا/.test(txt);
+    platformWords.forEach(function(w){ if(w && txt.indexOf(w) >= 0) hit = true; });
+    if(hit) providerLike += expenseAmount(e);
+  });
+  var costTotal = Math.max(0, costRaw - providerLike);
   return { range: range, rows: rows, sales: sales, paid: paid,
     owed: Math.max(0, sales - paid), expenses: expenses,
-    expTotal: expTotal, profit: sales - expTotal };
+    expTotal: expTotal, costRaw: costRaw, providerLike: providerLike,
+    costTotal: costTotal, profit: sales - expTotal - costTotal };
 }
 function financePeriodBar(){
   var opts = [["month", "الشهر ده"], ["last", "الشهر اللي فات"], ["all", "كل الفترة"]];
@@ -121,11 +142,16 @@ function viewFinance(){
     '<div class="counts" style="margin:0">' +
       '<div class="count-box"><div class="num">' + esc(money(t.sales)) + '</div><div class="lbl">المبيعات</div></div>' +
       '<div class="count-box"><div class="num">' + esc(money(t.expTotal)) + '</div><div class="lbl">المصروفات</div></div>' +
+      '<div class="count-box"><div class="num">' + esc(money(t.costTotal)) + '</div><div class="lbl">تكلفة الاشتراكات</div></div>' +
       '<div class="count-box"><div class="num" style="color:' + (t.profit < 0 ? "var(--red)" : "var(--brand)") + '">' +
         esc(money(t.profit)) + '</div><div class="lbl">الربح</div></div>' +
     "</div>" +
     '<p class="meta" style="margin:10px 0 0">المبيعات ' + esc(money(t.sales)) + " − المصروفات " +
-      esc(money(t.expTotal)) + " = الربح " + esc(money(t.profit)) + "</p>" +
+      esc(money(t.expTotal)) + " − تكلفة الاشتراكات " + esc(money(t.costTotal)) +
+      " = الربح " + esc(money(t.profit)) + "</p>" +
+    '<p class="meta" style="margin:6px 0 0">تكلفة الاشتراكات = سعر الشرا المسجّل على كل اشتراك' +
+      (t.providerLike > 0 ? " بعد خصم " + esc(money(t.providerLike)) + " سجلتها بنفسك في المصروفات (مش بتتخصم مرتين)" : "") +
+      ".</p>" +
   "</div>";
 
   html += '<div class="section-head"><h2>المبيعات (' + t.rows.length + ')</h2>' +
@@ -244,10 +270,10 @@ function aiFinanceFacts(){
     return { name:k, amount:expByCat[k] };
   }).sort(function(a,b){ return b.amount - a.amount; })[0] || null;
   return {
-    month: { sales:m.sales, expenses:m.expTotal, profit:m.profit, paid:m.paid, owed:m.owed, rows:m.rows.length },
-    lastMonth: { sales:lm.sales, expenses:lm.expTotal, profit:lm.profit },
-    thisWeek: { sales:w.sales, expenses:w.expTotal, profit:w.profit },
-    lastWeek: { sales:lw.sales, expenses:lw.expTotal, profit:lw.profit },
+    month: { sales:m.sales, expenses:m.expTotal, cost:m.costTotal, profit:m.profit, paid:m.paid, owed:m.owed, rows:m.rows.length },
+    lastMonth: { sales:lm.sales, expenses:lm.expTotal, cost:lm.costTotal, profit:lm.profit },
+    thisWeek: { sales:w.sales, expenses:w.expTotal, cost:w.costTotal, profit:w.profit },
+    lastWeek: { sales:lw.sales, expenses:lw.expTotal, cost:lw.costTotal, profit:lw.profit },
     topDebtors: topDebtors,
     topPayer: topPayer,
     topExpense: topExpense,
