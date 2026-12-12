@@ -333,3 +333,86 @@ function aiFinanceFacts(){
     salesAll: financeTotals(financeRange("all"))
   };
 }
+
+/* ---------- سجل الحالات (تدريب محلي) ----------
+   كل مرة البوت يسأل سؤال توضيحي عشان يكمّل، وكل بطاقة أحمد بيلغيها،
+   بتتسجل هنا: كلامه، رد البوت، وحالة البطاقة. آخر 200 حالة بس،
+   والسجل جوه بيانات التطبيق المشفّرة على الجهاز — مفيش حاجة بتتبعت
+   لأي مكان لوحده؛ التصدير بيحصل لما هو يدوس الزرار. */
+var CASE_LOG_MAX = 200;
+function caseLogList(){
+  return (state && Array.isArray(state.cases)) ? state.cases : [];
+}
+function caseLogAdd(kind, entry){
+  try{
+    if(!state) return;
+    if(!Array.isArray(state.cases)) state.cases = [];
+    var rec = entry || {};
+    rec.kind = kind;
+    rec.at = new Date().toISOString();
+    state.cases.push(rec);
+    if(state.cases.length > CASE_LOG_MAX) state.cases = state.cases.slice(-CASE_LOG_MAX);
+    if(typeof persist === "function") persist().catch(function(){});
+  }catch(e){}
+}
+/* آخر رسالة كتبها هو قبل البطاقة/الرد */
+function caseLogUserBefore(msg){
+  var idx = chatMessages.indexOf(msg);
+  if(idx < 0) idx = chatMessages.length;
+  for(var i = idx - 1; i >= 0; i--){
+    var m = chatMessages[i];
+    if(m && m.who === "user" && !m.thinking) return String(m.text || "");
+  }
+  return "";
+}
+/* البوت سأل سؤال توضيحي؟ (تحية أو قائمة مساعدة مش سؤال توضيحي) */
+function caseLogAsk(text, source){
+  try{
+    var t = String(text || "");
+    if(!t || (t.indexOf("؟") < 0 && t.indexOf("?") < 0)) return;
+    if(source === "greeting" || source === "opener") return;
+    for(var i = 0; i < HELP_REPLIES.length; i++) if(HELP_REPLIES[i] === t) return;
+    var lastUser = null;
+    for(var j = chatMessages.length - 1; j >= 0; j--){
+      var m = chatMessages[j];
+      if(m && m.who === "user" && !m.thinking){ lastUser = m; break; }
+    }
+    if(!lastUser) return;
+    var q = normalizeChatText(lastUser.text);
+    if(typeof isChatGreeting === "function" && isChatGreeting(q)) return;
+    caseLogAdd("clarify", { message:String(lastUser.text || ""), reply:t,
+      card:null, source:source || "local" });
+  }catch(e){}
+}
+/* البطاقة اللي اتلغت */
+function caseLogCancel(msg){
+  try{
+    if(!msg) return;
+    var act = msg.action || null;
+    caseLogAdd("cancel", {
+      message: caseLogUserBefore(msg),
+      reply: String(msg.preparedSummary || msg.text || ""),
+      card: { type: act && act.type ? act.type : "", state: msg.actionState || "",
+        summary: String(msg.preparedSummary || ""), action: act }
+    });
+  }catch(e){}
+}
+/* فحص الرسائل الجديدة بعد كل رسم: أي رد سؤال لسه متسجلش بيتسجل مرة واحدة */
+function caseLogScan(){
+  try{
+    chatMessages.forEach(function(m){
+      if(!m || m.who !== "bot" || m.action || m.thinking || m.__caseLogged) return;
+      m.__caseLogged = true;
+      if(!m.opener) caseLogAsk(m.text, m.source);
+    });
+  }catch(e){}
+}
+function exportCases(){
+  var list = caseLogList();
+  if(!list.length){ toast("مفيش حالات مسجلة لسه"); return; }
+  var payload = { app:"SubManager", type:"cases", version:1,
+    exportedAt:new Date().toISOString(), count:list.length, cases:list };
+  downloadFile(JSON.stringify(payload, null, 2),
+    "submanager-cases-" + todayStr() + ".json", "application/json");
+  toast("نزّلت " + list.length + " حالة");
+}
