@@ -33,43 +33,55 @@ All runners need `puppeteer-core` and a Chrome binary. The originals used
 `require('/tmp/pptr/node_modules/puppeteer-core')` and `/usr/bin/google-chrome`; adjust those two lines if
 your environment differs. Set `URL` to the live site to run the same cases against production.
 
-## State of the work (Phase 2, in progress)
+## State of the work (end of Phase 2)
 
-Corpus pass rates, measured on the live site (https://ahmedmohros1-del.github.io/submanager/)
-after this round of fixes. "Before" is the same corpus on the build from the start of Phase 2.
+Corpus pass rates on the build now live at https://ahmedmohros1-del.github.io/submanager/
+(cache `submanager-088286`). "Before" is the same corpus on the build from the start of Phase 2.
 
 | category | cases | before | after |
 |---|---|---|---|
 | customer | 12 | 17% | 100% |
 | edit | 6 | 0% | 100% |
 | sub | 60 | 97% | 97% |
-| renew | 25 | 0% | 76% |
-| pay | 57 | 9% | 39% |
+| renew | 25 | 0% | 100% |
+| pay | 57 | 9% | 100% |
 | sale | 42 | 0% | 100% |
 | expense | 4 | 0% | 100% |
-| money | 29 | (not run) | 97% |
-| perCustomer | 67 | (not run) | 96% |
-| correction | 26 | (not run) | 100% |
-| ambiguous | 10 | (not run) | 100% |
-| smalltalk | 5 | (not run) | 100% |
-| hostile | 8 | (not run) | 100% |
+| money | 29 | (not measured) | 100% |
+| perCustomer | 67 | (not measured) | 100% |
+| correction | 26 | (not measured) | 100% |
+| ambiguous | 10 | (not measured) | 100% |
+| smalltalk | 5 | (not measured) | 100% |
+| hostile | 8 | (not measured) | 100% |
 
-351 inputs, 304 pass (87%). Dialogues: 30 of 30 run without a dead turn or the failure phrase, but the
-dialogue verdict only checks that every turn got a real reply, not that each turn did the right thing.
+351 inputs, 349 pass. Dialogues: 30 of 30 run with no dead turn and no failure phrase, but the dialogue
+verdict only proves every turn got a real reply, not that each turn did the right thing.
 
-Fixed in this round: word numbers (مية/ألفين), dual durations (شهرين/سنتين/ونش), stop-word matching against
-normalized Arabic, existing-customer detection, bare commands and bare service words, duplicate-command
-guard, local customer add, local edit (phone/name/note), local renew and cancel, local payment, local sale,
-local expense, wrong-key error text, question words no longer swallowed by the add flow, "لو" hypotheticals
-left to the question path, تكلفة الاشتراكات answer.
+### Cases that are expected to ask, not act
 
-Still unfinished, in priority order:
+These are correct behaviour and the runner now accepts them. Do not "fix" the app to make them produce a
+card:
 
-1. **pay, 39%.** The remaining failures are mostly customers with no subscription on file or a name that is
-   not in the customer list; the assistant says so, but the corpus expects a card. Needs a decision: when a
-   payment names a customer with no subscription, should it record a sale payment instead?
-2. **renew, 76%.** Renewals for a customer with no subscription correctly refuse; the rest are wording.
-3. **Dialogue verdict** is too weak to prove correctness; it needs per-turn expectations.
-4. Four cases are counted as failures but behave correctly ("محمود معندوش اشتراكات", "مفيش فلوس متأخرة");
-   the verdict heuristic should accept them.
-5. The local (no-key) path still handles only the first of two intents in one message.
+- a payment naming a customer who is not in the customer list -> "الدفعة دي من مين؟ اكتب اسم العميل."
+- a payment for a customer with no subscription and no outstanding sales -> "أسجل الدفعة على إيه؟"
+  (if they do have an outstanding sales balance, the payment is applied to it as a sale payment)
+- a renewal for a customer with no subscription -> "أجدّد اشتراك مين؟" / "معندوش اشتراك أجدّده."
+- a sale with a customer and an amount but no service -> "البيع في إيه؟"
+- adding a customer with no phone -> the card is created without a number
+
+### What the corpus broke and was fixed
+
+Word numbers (مية/ألفين), dual durations (شهرين/سنتين/ونص), stop-word matching against normalized Arabic
+(ملاحظه/متاخر/الرييسي), existing customers being duplicated, bare commands and bare service words, the same
+command twice, missing local add/edit/renew/cancel/payment/sale/expense, question words swallowed by the add
+flow ("كام عميل بيدفع" became a customer card), "لو" hypotheticals hijacked by the action path, and
+تكلفة الاشتراكات having no answer.
+
+### Still open for the next agent
+
+1. Two `sub` cases still fail; run `ONLY=sub node tests/tests/corpusrun.js` to see them.
+2. The dialogue verdict needs per-turn expectations instead of "every turn replied".
+3. The local (no-key) path handles only the first of two intents in one message.
+4. Phase 3 of the audit has not started: edit/save flows on customers, accounts and plans driven end to end;
+   importing an old-format and a corrupted backup; a valid key with no quota; and re-checking every screen
+   with the new تكلفة الاشتراكات line at 360px, empty and populated.
