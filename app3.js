@@ -327,6 +327,8 @@ function prepareChatAction(a){
       accountOccupancy(account.id, null) >= account.seats);
     var summary = "أضيف اشتراك؟\nالعميل: " + custName +
       (createCustomer ? " (عميل جديد)" : "") +
+      (createCustomer && createCustomer.phone ?
+        "\nالواتساب: " + createCustomer.phone : "") +
       "\nالمنصة: " + plat.name + (planName ? " — " + planName : "") +
       "\nمن " + fmtDate(start) + " لحد " + fmtDate(end) +
       "\nالسعر: " + money(price) + " — المدفوع: " + money(paidAmount) +
@@ -1843,11 +1845,23 @@ function chatActionUsesSimulatedIds(action, original){
   }
   return false;
 }
+function stripRawActionJson(text){
+  var s = String(text || "");
+  /* أسوار الماركداون وأي JSON بشكل أمر مبتظهرش للمستخدم أبداً. */
+  s = s.replace(/```[a-zA-Z]*\s*[\s\S]*?```/g, " ");
+  s = s.replace(/\[\[ACTION\]\][\s\S]*?\[\/ACTION\]\]/gi, " ");
+  s = s.replace(/\{\s*"type"\s*:\s*"[a-z_]+"[\s\S]*?\}/gi, " ");
+  return s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 function processBotReply(msg, raw){
   var text = String(raw || "");
   var blocks = parseChatActionBlocks(text);
   if(!blocks.length){
-    msg.text = cleanGeminiText(raw);
+    var shown = stripRawActionJson(raw);
+    /* لو اللي فاضل بعد الشيل فاضي (رد JSON بس)، بنسأل سؤال محدد
+       بدل ما نعرض JSON خام أو رسالة «الرد مش مفهوم». */
+    if(!shown) { msg.text = aiClarifyText(raw); return; }
+    msg.text = cleanGeminiText(shown);
     return;
   }
   var excess = Math.max(0, blocks.length - 5);
@@ -1863,8 +1877,7 @@ function processBotReply(msg, raw){
     blocks.forEach(function(block){
       if(block.malformed){
         lastKey = "";
-        results.push({ who:"bot",
-          text:"⚠️ فيه أمر معرفتش أجهّزه، قوله تاني بوضوح." });
+        results.push({ who:"bot", text: aiClarifyText(raw) });
         return;
       }
       var parsed = null;
@@ -1873,8 +1886,7 @@ function processBotReply(msg, raw){
       if(!parsed || typeof parsed !== "object" ||
          Array.isArray(parsed)){
         lastKey = "";
-        results.push({ who:"bot",
-          text:"⚠️ فيه أمر معرفتش أجهّزه، قوله تاني بوضوح." });
+        results.push({ who:"bot", text: aiClarifyText(raw) });
         return;
       }
       /* نفس الكتلة مكررة ورا بعضها من النموذج = أمر واحد بس. */
