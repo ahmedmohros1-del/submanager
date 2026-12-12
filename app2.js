@@ -1292,6 +1292,9 @@ function askAi(placeholder, fallback){
    («مده شهر»، «١٠٠»، «سوبتيفاي») يكمّل نفس الأمر بدل ما يبدأ من
    الأول. */
 var aiPendingAdd = null;
+/* دفعة اترصد إنها مش على اشتراك: بنسأل صاحبها على إيه، وبنفتكرها
+   عشان الرد اللي بعده يكمّل نفس الدفعة بدل ما تبدأ من الأول. */
+var aiPendingPay = null;
 
 var AI_SERVICE_WORDS = [
   ["سبوتيفاي","سوبتيفاي","سبوتفاي","سبوتيفاى","spotify","اسبتيفاي"], "Spotify",
@@ -1408,6 +1411,8 @@ function aiAddFields(text){
     if(!w || STOP[w]) return;
     if(/^\d+$/.test(w)) return;
     if(/^01\d{9}$/.test(w)) return;
+    /* «لخالد» = خالد: اللام بتاعة الجر مش جزء من الاسم */
+    if(/^ل./.test(w) && aiCustomerByName(w.slice(1))) w = w.slice(1);
     nameWords.push(w);
   });
   if(nameWords.length >= 1 && nameWords.length <= 5)
@@ -1476,6 +1481,46 @@ function aiDurationMonths(q){
   if(/(^|\s)شهر(\s|$)/.test(q)) return 1;
   return null;
 }
+/* عميل بالاسم بالظبط زي ما هو مسجل. */
+function aiCustomerByName(name){
+  var n = normalizeChatText(name || "");
+  if(!n) return null;
+  try{
+    return (state.customers || []).filter(function(c){
+      return normalizeChatText(c.name) === n;
+    })[0] || null;
+  }catch(e){ return null; }
+}
+/* مبيعات العميل اللي عليها باقي. */
+function aiOpenSalesFor(cust){
+  try{
+    return (state.sales || []).filter(function(x){
+      if(Number(x.amount || 0) - Number(x.paid || 0) <= 0) return false;
+      return normalizeChatText(x.customerName || "") === normalizeChatText(cust.name);
+    });
+  }catch(e){ return []; }
+}
+/* اسم العميل من جملة فيها فعل دفع أو تجديد: بنشيل الأفعال والكلام
+   الزايد من اللي aiAddFields طلعه. بترجع "" لو اللي فاضل مش اسم. */
+function aiNameFromText(q, noiseList){
+  var f = aiAddFields(q);
+  if(!f.name) return "";
+  var noise = {};
+  (noiseList || []).forEach(function(w){ noise[normalizeChatText(w)] = 1; });
+  var out = f.name.split(/\s+/).filter(function(w){
+    return w && !noise[normalizeChatText(w)];
+  });
+  if(!out.length || out.length > 3) return "";
+  return out.join(" ");
+}
+/* آخر بطاقة ظهرت في المحادثة (بتفيد إن الرد الجاي يكمّل عليها). */
+function aiLastActionCard(){
+  for(var i = chatMessages.length - 1; i >= 0; i--){
+    var m = chatMessages[i];
+    if(m && m.action) return m;
+  }
+  return null;
+}
 function aiEmitAction(act){
   var msg = { who:"bot", text:"" };
   chatMessages.push(msg);
@@ -1488,13 +1533,77 @@ function aiTryLocalAction(text){
   /* «لو» سؤال افتراضي، و«كام/مين/ايه» أسئلة: مكانها الإجابة مش الأمر */
   if(/^(لو|اذا|إذا)(\s|$)/.test(q)) return false;
   if(/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)) return false;
+  /* دفعة معلّقة: الرد اللي بعده بيحدد الدفعة دي على إيه. */
+  if(aiPendingPay){
+    var pp = aiPendingPay;
+    var ppSvc = aiMatchService(q);
+    var ppAmt = q.match(/(\d{2,6})/);
+    var ppNo = /^(لا|لأ|لاء|بلاش|خلاص|الغيه|ألغيه|سيبه|سيب)(\s|$)/.test(q);
+    var ppYes = /^(اه|ايوه|أيوه|ايوة|تمام|ماشي|اكيد|أكيد|طبعا|ضيفه|أضيفه|اضيفه|ضيفوا|اعمل كده)(\s|$)/.test(q);
+    if(ppNo){
+      aiPendingPay = null;
+      chatMessages.push({ who:"bot", text:"تمام، مسجلتش أي حاجة." });
+      renderChatMessages();
+      return true;
+    }
+    if(ppSvc && ppAmt){
+      aiPendingPay = null;
+      var ppReply = "";
+      if(pp.isNew)
+        ppReply += "[[ACTION]]" + JSON.stringify({ type:"add_customer", name:pp.customer, phone:"" }) + "[[/ACTION]]";
+      ppReply += "[[ACTION]]" + JSON.stringify({ type:"add_sale", customer:pp.customer,
+        service:ppSvc + " شهري", amount:parseInt(ppAmt[1], 10), paidAmount:pp.amount }) + "[[/ACTION]]";
+      var ppMsg = { who:"bot", text:"" };
+      chatMessages.push(ppMsg);
+      processBotReply(ppMsg, ppReply);
+      renderChatMessages();
+      return true;
+    }
+    if(ppYes){
+      aiPendingPay = { customer:pp.customer, amount:pp.amount, isNew:false };
+      if(pp.isNew){
+        var ppc = { who:"bot", text:"" };
+        chatMessages.push(ppc);
+        processBotReply(ppc, "[[ACTION]]" + JSON.stringify({ type:"add_customer", name:pp.customer, phone:"" }) + "[[/ACTION]]");
+        chatMessages.push({ who:"bot", text:pp.customer + " اتضاف ✅ الدفعة دي على إيه؟ اكتب الخدمة والسعر." });
+      } else {
+        chatMessages.push({ who:"bot", text:pp.customer + " الدفعة دي على إيه؟ اكتب الخدمة والسعر." });
+      }
+      renderChatMessages();
+      return true;
+    }
+    aiPendingPay = null;
+  }
   var known = aiKnownCustomerIn(q);
   var dur = aiDurationMonths(q);
 
+  /* «شهرين» لوحدها بعد بطاقة تجديد: المدة تتعدّل على نفس البطاقة */
+  if(dur && !known && q.split(/\s+/).filter(Boolean).length <= 2){
+    var lastR = aiLastActionCard();
+    if(lastR && lastR.actionState === "pending" && lastR.action &&
+       lastR.action.type === "renew_subscription"){
+      var rbase = lastR.rawAction && lastR.rawAction.type === "renew_subscription"
+        ? JSON.parse(JSON.stringify(lastR.rawAction))
+        : JSON.parse(JSON.stringify(lastR.action));
+      rbase.months = dur;
+      delete rbase.days;
+      var rprep = prepareChatAction(rbase);
+      if(rprep && rprep.ok){
+        lastR.action = rprep.action;
+        lastR.text = rprep.summary;
+        lastR.rawAction = rbase;
+        renderChatMessages();
+        return true;
+      }
+    }
+  }
   /* دفع: خالد دفع 200 / استلمت من سارة 300 */
   var payAmt = q.match(/(\d{2,6})/);
   var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
-  if(payVerb && known && payAmt && !/(صرفت|مصروف|للمزود|للمزوّد)/.test(q)){
+  var payNoise = ["دفع","دفعت","سدد","استلمت","استلم","خدت","حول","حوله","حواله","حوالة",
+    "دفعه","دفعة","دفعلي","كاش","فكه","فكة","من","وصلني","وصلنى","باقي","الباقي"];
+  var payExpense = /(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q);
+  if(payVerb && known && payAmt && !payExpense){
     var kSubs = (state.subscriptions || []).filter(function(s){
       return s.customerId === known.id && s.status !== "cancelled";
     });
@@ -1509,23 +1618,27 @@ function aiTryLocalAction(text){
       renderChatMessages();
       return true;
     }
-    /* مفيش اشتراك: الدفعة تتطبق على باقي مبيعاته لو عليه، وإلا نسأل */
-    var owedSales = 0, lastService = "";
-    (state.sales || []).forEach(function(x){
-      if(normalizeChatText(x.customerName || "") !== normalizeChatText(known.name)) return;
-      var o = Math.max(0, num(x.amount) - num(x.paid));
-      if(o > 0){ owedSales += o; lastService = x.service || ""; }
-    });
-    if(owedSales > 0){
-      aiEmitAction({ type:"sale_payment", customer:known.name, service:lastService,
+    /* عميل من غير اشتراك: الدفعة تخصم من باقي مبيعاته لو عليه باقي */
+    if(aiOpenSalesFor(known).length){
+      aiEmitAction({ type:"sale_payment", customer:known.name,
         amount:parseInt(payAmt[1], 10) });
       return true;
     }
-    chatMessages.push({ who:"bot", text:known.name + " معندوش اشتراك مسجل ومفيش عليه باقي مبيعات. أسجل الدفعة على إيه؟" });
+    aiPendingPay = { customer:known.name, amount:parseInt(payAmt[1], 10), isNew:false };
+    chatMessages.push({ who:"bot", text:known.name + " معندوش اشتراك ولا عليه أي باقي مبيعات. " +
+      "الدفعة " + money(parseInt(payAmt[1], 10)) + " دي على إيه؟ اكتب الخدمة والسعر." });
     renderChatMessages();
     return true;
   }
-  if(payVerb && payAmt && !known && !/(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q)){
+  if(payVerb && payAmt && !known && !payExpense){
+    var payName = aiNameFromText(q, payNoise);
+    if(payName){
+      aiPendingPay = { customer:payName, amount:parseInt(payAmt[1], 10), isNew:true };
+      chatMessages.push({ who:"bot", text:"مفيش عميل عندي اسمه " + payName +
+        ". أضيفه وأسجل الدفعة " + money(parseInt(payAmt[1], 10)) + "؟" });
+      renderChatMessages();
+      return true;
+    }
     chatMessages.push({ who:"bot", text:"الدفعة دي من مين؟ اكتب اسم العميل." });
     renderChatMessages();
     return true;
@@ -1568,7 +1681,14 @@ function aiTryLocalAction(text){
   /* تجديد: جدد / زوده شهر */
   if(/^(جدد|جددلي|جددله)(\s|$)/.test(q) || /(^|\s)(زوده|زودها|زود له)(\s|$)/.test(q) ||
      /(^|\s)جدد(\s|$)/.test(q) || /جددلي|جددله/.test(q)){
-    var rname = known ? known.name : "";
+    var rname = known ? known.name :
+      aiNameFromText(q, ["جدد","جددلي","جددله","زوده","زودها","زود","كمان",
+        "من","النهارده","النهاردة","لشهر","دلوقتي","دلوقت","اشتراك"]);
+    /* «خالد هيخلص امتى» ثم «زوده شهر»: العميل اللي لسه بيتكلم عنه */
+    if(!rname && typeof chatCtx === "object" && chatCtx && chatCtx.customerId){
+      var ctxCust = findCustomer(chatCtx.customerId);
+      if(ctxCust) rname = ctxCust.name;
+    }
     if(!rname){
       var rm = q.match(/(?:جدد|جددلي|جددله)\s+(?:اشتراك\s+)?(.+)$/);
       rname = rm ? rm[1] : "";
@@ -1577,7 +1697,23 @@ function aiTryLocalAction(text){
                    .replace(/\s+/g, " ").trim();
     }
     if(rname){
-      var ract = { type:"renew_subscription", customer:rname };
+      var rCust = aiCustomerByName(rname);
+      if(!rCust){
+        chatMessages.push({ who:"bot", text:"مفيش عميل عندي اسمه " + rname +
+          ". أضيفه وأعمل له اشتراك جديد؟" });
+        renderChatMessages();
+        return true;
+      }
+      var rSubs = (state.subscriptions || []).filter(function(s){
+        return s.customerId === rCust.id && s.status !== "cancelled";
+      });
+      if(!rSubs.length){
+        chatMessages.push({ who:"bot", text:rCust.name +
+          " معندوش اشتراك يتجدد. تحب أضيفله اشتراك جديد؟" });
+        renderChatMessages();
+        return true;
+      }
+      var ract = { type:"renew_subscription", customer:rCust.name };
       if(dur) ract.months = dur;
       var plat = aiMatchService(q);
       if(plat) ract.platform = plat;
@@ -1650,6 +1786,23 @@ function aiCompoundAddRun(text){
         return true;
       }
     }
+    /* نفس التصحيح على بطاقة بيع: «ضيف بيع نتفليكس لخالد 500» ثم «لا خليه 450» */
+    if(card && numFix && card.action && card.action.type === "add_sale"){
+      var sbase = card.rawAction && card.rawAction.type === "add_sale"
+        ? JSON.parse(JSON.stringify(card.rawAction))
+        : JSON.parse(JSON.stringify(card.action));
+      var sNew = parseInt(numFix[1], 10);
+      sbase.amount = sNew;
+      if(Number(sbase.paidAmount || 0) > sNew) sbase.paidAmount = sNew;
+      var sprep = prepareChatAction(sbase);
+      if(sprep && sprep.ok){
+        card.action = sprep.action;
+        card.text = sprep.summary;
+        card.rawAction = sbase;
+        renderChatMessages();
+        return true;
+      }
+    }
   }
   var f;
   if(aiPendingAdd){
@@ -1664,8 +1817,33 @@ function aiCompoundAddRun(text){
     }
   } else {
     f = aiAddFields(q);
+    /* «ضيف عميل احمد» ثم «سوبتيفاي شهر بـ 100»: الاشتراك على العميل
+       اللي بطاقته لسه فوق، مش سؤال تاني عن الاسم. */
+    if(!f.name){
+      var lastC = aiLastActionCard();
+      if(lastC && lastC.actionState === "pending" && lastC.action &&
+         lastC.action.type === "add_customer" &&
+         (lastC.action.name || (lastC.rawAction && lastC.rawAction.name))){
+        f.name = lastC.action.name || lastC.rawAction.name;
+      }
+    }
     if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
       chatMessages.push({ who:"bot", text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
+      renderChatMessages();
+      return true;
+    }
+    /* بداية اشتراك من غير سعر ولا مدة: «ضيف لخالد اشتراك»،
+       «خالد عايز اشتراك سوبتيفاي». دي مش عميل جديد، فنسأل عن الناقص. */
+    var wantsSub = /(اشتراك|الاشتراك)/.test(q) ||
+      /(^|\s)(عايز|عاوز|محتاج|طلب|عايزه)(\s|$)/.test(q) && !!f.service;
+    var knownHere = f.name ? aiCustomerByName(f.name) : null;
+    if(wantsSub && (f.service || knownHere) && f.amount == null &&
+       !f.months && !f.days && !f.phone && !/[?؟]/.test(String(text)) &&
+       !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)){
+      var subWho = knownHere ? knownHere.name : (f.service ? "" : f.name);
+      aiPendingAdd = { fields:f, asked:"amount" };
+      chatMessages.push({ who:"bot", text:(f.service ? "اشتراك " + f.service + " " : "اشتراك ") +
+        (subWho ? "لـ " + subWho + " " : "لمين؟ و") + "بكام ولمدة قد إيه؟" });
       renderChatMessages();
       return true;
     }
@@ -1754,4 +1932,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-}
+   }
