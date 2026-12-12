@@ -37,7 +37,7 @@ function renderChatMessages(){
       btns.appendChild(okBtn);
       btns.appendChild(noBtn);
       div.appendChild(btns);
-    } else if(m.who === "bot" && !m.action){
+    } else if(m.who === "bot" && !m.action && !m.opener){
       var srcTag = document.createElement("div");
       srcTag.className = "meta";
       srcTag.textContent = m.source === "model" ? "🤖 من الموديل" : "💻 من الجهاز";
@@ -60,6 +60,11 @@ function openChat(){
   $("#chatFab").classList.add("hidden");
   document.body.classList.add("chat-open");
   updateChatModeUI();
+  /* أول رسالة في الشات: من بيانات الجهاز، وسطر واحد بس، ومش بتتكرر. */
+  if(!chatMessages.length && typeof chatOpenerLine === "function"){
+    var opener = chatOpenerLine();
+    if(opener) chatMessages.push({ who:"bot", text:opener, source:"local", opener:true });
+  }
   renderChatMessages();
   var input = $("#chatInput");
   if(input) input.focus();
@@ -89,6 +94,7 @@ function render(){
   else if(currentView === "finance") html = viewFinance();
   else if(currentView === "settings") html = viewSettings();
   $("#view").innerHTML = html;
+  if(currentView === "settings" && typeof refreshLatestVersion === "function") refreshLatestVersion();
   bindSearch();
 }
 function goto(view){ currentView = view; render(); window.scrollTo(0,0); }
@@ -472,6 +478,8 @@ function viewSettings(){
     '<button class="btn btn-block" type="button" data-action="lock" style="margin-top:12px">🔒 اقفل التطبيق</button>'+
     '<p class="meta" id="appVersion" style="margin-top:12px">'+
       esc(typeof appVersionText === "function" ? appVersionText() : "")+'</p>'+
+    '<p class="meta" id="swStatus">'+
+      esc(typeof swStatusText === "function" ? swStatusText() : "")+'</p>'+
   "</div>";
 }
 
