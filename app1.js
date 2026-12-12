@@ -1463,8 +1463,11 @@ function aiOpenAnswer(q){
      /(فلوس|جنيه|مبلغ|باقي|متبقي|متبقى)/.test(q) &&
      !/(مين|اكتر|أكتر)/.test(q)){
     var owedSum = 0, owedWho = [];
+    /* صفوف المبيعات فيها amount و paid، والباقي بيتحسب منهم —
+       r.owed مش موجود فيهم أصلاً، وكان بيرجّع صفر دايمًا. */
     rows.forEach(function(r){
-      if(r.owed > 0){ owedSum += r.owed; if(owedWho.indexOf(r.customer) < 0) owedWho.push(r.customer); }
+      var owedRow = Math.max(0, num(r.amount) - num(r.paid));
+      if(owedRow > 0){ owedSum += owedRow; if(owedWho.indexOf(r.customer) < 0) owedWho.push(r.customer); }
     });
     if(!owedSum) return "مفيش فلوس متأخرة، كل اللي اتسجل اتدفع.";
     return "لسه على العملاء " + money(owedSum) + "، موزعة على " +
@@ -1794,6 +1797,24 @@ function answerQuestion(raw){
     rememberCtx({ intent:"customer", customerId:cust.id,
       platformName:platform ? platform.name : null,
       subIds:cSubs.map(function(s){ return s.id; }) });
+    /* «فاضل عليه كام» سؤال عن الفلوس مش عن مواعيد التجديد: الباقي
+       بيجمع الاشتراكات والباقي من المبيعات. */
+    if(/(فاضل|باقي|متبقي|متبقى|عليه|عليها|علية)/.test(q) &&
+       /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q)){
+      var owedSub = 0, owedSale = 0;
+      cSubs.forEach(function(s){ owedSub += Math.max(0, num(s.price) - num(s.paid)); });
+      try{
+        (state.sales || []).forEach(function(x){
+          if(normalizeChatText(x.customerName || "") !== normalizeChatText(cust.name)) return;
+          owedSale += Math.max(0, num(x.amount) - num(x.paid));
+        });
+      }catch(e){}
+      var owedAll = owedSub + owedSale;
+      if(!owedAll) return cust.name + " مفيش عليه أي باقي (0 جنيه)، دافع كل حاجة ✅";
+      return cust.name + " عليه " + money(owedAll) + " لسه" +
+        (owedSub && owedSale ? " (" + money(owedSub) + " اشتراكات و" + money(owedSale) + " مبيعات)" :
+         owedSale ? " (باقي مبيعات)" : "") + ".";
+    }
     if(wantsWhen || expiryWords){
       if(!cSubs.length)
         return cust.name + " معندوش اشتراكات" + (platform ? " في " + platform.name : "") + " لسه.";
@@ -1854,4 +1875,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+                                            }
