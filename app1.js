@@ -1535,6 +1535,7 @@ function aiOpenAnswer(q){
   if(/(عند العملاء|على العملاء|عليهم|مستحق|مستحقات|لسه عند|لسه عليهم|لسه عليا|لسه علي العملاء|ليا عند|ديون|مديون)/.test(q) &&
      !/(مين|اكتر|أكتر|أكثر)/.test(q)){
     if(!debtTotal) return "مفيش فلوس متأخرة، كل اللي اتسجل اتدفع.";
+    rememberCtx({ intent:"debt" });
     return "لسه على العملاء " + money(debtTotal) + " " + debtScope + "، موزعة على " +
       debtors.length + " عميل: " + debtors.map(function(d){ return d.name; }).join("، ") + ".";
   }
@@ -1846,7 +1847,9 @@ function answerQuestion(raw){
      الاشتراكات القديمة. */
   /* متابعة بفترة بس: «والشهر» بعد سؤال عن الربح = نفس السؤال على
      الشهر، مش قائمة مساعدة. */
-  if(chatCtx && chatCtx.intent === "income" && q.split(" ").length <= 3 &&
+  var periodFix = /^(لا|لأ|لاء|قصدي|انا اقصد|أنا أقصد)\s/.test(q) &&
+    /(الشهر|شهر|النهارده|النهاردة|اليوم|الاسبوع|الأسبوع)/.test(q);
+  if(chatCtx && chatCtx.intent === "income" && (q.split(" ").length <= 3 || periodFix) &&
      /(الشهر|شهر|النهارده|النهاردة|اليوم|الاسبوع|الأسبوع)/.test(q) &&
      !hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح","صافي"]) &&
      !platform && !account && !matched.length){
@@ -1879,6 +1882,14 @@ function answerQuestion(raw){
      tokens[0] === "و" || q.charAt(0) === "و" ||
      (range && tokens.length <= 3));
   if(isFollowup && !platform && !account && !matched.length){
+    /* بعد سؤال عن أرصدة العملاء: «وكام الإجمالي» = إجمالي المستحق */
+    if(chatCtx.intent === "debt" && /(اجمالي|إجمالي|الكلي|الكل|كله|كلهم)/.test(q)){
+      var owedAllNow = 0;
+      try{
+        aiSalesRowsAll().forEach(function(r){ owedAllNow += Math.max(0, num(r.amount) - num(r.paid)); });
+      }catch(e){}
+      return "إجمالي اللي لسه على العملاء " + money(owedAllNow) + ".";
+    }
     if(unpaidWords && chatCtx.subIds)
       return unpaidAnswer(null, null, chatCtx.subIds);
     if((wantsWho || hasAny(q, ["اسماءهم","اسمائهم"])) && chatCtx.subIds && chatCtx.subIds.length){
@@ -2016,6 +2027,7 @@ function answerQuestion(raw){
     if(/(فاضل|باقي|متبقي|متبقى|عليه|عليها|علية)/.test(q) &&
        /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q) &&
        !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ)/.test(q)){
+      rememberCtx({ intent:"debt", customerId:cust.id });
       return customerDebtAnswer(cust);
     }
     /* «باقي كام يوم لاشتراك محمود» سؤال عن الميعاد مش عن الفلوس */
@@ -2079,4 +2091,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-           }
+       }
