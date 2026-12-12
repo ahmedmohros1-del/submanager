@@ -2058,6 +2058,23 @@ function aiMergeAskAnswer(prev, answer){
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* «... لا خلاص ...»: آخر نية في الرسالة هي اللي تتنفذ */
+  var selfFix = q.split(/(?:لا خلاص|لأ خلاص|لا بلاش|بلاش خلاص|لا كده)/);
+  if(selfFix.length > 1){
+    var lastClause = (selfFix[selfFix.length - 1] || "").trim();
+    if(lastClause && lastClause !== q){
+      if(aiTryLocalAction(lastClause) || aiCompoundAddRun(lastClause)) return true;
+    }
+  }
+  /* «تمام نفّذ البطاقة»: تأكيد البطاقة اللي على الشاشة بالكلام */
+  if(/^(تمام|طيب|ماشي|ايوه|أيوه|اكيد|أكيد)?\s*(نفذ|نفّذ|وافق|أكد|اكد)\s*(البطاقة|البطاقه|الامر|الأمر|الطلب|كده|دلوقتي)?$/.test(q)){
+    var pendCard = null;
+    for(var pci = chatMessages.length - 1; pci >= 0; pci--){
+      var pcm = chatMessages[pci];
+      if(pcm && pcm.action && pcm.actionState === "pending"){ pendCard = pcm; break; }
+    }
+    if(pendCard){ confirmChatAction(pendCard.actionId); return true; }
+  }
   /* «امسح مصروف إعلانات»: بطاقة حذف مصروف بتأكيد */
   var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
   if(delExpQ){
@@ -2778,4 +2795,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-                       }
+}
