@@ -49,7 +49,7 @@ var CORPUS = [
   { q:'استلمت من سارة 300', cat:'pay', want:'card payment' },
   { q:'خالد سدد كل اللي عليه', cat:'pay', want:'card payment full' },
   /* ---- مبيعات ومصروفات ---- */
-  { q:'سجل بيع لخالد 500', cat:'sale', want:'card add_sale' },
+  { q:'سجل بيع لخالد 500', cat:'sale', want:'ask service' },
   { q:'بيع نتفليكس لسارة 300 مدفوع 100', cat:'sale', want:'card add_sale' },
   { q:'سجل مصروف اعلانات 150', cat:'expense', want:'card add_expense' },
   { q:'صرفت 60 على نت', cat:'expense', want:'card add_expense' },
