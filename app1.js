@@ -228,7 +228,10 @@ function seedState(){
       plat("ChatGPT Plus","ذكاء اصطناعي","🤖","#10a37f"),
       plat("Canva Pro","تصميم","🎨","#7d2ae8")
     ],
-    customers:[], subscriptions:[], accounts:[], expenses:[], templates:[]
+    customers:[], subscriptions:[], accounts:[], expenses:[], templates:[],
+    /* قاموس التعلّم: أسماء الخدمات والعملاء زي ما أحمد بيكتبها،
+       والتصحيحات اللي اتعلمها من تعديله أو إلغائه لبطاقة. */
+    learn:{ services:{}, customers:{}, corrections:[] }
   };
 }
 function normalizeState(){
@@ -298,6 +301,14 @@ function normalizeState(){
     c.phone = str(c.phone); c.notes = str(c.notes);
     return c;
   });
+  /* قاموس التعلّم: بيتحفظ مع البيانات، وبيتنضف لو بايظ. */
+  if(!state.learn || typeof state.learn !== "object" || Array.isArray(state.learn))
+    state.learn = {};
+  if(!state.learn.services || typeof state.learn.services !== "object" || Array.isArray(state.learn.services))
+    state.learn.services = {};
+  if(!state.learn.customers || typeof state.learn.customers !== "object" || Array.isArray(state.learn.customers))
+    state.learn.customers = {};
+  if(!Array.isArray(state.learn.corrections)) state.learn.corrections = [];
   state.accounts = objs(state.accounts).map(function(a){
     a.id = str(a.id) || uid();
     a.name = str(a.name).trim() || "حساب";
@@ -1977,4 +1988,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+                     }
