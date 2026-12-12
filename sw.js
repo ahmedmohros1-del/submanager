@@ -1,6 +1,6 @@
 /* SubManager service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'submanager-087634';
+var CACHE = 'submanager-087635';
 var BUILD_DATE = '2025-12-12';
 var ASSETS = [
   './',
@@ -10,10 +10,7 @@ var ASSETS = [
   './app3.js',
   './app4.js',
   './app5.js',
-  './manifest.webmanifest',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-maskable.png'
+  './manifest.webmanifest'
 ];
 /* الصفحة بتسأل النسخة اللي شغالة فعلاً، عشان تعرضها في الإعدادات. */
 self.addEventListener('message', function(event){
@@ -24,8 +21,13 @@ self.addEventListener('message', function(event){
   if(msg === 'skip-waiting' || (msg && msg.type === 'skip-waiting')) self.skipWaiting();
 });
 self.addEventListener('install', function(event){
+  /* كل ملف لوحده: ملف ناقص ميبوّظش تنصيب النسخة الجديدة كلها.
+     (addAll بيفشل كله لو ملف واحد رجع 404، والنسخة القديمة بتفضل شغالة
+     للأبد — ده اللي كان بيخلي الموبايل يفضل على بناء قديم.) */
   event.waitUntil(caches.open(CACHE).then(function(c){
-    return c.addAll(ASSETS);
+    return Promise.all(ASSETS.map(function(a){
+      return c.add(a).catch(function(){ return null; });
+    }));
   }).then(function(){ return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function(event){
