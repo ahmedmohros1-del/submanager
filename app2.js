@@ -406,6 +406,24 @@ function aiBundleKind(text){
   /* أي كلمة من كلام الشغل معناها سؤال بيانات، مهما كانت الصياغة */
   var biz = /(اشتراك|اشتراكات|عميل|عملاء|مبلغ|فلوس|جنيه|تاريخ|بدايه|بداية|منصه|منصة|تجديد|ربح|مبيعات|مصروف|مصاريف|حساب|حسابات|باقه|باقة|دفع|دفعه|دفعة|سعر|باقي|متبقي|عليه|عليها|بيخلص|هيخلص|ينتهي|شاهد|نتفلكس|يوتيوب|سبوتيفاي|تود|انجوي|قايمه|قائمة|سجل)/.test(q);
   if(biz) return "data";
+  /* رد قصير على سؤال البوت نفسه (اسمه محمود / شهرين / 200) بيكمّل أمر،
+     مش كلام عادي — لازم ياخد حزمة الأوامر عشان الموديل يطلع البطاقة. */
+  var awaitingAnswer = false;
+  try{
+    if(typeof aiPendingAdd !== "undefined" && aiPendingAdd) awaitingAnswer = true;
+    if(typeof aiPendingPay !== "undefined" && aiPendingPay) awaitingAnswer = true;
+    if(!awaitingAnswer){
+      for(var bi = chatMessages.length - 1; bi >= 0; bi--){
+        var bm = chatMessages[bi];
+        if(!bm || bm.thinking) continue;
+        if(bm.who === "bot"){
+          awaitingAnswer = /[?؟]\s*$/.test(String(bm.text || ""));
+          break;
+        }
+      }
+    }
+  }catch(e){}
+  if(awaitingAnswer && q.split("\s+").length <= 6) return "command";
   /* محادثة: قائمة ضيقة بس — تحية، شكر، سلام، إزيك، كلمة مجاملة قصيرة */
   var chatOnly = /^(اهلا|أهلا|اهلاً|أهلاً|هاي|هالو|هلا|مرحبا|السلام عليكم|صباح الخير|مساء الخير|ازيك|ازيك يا|اخبارك|عامل ايه|عامله ايه|عامل ايه يا|ايه الاخبار|تمام|ماشي|طيب|حاضر|اوك|أوك|شكرا|شكراً|متشكر|تسلم|ربنا يخليك|سلام|باي|يلا سلام|تصبح علي خير|صباح الفل|نورت|حبيبي|يا صاحبي|الحمد لله|كويس|جميل|عظيم|اه|ايوه|لأ|لا)(\s|$)/.test(q);
   if(chatOnly && q.split("\s+").length <= 5) return "chat";
@@ -454,6 +472,40 @@ var AI_ACTION_RULES =
     "الأسئلة والاستفسارات رد نصي عادي من غير ACTION أبداً، ومتقولش إنك نفّذت حاجة: التطبيق هيعرض على المستخدم تأكيد قبل التنفيذ.\n"
 ;
 
+/* لو فيه أمر إضافة ناقص، بنقول للموديل هو واقف فين بالظبط */
+function aiPendingHint(){
+  try{
+    var bits = [];
+    if(typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields){
+      var f = aiPendingAdd.fields;
+      bits.push("عميل: " + (f.name || "مش معروف") +
+        "، منصة: " + (f.service || "مش معروفة") +
+        "، سعر: " + (f.amount == null ? "مش معروف" : f.amount) +
+        "، مدة: " + (f.months ? f.months + " شهر" : (f.days ? f.days + " يوم" : "مش معروفة")) +
+        "، رقم: " + (f.phone || "مش معروف"));
+      if(aiPendingAdd.asked) bits.push("آخر حاجة سألت عنها: " + aiPendingAdd.asked);
+    }
+    if(typeof aiPendingPay !== "undefined" && aiPendingPay)
+      bits.push("فيه دفعة مستنية تتحدد: " + (aiPendingPay.customer || "") + " بمبلغ " + (aiPendingPay.amount || ""));
+    if(!bits.length){
+      for(var qi = chatMessages.length - 1; qi >= 0; qi--){
+        var qm = chatMessages[qi];
+        if(!qm || qm.thinking) continue;
+        if(qm.who === "bot"){
+          if(/[?؟]\s*$/.test(String(qm.text || "")))
+            return "\nأنت سألت المستخدم سؤال ولسه مستني إجابته (" +
+              String(qm.text || "").slice(0, 120) + "). لو إجابته تكمّل أمر، " +
+              "طلّع كتلة الأمر كاملة بكل الحقول اللي اتقالت.\n";
+          break;
+        }
+      }
+      return "";
+    }
+    return "\nأنت في نص أمر لسه ما اكتملش (" + bits.join(" | ") + "). لو المستخدم كمّل الناقص، " +
+      "طلّع كتلة الأمر كاملة بكل الحقول اللي اتقالت من الأول ومن دلوقتي. " +
+      "ولو لسه ناقص حاجة، اسأل عن الناقص بس من غير كتلة.\n";
+  }catch(e){ return ""; }
+}
 function buildAiInstruction(modeOverride, question){
   var kind = aiBundleKind(question || (typeof aiQuestionText === "function" ? aiQuestionText() : ""));
   return (
@@ -481,7 +533,7 @@ function buildAiInstruction(modeOverride, question){
     "حسابات عامة، أو أي موضوع تاني — جاوبها من معرفتك العامة باختصار، " +
     "ومترفضش بحجة إنها بره التطبيق ومتقولش فيها «غير موجودة». " +
     "ولو سؤال عام محتاج معلومة حديثة متعرفهاش (أسعار أو أخبار أو أحداث جديدة)، قول بصراحة إنك مش متأكد أو معندكش المعلومة الحديثة دي، ومتخترعش.\n" +
-    (kind === "command" ? AI_ACTION_RULES : "") +
+    (kind === "command" ? AI_ACTION_RULES + aiPendingHint() : "") +
     "البيانات اللي تحت متختارة على قد السؤال مش كل قاعدة البيانات: الإجماليات الكاملة في tot، " +
     "والأعداد الكاملة لكل حاجة في n (عملاء وحسابات واشتراكات وسجل ومصروفات)، " +
     "والقوائم فيها الصفوف اللي ليها علاقة بالسؤال بس وممكن تكون مختصرة. " +
@@ -1102,6 +1154,11 @@ function aiFallback(fallback){
 function finishAiReply(placeholder, snap){
   /* رد طلب اتلغى بمسح أو قفل ميلمسش الواجهة ولا يفك انشغال سؤال جديد. */
   if(snap && !aiSnapshotCurrent(snap)) return;
+  /* مصدر الرد: موديل ولا احتياطي من الجهاز — بيظهر تحت الرسالة */
+  try{
+    var txt = String(placeholder.text || "");
+    placeholder.source = /فجاوبتك من الجهاز|معرفتش أجاوب على ده|البوت اتأخر/.test(txt) ? "local" : "model";
+  }catch(e){ placeholder.source = "model"; }
   delete placeholder.thinking;
   setChatBusy(false);
   renderChatMessages();
@@ -1524,7 +1581,8 @@ function aiAddFields(text){
 function numAct(v){ return v == null || isNaN(Number(v)) ? 0 : Number(v); }
 function aiAddLooksLikeFill(q){
   return q.split(" ").length <= 6 && /\d|شهر|شهور|سنه|سنة|يوم/.test(q) ||
-    !!aiMatchService(q) || /^(اه|ايوه|أيوه|تمام|ماشي)/.test(q);
+    !!aiMatchService(q) || /^(اه|ايوه|أيوه|تمام|ماشي)/.test(q) ||
+    /^(اسمه|اسمها|اسمي|اسمى|رقمه|رقمها|الرقم|موبايله|تليفونه|ب|بـ|سعره|سعرها|دفع|دفعت|دفعتها|شهر|شهرين|سنه|سنة|سنتين)(\s|$)/.test(q);
 }
 function aiAddMissing(f){
   if(f.amountConflict) return "amountConflict";
@@ -2010,7 +2068,9 @@ function aiCompoundAddRun(text){
       }
     }
     if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
-      chatMessages.push({ who:"bot", text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
+      aiPendingAdd = { fields:{}, asked:"نوع الإضافة (عميل جديد ولا اشتراك)" };
+      chatMessages.push({ who:"bot", source:"local",
+        text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
       renderChatMessages();
       return true;
     }
@@ -2110,8 +2170,13 @@ function sendChat(text){
   renderChatMessages();
   /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
      تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
-  if(aiTryLocalAction(text)){ if(input) input.focus(); return; }
-  if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
+  var hasKeyNow = !!(aiKey() || groqKey());
+  var midPending = (typeof aiPendingAdd !== "undefined" && !!aiPendingAdd) ||
+    (typeof aiPendingPay !== "undefined" && !!aiPendingPay);
+  if(!(hasKeyNow && midPending)){
+    if(aiTryLocalAction(text)){ if(input) input.focus(); return; }
+    if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
+  }
   /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
      أو تحليلي أو متابعة — من غير ما البوت المحلي يخطف أي سؤال.
      المحلي احتياطي بس: لو مفيش أي مفتاح، أو الذكاء فشل. ولو مفتاح
@@ -2135,7 +2200,7 @@ function sendChat(text){
   var local = answerQuestion(text);
   /* من غير تنبيه إعدادات فوق الإجابة: اللي حاطط مفتاح مش هيشوفه،
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
-  chatMessages.push({ who:"bot", text:local });
+  chatMessages.push({ who:"bot", text:local, source:"local" });
   renderChatMessages();
   if(input) input.focus();
-  }
+         }
