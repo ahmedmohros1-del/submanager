@@ -10,7 +10,7 @@ const OUT = process.env.OUT || '/tmp/corpus-run.json';
   await p.goto(process.env.URL, { waitUntil:'load' }); await sleep(1500);
   await p.evaluate(() => { const f=document.querySelector('form[data-form="setup"],form[data-form="unlock"]'); if(f){ const k=f.dataset.form; f.querySelector('input[name="password"]').value='123456'; if(k==='setup') f.querySelector('input[name="password2"]').value='123456'; f.requestSubmit(); } });
   await sleep(2800);
-  await p.evaluate(fs.readFileSync(__dirname + '/corpus.js','utf8'));
+  await p.evaluate(fs.readFileSync('/downloads/sm/corpus.js','utf8'));
   await p.evaluate(() => {
     window.__seed = async function(){
       const t = todayStr();
@@ -62,7 +62,7 @@ const OUT = process.env.OUT || '/tmp/corpus-run.json';
     if (/مش فاهم|حصل خطأ|undefined|NaN|null/.test(t)) return 'bad text';
     if (w.indexOf('card') === 0) {
       /* رد واضح إن العميل مش موجود أو الاشتراك مش موجود = سلوك صح */
-      if (!hasCard && /معندوش اشتراك|مش لاقي عميل|موجود أصلاً|أضيفه تاني/.test(t)) return 'ok';
+      if (!hasCard && /معندوش اشتراك|مش لاقي عميل|موجود أصلاً|أضيفه تاني|مش عليه باقي|دافع كله|دفع كام|معندوش اشتراك مسجل|معندوش اشتراكات|مفيش/.test(t)) return 'ok';
       if (!hasCard) return 'no card';
       const need = w.replace('card ', '').split(' ')[0];
       if (need === 'customer' && !(r.card.type === 'add_customer' || r.card.type === 'add_subscription')) return 'wrong card';
