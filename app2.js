@@ -376,18 +376,18 @@ function buildAiTurns(){
     if(m.action){
       var lines = String(m.preparedSummary || m.text || "").split("\n");
       var head = lines.slice(0, 3).join(" · ");
-      var done = m.actionState === "done";
-      push("model", (done ? "(اتنفّذ: " : "(بطاقة: ") + head.slice(0, 140) + ")");
+      var tag = m.actionState === "done" ? "(اتنفّذت: "
+        : (m.actionState === "cancelled" ? "(اتلغت: " : "(بطاقة معلّقة لسه ما اتنفذتش: ");
+      push("model", tag + head.slice(0, 160) + ")");
       return;
     }
     push(m.who === "user" ? "user" : "model", m.text);
   });
-  /* آخر تلات تبادلات بس، والقديم مقصوص، عشان الطلب يفضل صغير. */
-  turns = turns.slice(-6);
+  /* آخر 12 دور وكل دور مقصوص عند 800 حرف. */
+  turns = turns.slice(-12);
   while(turns.length && turns[0].role === "model") turns.shift();
-  turns.forEach(function(turn, i){
-    var last = i === turns.length - 1;
-    var cap = last ? 400 : (i >= turns.length - 3 ? 320 : 200);
+  turns.forEach(function(turn){
+    var cap = 800;
     if(turn.text.length > cap) turn.text = turn.text.slice(0, cap) + "…";
   });
   return turns;
