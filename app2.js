@@ -742,10 +742,11 @@ function setChatBusy(on){
   chatBusy = on;
   var stopBtn = document.getElementById("chatStop");
   if(stopBtn) stopBtn.classList.toggle("hidden", !on);
+  /* الخانة بتفضل شغالة وهو مستني: زرار الإيقاف هو اللي بيتعامل مع الانتظار */
   var input = $("#chatInput");
+  if(input) input.disabled = false;
   var btn = $(".chat-form button[type='submit']");
-  if(input) input.disabled = on;
-  if(btn) btn.disabled = on;
+  if(btn) btn.disabled = false;
   $all(".chat-mode-btn").forEach(function(b){ b.disabled = on; });
 }
 function sendAiRequest(req){
@@ -2040,16 +2041,29 @@ function aiCompoundAddRun(text){
   return true;
 }
 
+var lastSentText = "", lastSentAt = 0;
 function sendChat(text){
   text = String(text || "").trim().slice(0, 300);
-  if(!text || !state || chatBusy) return;
+  if(!text || !state) return;
+  /* دوسة تانية بسرعة على نفس الكلام مش رسالة جديدة */
+  var nowMs = Date.now();
+  if(text === lastSentText && nowMs - lastSentAt < 700) return;
+  if(chatBusy){
+    /* مش بنضيّع اللي كتبه: بنسيبه في الخانة ونقوله يستنى */
+    toast("استنى الرد الأول، أو دوس إيقاف");
+    return;
+  }
+  lastSentText = text; lastSentAt = nowMs;
+  /* الرسالة بتتضاف وتتعرض الأول، والخانة بتتفضى في نفس اللحظة —
+     قبل أي مسار محلي أو موديل، عشان ما يفضلش النص شايل في الخانة. */
   chatMessages.push({ who:"user", text:text });
-  /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
-     تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
-  if(aiTryLocalAction(text)) return;
-  if(aiCompoundAddRun(text)) return;
   var input = $("#chatInput");
   if(input) input.value = "";
+  renderChatMessages();
+  /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
+     تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
+  if(aiTryLocalAction(text)){ if(input) input.focus(); return; }
+  if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
   /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
      أو تحليلي أو متابعة — من غير ما البوت المحلي يخطف أي سؤال.
      المحلي احتياطي بس: لو مفيش أي مفتاح، أو الذكاء فشل. ولو مفتاح
@@ -2076,4 +2090,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-}
+   }
