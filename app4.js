@@ -459,6 +459,8 @@ function viewSettings(){
   '<div class="card">'+
     '<button class="btn btn-gcal btn-block" type="button" data-action="test-alarm">🔔 تجربة إنذار بعد ساعة</button>'+
     '<button class="btn btn-block" type="button" data-action="lock" style="margin-top:12px">🔒 اقفل التطبيق</button>'+
+    '<p class="meta" id="appVersion" style="margin-top:12px">'+
+      esc(typeof appVersionText === "function" ? appVersionText() : "")+'</p>'+
   "</div>";
 }
 
