@@ -1570,6 +1570,14 @@ function aiOpenAnswer(q){
           " وتكلفة الاشتراكات " + money(f.month.cost || 0) + " أكتر من المبيعات " + money(f.month.sales) + ".";
   }
 
+  /* تكلفة الاشتراكات */
+  if(/تكلفه?\s*الاشتراكات|تكلفة الاشتراكات|سعر الشرا/.test(q)){
+    var costNow = (f.month.cost || 0);
+    return "تكلفة الاشتراكات الشهر ده " + money(costNow) +
+      "، والمبيعات " + money(f.month.sales) + " والمصروفات " + money(f.month.expenses) +
+      "، فالربح " + money(f.month.profit) + ".";
+  }
+
   /* نسبة التحصيل */
   if(/نسبه|نسبة/.test(q) && /تحصيل|دفع/.test(q)){
     return "حصّلت " + pct(f.month.paid, f.month.sales) + "% من مبيعات الشهر: " +
