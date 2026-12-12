@@ -1,0 +1,1259 @@
+/* ---------- البوت الذكي (Gemini أو Groq بمفتاح المستخدم) ---------- */
+var chatBusy = false, aiNoticeShown = false;
+/* جيل المحادثة: مسح الشات أو قفل التطبيق بيزوّده، فأي رد متأخر من
+   طلب قديم بيترمي ومبيتنفذش منه أمر ومبيعطّلش سؤال جديد. */
+var chatGeneration = 0;
+function cancelPendingChat(){
+  chatGeneration++;
+  if(chatBusy) setChatBusy(false);
+}
+function clearChat(){
+  cancelPendingChat();
+  chatMessages = []; aiNoticeShown = false; resetChatCtx();
+  renderChatMessages();
+}
+/* لو النموذج الخفيف مش موجود عند جوجل (404) بنجرّب الاحتياطي مرة
+   ونفتكره طول الجلسة عشان منضيّعش وقت في محاولة فاشلة كل سؤال.
+   ولو الواجهة رفضت إعداد التفكير بنفتكر ده برضه ومنبعتوش تاني. */
+var AI_FAST_MODEL = "gemini-3.5-flash-lite";
+var AI_SMART_MODEL = "gemini-3.8-flash";
+var AI_FALLBACK_MODEL = AI_SMART_MODEL;
+var GROQ_FAST_MODEL = "qwen/qwen3.8-27b";
+var GROQ_FAST_FALLBACK_MODEL = "openai/gpt-oss-20b";
+var GROQ_SMART_MODEL = "openai/gpt-oss-120b";
+var GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+/* بديل النموذج عند 404 بيتحفظ لكل وضع لوحده، عشان وضع ميبوّظش التاني.
+   ورفض إعداد التفكير بيتحفظ لكل نموذج لوحده زي Groq، عشان نموذج
+   ميدعموش ميعطّلش التفكير عن باقي النماذج طول الجلسة. */
+var aiModelOverride = { fast:"", smart:"" }, aiThinkingUnsupported = {};
+/* ولو Groq رفضت إعداد التفكير (400) بنفتكر ده للنموذج نفسه بس
+   ومنبعتوش ليه تاني، من غير ما نعطّله لباقي النماذج. */
+var groqReasoningUnsupported = {};
+var groqModelOverride = { fast:"", smart:"" };
+function aiKey(){ return state && state.settings ? String(state.settings.aiApiKey || "").replace(/\s+/g, "") : ""; }
+function aiProvider(){
+  var st = (state && state.settings) ? state.settings : {};
+  var pref = st.aiProvider === "groq" ? "groq" : (st.aiProvider === "gemini" ? "gemini" : "");
+  var g = groqKey(), k = aiKey();
+  /* اختيار المستخدم الصريح من الإعدادات بيمشي الأول طالما مفتاحه موجود،
+     ولو لسه مختارش (أو مفتاحه اتشال) فالأسرع هو الافتراضي:
+     Groq لو مفتاحه موجود، وإلا Gemini لو هو الوحيد الموجود. */
+  if(st.aiProviderPicked){
+    if(pref === "groq" && g) return "groq";
+    if(pref === "gemini" && k) return "gemini";
+  }
+  if(g) return "groq";
+  if(k) return "gemini";
+  return pref || "gemini";
+}
+function groqKey(){ return state && state.settings ? String(state.settings.groqApiKey || "").replace(/\s+/g, "") : ""; }
+function groqFastModel(){
+  var m = state && state.settings ? String(state.settings.groqFastModel || "").trim() : "";
+  return m || GROQ_FAST_MODEL;
+}
+function groqSmartModel(){
+  var m = state && state.settings ? String(state.settings.groqSmartModel || "").trim() : "";
+  return m || GROQ_SMART_MODEL;
+}
+function groqModel(){ return aiMode() === "smart" ? groqSmartModel() : groqFastModel(); }
+function aiMode(){
+  return state && state.settings && state.settings.aiMode === "smart" ? "smart" : "fast";
+}
+function aiFastModel(){
+  var m = state && state.settings ? String(state.settings.aiModel || "").trim() : "";
+  m = m.replace(/^models\//, "");
+  return m || AI_FAST_MODEL;
+}
+function aiSmartModel(){
+  var m = state && state.settings ? String(state.settings.aiSmartModel || "").trim() : "";
+  m = m.replace(/^models\//, "");
+  return m || AI_SMART_MODEL;
+}
+function aiModel(){
+  var mode = aiMode();
+  if(aiModelOverride[mode]) return aiModelOverride[mode];
+  return mode === "smart" ? aiSmartModel() : aiFastModel();
+}
+function updateChatModeUI(){
+  var mode = aiMode();
+  $all(".chat-mode-btn").forEach(function(b){
+    var on = b.getAttribute("data-mode") === mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function setAiMode(mode){
+  if(!state || (mode !== "fast" && mode !== "smart")) return;
+  var prev = state.settings.aiMode;
+  if(prev === mode){ updateChatModeUI(); return; }
+  state.settings.aiMode = mode;
+  updateChatModeUI();
+  persist().catch(function(){
+    if(state && state.settings.aiMode === mode){
+      state.settings.aiMode = prev;
+      updateChatModeUI();
+    }
+    toast("حصلت مشكلة أثناء الحفظ، حاول تاني");
+  });
+}
+/* لقطة الطلب: المزوّد والمفاتيح والنماذج والوضع والتعليمات والسياق
+   بيتثبتوا لحظة السؤال، فتبديل الإعدادات أو حذف مفتاح أثناء الانتظار
+   ميغيّرش إعادة المحاولة ولا الاحتياطي. والمهلة للطلب كله بإعاداته
+   واحتياطيه، مش لكل محاولة لوحدها: 30 ثانية للسريع و45 للذكي
+   عشان التفكير الأعمق ميقطعش الرد. */
+function makeAiSnapshot(){
+  var mode = aiMode();
+  return {
+    generation: chatGeneration,
+    deadline: Date.now() + (mode === "smart" ? 45000 : 30000),
+    mode: mode,
+    provider: aiProvider(),
+    geminiKey: aiKey(),
+    geminiFastModel: aiFastModel(),
+    geminiSmartModel: aiSmartModel(),
+    geminiModel: aiModelOverride[mode] ||
+      (mode === "smart" ? aiSmartModel() : aiFastModel()),
+    groqKey: groqKey(),
+    groqFastModel: groqFastModel(),
+    groqSmartModel: groqSmartModel(),
+    groqModel: groqModelOverride[mode] ||
+      (mode === "smart" ? groqSmartModel() : groqFastModel()),
+    question: state ? aiQuestionText() : "",
+    instruction: state ? buildAiInstruction(mode, aiQuestionText()) : "",
+    turns: state ? buildAiTurns() : []
+  };
+}
+function aiSnapshotCurrent(snap){
+  return !!snap && snap.generation === chatGeneration && !!state;
+}
+function aiStaleError(){
+  var err = new Error("stale"); err.aiStale = true; return err;
+}
+/* المفاتيح وأسماء النماذج مفيهاش مسافات أصلاً، فأي مسافة أو سطر
+   جديد جاي من النسخ بيتمسح بدل ما يبوّظ المفتاح بصمت. */
+function cleanAiToken(v){ return String(v == null ? "" : v).replace(/\s+/g, ""); }
+function saveAiSettings(provider, keyValue, modelValue, groqKeyValue, groqFastValue, groqSmartValue, smartModelValue){
+  if(!state) return;
+  state.settings.aiProvider = provider === "groq" ? "groq" : "gemini";
+  /* من هنا ورايح الاختيار صريح من المستخدم، فمبنغيّروش لوحده. */
+  state.settings.aiProviderPicked = true;
+  var k = cleanAiToken(keyValue);
+  if(k) state.settings.aiApiKey = k;
+  var gk = cleanAiToken(groqKeyValue);
+  if(gk) state.settings.groqApiKey = gk;
+  state.settings.aiModel = cleanAiToken(modelValue).replace(/^models\//, "") || AI_FAST_MODEL;
+  state.settings.aiSmartModel = cleanAiToken(smartModelValue).replace(/^models\//, "") || AI_SMART_MODEL;
+  state.settings.groqFastModel = cleanAiToken(groqFastValue) || GROQ_FAST_MODEL;
+  state.settings.groqSmartModel = cleanAiToken(groqSmartValue) || GROQ_SMART_MODEL;
+  aiModelOverride = { fast:"", smart:"" }; aiThinkingUnsupported = {};
+  groqReasoningUnsupported = {}; groqModelOverride = { fast:"", smart:"" };
+  updateChatModeUI();
+  return saveAndRender("اتحفظ ✅");
+}
+function deleteAiKey(provider){
+  if(!state) return;
+  var isGroq = provider === "groq";
+  if(isGroq ? !groqKey() : !aiKey()){ toast("مفيش مفتاح محفوظ"); return; }
+  openConfirm("حذف المفتاح",
+    "مفتاح " + (isGroq ? "Groq" : "Gemini") + " هيتمسح. متأكد؟",
+    "احذف",
+    function(){
+      if(isGroq) state.settings.groqApiKey = "";
+      else state.settings.aiApiKey = "";
+      saveAndRender("اتمسح المفتاح");
+    });
+}
+/* بيانات الشغل مضغوطة على قد السؤال — من غير كلمة المرور ومن غير المفتاح.
+   كل سؤال بياخد الجزء اللي يخصه بس: الإجماليات الجاهزة، والأعداد الكاملة
+   في n، والقوائم اللي ليها علاقة بالسؤال. ده بيقلل حجم الطلب جداً
+   وبيسرّع الرد، وأي سؤال عن عميل أو منصة معينة بياخد صفوفه كاملة. */
+function shortNote(note){
+  var n = String(note || "").trim();
+  return n.length > 80 ? n.slice(0, 80) + "…" : n;
+}
+/* كلمات مالة ملهاش قيمة في مطابقة الأسماء. */
+var AI_Q_STOP = { "من":1,"في":1,"علي":1,"علي":1,"عن":1,"مع":1,"الي":1,"ال":1,
+  "ايه":1,"مين":1,"كام":1,"كل":1,"هو":1,"هي":1,"انا":1,"انت":1,"عندي":1,"عليه":1,
+  "باقي":1,"متبقي":1,"اشتراك":1,"اشتراكات":1,"عميل":1,"عملاء":1,"حساب":1,"حسابات":1,
+  "منصه":1,"منصات":1,"ده":1,"دي":1,"لو":1,"ولا":1,"او":1,"و":1,"ياريت":1,"قولي":1,
+  "عايز":1,"ممكن":1,"فيه":1,"فيها":1,"انهي":1,"امتي":1,"الشهر":1,"النهارده":1,"بكره":1 };
+function aiQuestionText(){
+  for(var i = chatMessages.length - 1; i >= 0; i--){
+    var m = chatMessages[i];
+    if(m && m.who === "user" && !m.thinking) return String(m.text || "");
+  }
+  return "";
+}
+function aiHasAny(text, list){
+  for(var i = 0; i < list.length; i++) if(text.indexOf(list[i]) >= 0) return true;
+  return false;
+}
+/* الاسم له علاقة بالسؤال لو ظاهر كامل، أو كل كلماته موجودة في السؤال. */
+function aiRowMatch(qNorm, name){
+  var n = normalizeChatText(name || "");
+  if(!n || n.length < 2) return false;
+  if(qNorm.indexOf(n) >= 0) return true;
+  var parts = n.split(" ").filter(function(w){
+    return w.length > 1 && !AI_Q_STOP[w];
+  });
+  if(!parts.length) return false;
+  for(var i = 0; i < parts.length; i++){
+    if(qNorm.indexOf(parts[i]) < 0) return false;
+  }
+  return true;
+}
+function buildAiDataSummary(question){
+  var today = todayStr();
+  var monthFirst = today.slice(0,8) + "01", monthLast = endOfMonthStr(today);
+  var q = normalizeChatText(question || "");
+  /* السؤال بيحدد الأجزاء اللي بتتبعت: فلوس، انتهاءات، حسابات،
+     عملاء، أو طلب قائمة كاملة. */
+  var wants = {
+    money: aiHasAny(q, ["فلوس","مبلغ","مدفوع","باقي","متبقي","مكسب","ربح",
+      "مصروف","مصاريف","ايراد","تحصيل","سعر","دفع","خصم","تكلفه",
+      "price","paid","profit","expense","remaining","cost"]),
+    expiry: aiHasAny(q, ["ينتهي","بتخلص","بتنتهي","هيخلص","تجديد","جدد","قرب",
+      "expire","renew"]),
+    accounts: aiHasAny(q, ["حساب","حسابات","اماكن","مكان","سعه","seats","account"]),
+    subs: aiHasAny(q, ["اشتراك","اشتراكات","مشترك","subscri"]),
+    customers: aiHasAny(q, ["عميل","عملاء","عملائي","customer","كستمر"]),
+    list: aiHasAny(q, ["كل","جميع","قايمه","اعرض","وريني","اذكر","عدد","list","all"]),
+    remain: aiHasAny(q, ["باقي","متبقي","عليه","مديون","مستحق","remaining"])
+  };
+  var tot = { cust:state.customers.length, acc:state.accounts.length,
+    subActive:0, subExpired:0, subCancelled:0,
+    monthSales:0, monthPaid:0, monthCount:0, monthCost:0,
+    totalRemain:0, expiring7:0, accExpiring7:0, freeSeats:0 };
+  var matchedCustIds = {}, matchedAny = false;
+  state.customers.forEach(function(c){
+    if(aiRowMatch(q, c.name)){ matchedCustIds[c.id] = 1; matchedAny = true; }
+  });
+  var custList = state.customers.map(function(c){
+    return { id:c.id, row:[c.name || "", c.phone || "", shortNote(c.notes)] };
+  });
+  var platList = state.platforms.map(function(p){
+    var plans = (p.plans || []).map(function(pl){
+      return [pl.name || "", (pl.durValue || 1) + " " +
+        (pl.durUnit === "days" ? "يوم" : "شهر"),
+        num(pl.price), num(pl.cost), pl.seats == null ? null : pl.seats];
+    });
+    return [p.name || "", p.active === false ? 0 : 1, plans];
+  });
+  var accList = state.accounts.slice()
+    .sort(function(a,b){ return a.end < b.end ? -1 : 1; })
+    .map(function(a){
+      var used = accountOccupancy(a.id, null);
+      var free = a.seats == null ? null : Math.max(0, a.seats - used);
+      var st = a.status === "paused" ? "موقوف"
+        : (a.end < today ? "منتهي" : "شغال");
+      if(st === "شغال"){
+        if(free != null) tot.freeSeats += free;
+        if(a.end <= addDays(today,7)) tot.accExpiring7++;
+      }
+      return { row:[accountPlatformName(a), a.name || "", a.email || "", a.end || "",
+        a.seats == null ? null : a.seats, used, free,
+        num(a.renewalCost), st, shortNote(a.notes)] };
+    });
+  var histList = [];
+  var subList = state.subscriptions.slice()
+    .sort(function(a,b){ return a.end < b.end ? -1 : 1; })
+    .map(function(s){
+      var cust = findCustomer(s.customerId);
+      var acc = s.accountId ? findAccount(s.accountId) : null;
+      var name = cust ? cust.name : (s.customerName || "");
+      var remain = Math.max(0, num(s.price) - num(s.paid));
+      var st = s.status === "cancelled" ? "ملغي"
+        : (s.end < today ? "منتهي" : "شغال");
+      if(st === "شغال"){
+        tot.subActive++;
+        if(s.end <= addDays(today,7)) tot.expiring7++;
+      } else if(st === "منتهي") tot.subExpired++;
+      else tot.subCancelled++;
+      if(st !== "ملغي") tot.totalRemain += remain;
+      (s.history || []).forEach(function(h){
+        histList.push({ custId:s.customerId, date:h.date || "",
+          row:[name, subPlatformName(s), h.date || "", h.type || "",
+            num(h.price), num(h.cost), num(h.paid)] });
+        if(h.date && h.date >= monthFirst && h.date <= monthLast){
+          tot.monthSales += num(h.price);
+          tot.monthPaid += num(h.paid);
+          tot.monthCost += num(h.cost);
+          if(h.type !== "دفع") tot.monthCount++;
+        }
+      });
+      if(!s.history || !s.history.length){
+        if(s.start && s.start >= monthFirst && s.start <= monthLast){
+          tot.monthSales += num(s.price);
+          tot.monthPaid += num(s.paid);
+          tot.monthCost += num(s.cost);
+          tot.monthCount++;
+        }
+      }
+      return { custId:s.customerId, remain:remain, active:st === "شغال",
+        row:[name, subPlatformName(s), s.planName || "", s.start || "",
+          s.end || "", num(s.price), num(s.cost), num(s.paid), remain, st,
+          acc ? acc.name : "", shortNote(s.notes)] };
+    });
+  tot.monthRemain = Math.max(0, tot.monthSales - tot.monthPaid);
+  tot.monthExpenses = (state.expenses || []).reduce(function(sum, e){
+    return e.date && e.date >= monthFirst && e.date <= monthLast
+      ? sum + num(e.amount != null ? e.amount :
+          (e.cost != null ? e.cost : e.price)) : sum;
+  }, 0);
+  tot.monthProfit = tot.monthSales - tot.monthCost - tot.monthExpenses;
+  var expList = (state.expenses || []).map(function(e){
+    return { date:e.date || "", row:[e.title || e.name || "", e.category || "", e.date || "",
+      num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price)),
+      shortNote(e.notes)] };
+  });
+  /* ---- الاختيار: بس اللي السؤال محتاجه، وبحد أقصى لكل قايمة ---- */
+  var custRows = [], accRows = [], subRows = [], histRows = [], expRows = [];
+  var includeAllCust = wants.customers && (wants.list || !matchedAny);
+  custList.forEach(function(c){
+    if(custRows.length >= 120) return;
+    if(matchedCustIds[c.id] || includeAllCust) custRows.push(c.row);
+  });
+  if(wants.accounts || wants.expiry || (wants.list && !matchedAny)){
+    accList.slice(0, 30).forEach(function(a){ accRows.push(a.row); });
+  }
+  var pickedSubs = [];
+  if(matchedAny)
+    pickedSubs = subList.filter(function(s){ return matchedCustIds[s.custId]; });
+  if(!pickedSubs.length && wants.remain)
+    pickedSubs = subList.filter(function(s){ return s.remain > 0; })
+      .sort(function(a,b){ return b.remain - a.remain; });
+  if(!pickedSubs.length && wants.expiry)
+    pickedSubs = subList.filter(function(s){ return s.active; });
+  if(!pickedSubs.length && wants.subs && wants.list)
+    pickedSubs = subList.slice();
+  if(!pickedSubs.length && wants.subs)
+    pickedSubs = subList.filter(function(s){ return s.active; });
+  if(!pickedSubs.length)
+    pickedSubs = subList.filter(function(s){ return s.active; }).slice(0, 8);
+  pickedSubs.slice(0, 60).forEach(function(s){ subRows.push(s.row); });
+  if(matchedAny || wants.money){
+    var histPick = matchedAny
+      ? histList.filter(function(h){ return matchedCustIds[h.custId]; })
+      : histList.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; });
+    histPick.slice(0, matchedAny ? 40 : 60).forEach(function(h){
+      histRows.push(h.row);
+    });
+    expList.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; })
+      .slice(0, 20).forEach(function(e){ expRows.push(e.row); });
+  }
+  var out = {
+    t: today,
+    cur: (state.settings && state.settings.currency) || "جنيه",
+    tot: tot,
+    n: { cust: custList.length, acc: accList.length, sub: subList.length,
+      hist: histList.length, exp: expList.length },
+    plat: platList
+  };
+  /* الأجزاء الفاضية مبتتبعتش خالص عشان الطلب يفضل صغير. */
+  if(custRows.length) out.cust = custRows;
+  if(accRows.length) out.acc = accRows;
+  if(subRows.length) out.sub = subRows;
+  if(histRows.length) out.hist = histRows;
+  if(expRows.length) out.exp = expRows;
+  return out;
+}
+/* آخر سؤال ورد قبله للسياق (عشان «وطب بكره؟» تتفهم) + السؤال الحالي،
+   وردود البوت القديمة مقصوصة عشان متكبّرش الطلب على الفاضي.
+   نفس السياق بيروح للمزوّدين، كل واحد بصيغته. */
+function buildAiTurns(){
+  var turns = [];
+  chatMessages.forEach(function(m){
+    if(m.thinking) return;
+    if(m.action) return;
+    var role = m.who === "user" ? "user" : "model";
+    if(!turns.length && role === "model") return;
+    if(turns.length && turns[turns.length-1].role === role)
+      turns[turns.length-1].text += "\n" + m.text;
+    else
+      turns.push({ role:role, text:m.text });
+  });
+  /* آخر دورين بس (سؤال ورد) عشان الطلب يفضل صغير والرد يبقى أسرع؛
+     الردود القديمة كانت بتكبر الطلب من غير فايدة. */
+  turns = turns.slice(-4);
+  while(turns.length && turns[0].role === "model") turns.shift();
+  turns.forEach(function(turn, i){
+    var cap = (i === turns.length - 1) ? 300 : 220;
+    if(turn.text.length > cap) turn.text = turn.text.slice(0, cap) + "…";
+  });
+  return turns;
+}
+/* تعليمات البوت كاملة واحدة للمزوّدين: البيانات كاملة، منع جملة
+   الترحيب، أوامر [[ACTION]]، والأسئلة العامة بره التطبيق. */
+function buildAiInstruction(modeOverride, question){
+  var smart = (modeOverride || aiMode()) === "smart";
+  return (
+    "أنت مساعد عام ذكي، وكمان خبير في بيانات اشتراكات المستخدم اللي تحت. رد قصير بالمصري، " +
+    (smart ?
+      "وفي الوضع الذكي ردّك مركّز وقصير: ابدأ بالخلاصة أو الإجابة نفسها في أول سطر، " +
+      "من غير مقدمات ولا تمهيد ولا إطالة ولا شرح زيادة، واكتفي بأهم النقط بس " +
+      "إلا لو طلب تفصيل صراحة أو كتابة نص. " : "") +
+    "من غير مقدمات ولا خاتمة ولا ترحيب ولا عرض مساعدة: ممنوع تقول «أقدر أساعدك بإيه في الاشتراكات؟» أو أي جملة شبهها، " +
+    "ولو الرسالة تحية بس رد «أهلاً» بس من غير أي كلام بعدها. " +
+    "جاوب على السؤال مباشرة على قد السؤال: سطر واحد أو قائمة مختصرة، " +
+    "إلا لو طلب كتابة نص أو رسالة فاكتب النص المطلوب نفسه جاهز للنسخ. نص عادي من غير ماركداون. " +
+    "حلّل بعمق قبل ما ترد، واربط الأرقام ببعضها لما ينفع: الانتهاءات القريبة مع باقي الفلوس " +
+    "والأماكن الفاضية والمكسب، ولو فيه خطوة عملية واحدة واضحة تنفع دلوقتي اقترحها في سطر أخير قصير. " +
+    "الرد يفضل قصير بالمصري ويبدأ بالخلاصة، والتحليل العميق يبان في دقة الرد مش في طوله.\n" +
+    "الأسئلة عن بياناته (عملاؤه واشتراكاته وحساباته وفلوسه) جاوبها من البيانات دي بس بدقة، " +
+    "ومتخترعش أرقام ولا أسماء ولا تواريخ، واحسب التواريخ (النهارده وبكره والأسبوع والشهر) من t. " +
+    "والأسئلة العامة بره التطبيق — معلومات، نصائح بيع وتسويق، ترجمة، كتابة رسائل واتساب للعملاء، " +
+    "حسابات عامة، أو أي موضوع تاني — جاوبها من معرفتك العامة باختصار، " +
+    "ومترفضش بحجة إنها بره التطبيق ومتقولش فيها «غير موجودة». " +
+    "ولو سؤال عام محتاج معلومة حديثة متعرفهاش (أسعار أو أخبار أو أحداث جديدة)، قول بصراحة إنك مش متأكد أو معندكش المعلومة الحديثة دي، ومتخترعش.\n" +
+    "التنفيذ: لو المستخدم طلب تنفيذ حاجة من دول بس — إضافة أو تعديل أو حذف حساب رئيسي أو عميل أو اشتراك أو منصة أو خطة، " +
+    "تجديد اشتراك، إلغاء اشتراك، تسجيل دفع أو جزء من مبلغ — رد بصيغة الأوامر دي من غير أي كلام قبلها أو بعدها: " +
+    "[[ACTION]]{JSON}[[/ACTION]] لو طلب أمر واحد بس رد بكتلة واحدة بس، ولو طلب أكتر من أمر في نفس الرسالة " +
+    "رد بكتلة منفصلة لكل أمر بالترتيب اللي طلبه، لحد 5 أوامر في الرسالة الواحدة، وكل كتلة فيها أمر واحد بس. " +
+    "مثال: لو طلب إضافة عميل واشتراكه مع بعض، رد بكتلة add_customer الأول وبعدها كتلة add_subscription لنفس العميل. " +
+    "ومتكررش نفس الأمر مرتين، ومتضيفش أي أمر إضافي من عندك مطلبوش صراحة: لو قال ضيف عميل بس، ده add_customer لوحده من غير اشتراك. " +
+    "والـJSON فيه type واحد من: " +
+    "add_customer{name,phone,force} أو edit_customer{customer,newName,phone,notes} أو delete_customer{customer} أو " +
+    "add_account{platform,name,end,seats,renewalCost,email,force} أو " +
+    "edit_account{account,platform,newName,newPlatform,email,end,seats,renewalCost,status,notes} أو " +
+    "delete_account{account,platform} أو " +
+    "add_subscription{customer,platform,plan,months,days,start,end,price,paidAmount,account,isNewCustomer,customerPhone} أو " +
+    "edit_subscription{customer,platform,price,paidAmount,end,account,clearAccount} أو " +
+    "cancel_subscription{customer,platform} أو delete_subscription{customer,platform} أو " +
+    "renew_subscription{customer,platform,months,days,end,price,paidFull,paidAmount} أو " +
+    "record_payment{customer,platform,amount} أو " +
+    "add_platform{name,planName,price,cost,months,days,seats} أو edit_platform{platform,newName,active} أو " +
+    "delete_platform{platform} أو add_plan{platform,name,price,cost,months,days,seats} أو " +
+    "edit_plan{platform,plan,newName,price,cost,months,days,seats} أو delete_plan{platform,plan}. " +
+    "التعديل والحذف والإلغاء بس لو طلبهم صراحة، وحدّد الهدف بالاسم زي ما هو في البيانات ومعاه المنصة لو معروفة. " +
+    "في التعديل الحقل اللي مش هيتغير null، والنص الفاضي يعني امسح القيمة (رقم أو بريد أو ملاحظة)، " +
+    "وseats=0 يعني أماكن من غير حد، وstatus يا active يا paused، وclearAccount=true يعني شيل الاشتراك من حسابه الرئيسي. " +
+    "الحقول اللي مش مذكورة حطها null ومتخترعش أرقام ولا تواريخ ولا أسماء: price=null لو السعر مش مذكور، " +
+    "paidAmount=null لو الدفع مش مذكور، ولو دفع كله paidAmount=price ولو مدفعش paidAmount=0 ولو دفع جزء paidAmount=المبلغ. " +
+    "في التجديد price=null يعني نفس السعر، وpaidFull=false لو مدفعش وtrue لو دفع أو مش مذكور. " +
+    "isNewCustomer=true بس لو ده أمر add_subscription لوحده لعميل جديد من غير كتلة add_customer قبله في نفس الرد، " +
+    "ولو فيه كتلة add_customer للعميل نفسه قبلها خلي isNewCustomer=false. " +
+    "force=true بس لو أكّد الإضافة بعد ما قلتله إن الاسم موجود أصلاً. " +
+    "التواريخ بصيغة YYYY-MM-DD واحسب النسبي منها من t، والمدة months أو days. " +
+    "لو معلومة أساسية ناقصة (اسم العميل أو المنصة أو مبلغ الدفع أو تاريخ انتهاء الحساب الرئيسي أو إيه اللي هيتعدّل بالظبط) " +
+    "أو الهدف ملتبس بين أكتر من حد أو مش موجود، اسأل سؤال واحد قصير ومتطلعش ACTION ومتخمّنش. " +
+    "الأسئلة والاستفسارات رد نصي عادي من غير ACTION أبداً، ومتقولش إنك نفّذت حاجة: التطبيق هيعرض على المستخدم تأكيد قبل التنفيذ.\n" +
+    "البيانات اللي تحت متختارة على قد السؤال مش كل قاعدة البيانات: الإجماليات الكاملة في tot، " +
+    "والأعداد الكاملة لكل حاجة في n (عملاء وحسابات واشتراكات وسجل ومصروفات)، " +
+    "والقوائم فيها الصفوف اللي ليها علاقة بالسؤال بس وممكن تكون مختصرة. " +
+    "فمتحكمش إن حاجة مش موجودة لأنها مش ظاهرة في القائمة: قول إن اللي عندك مختصر واسأل سؤال واحد قصير، " +
+    "واستخدم الأعداد في n عشان تعرف الحجم الحقيقي. " +
+    "طابِق الأسماء بتسامح: تجاهل اختلاف الهمزات (أ إ آ ا) والتاء المربوطة والهاء (ة ه) " +
+    "والياء والألف المقصورة (ي ى) والمسافات الزيادة وترتيب الكلمات، واقبل الاسم الأول لوحده " +
+    "والإملاء القريب والاسم بالعربي أو الإنجليزي للمنصات (يوتيوب=YouTube، نتفليكس=Netflix). " +
+    "العميل الموجود في cust موجود حتى لو ملوش اشتراك شغال، والاشتراك المنتهي أو الملغي موجود " +
+    "برضه واذكر حالته. فرّق بين «مفيش سجل» وبين «القيمة صفر أو مفيش حد في الفترة دي»: " +
+    "لو السجل موجود والقيمة صفر أو مفيش حد بيخلص في يوم معين، قول كده بالظبط ومتقولش غير موجودة. " +
+    "في أسئلة البيانات متقولش «غير موجودة» غير لو الاسم ظاهر في القائمة فعلاً ومش لاقيه، " +
+    "أو لو n بيقول صفر؛ وساعتها قول بالظبط إيه اللي ملقيتوش واقترح أقرب اسم ظاهر في القوائم لو فيه. " +
+    "قبل الرد راجع البيانات مرة ثانية داخلياً من غير ما تشرح المراجعة، وتحقق من الأسماء والتواريخ والمبالغ والحسابات. " +
+    "ولو حسابك تعارض مع إجمالي جاهز في tot، اعتمد الإجمالي الجاهز واذكر الفرق باختصار في الردود النصية. " +
+    "للإجماليات استخدم tot الجاهزة بدل ما تعدّ بنفسك.\n" +
+    "شرح البيانات JSON: t=النهارده، cur=العملة، " +
+    "n=الأعداد الكاملة (cust=كل العملاء،acc=كل الحسابات،sub=كل الاشتراكات،hist=كل سطور السجل،exp=كل المصروفات)، " +
+    "tot={cust:كل العملاء،acc:كل الحسابات الرئيسية،subActive:اشتراكات شغالة،subExpired:منتهية،" +
+    "subCancelled:ملغية،monthSales:مبيعات الشهر ده،monthPaid:المدفوع منها،monthRemain:متبقي الشهر،" +
+    "monthCount:عدد اشتراكات وتجديدات الشهر،monthCost:تكاليف اشتراكات الشهر،" +
+    "monthExpenses:مصروفات الشهر،monthProfit:مكسب الشهر (مبيعات ناقص تكاليف ومصروفات)،" +
+    "totalRemain:كل المتبقي على العملاء،" +
+    "expiring7:اشتراكات بتخلص خلال 7 أيام،accExpiring7:حسابات رئيسية بتخلص خلال 7 أيام،freeSeats:كل الأماكن الفاضية}، " +
+    "plat=المنصات وخططها [[منصة،نشطة 1 أو لا 0،[[خطة،مدة،سعر،تكلفة،أماكن]]]]، " +
+    "cust=العملاء اللي ليهم علاقة بالسؤال [[اسم،واتساب،ملاحظة]] (ولو مش موجودة يبقى السؤال مش عن عميل معين)، " +
+    "acc=الحسابات الرئيسية اللي ليهم علاقة بالسؤال [[منصة،اسم،بريد،انتهاء،أماكن،مشغول،فاضي،تكلفة تجديد،حالة،ملاحظة]]، " +
+    "sub=الاشتراكات اللي ليهم علاقة بالسؤال [[عميل،منصة،خطة،بداية،انتهاء،سعر،تكلفة،مدفوع،متبقي،حالة،حساب رئيسي،ملاحظة]]، " +
+    "hist=سجل الإنشاء والتجديد والدفع [[عميل،منصة،تاريخ،نوع،سعر،تكلفة،مدفوع]] (بيتبعت لأسئلة الفلوس والتجديد)، " +
+    "exp=المصروفات المسجلة [[عنوان،تصنيف،تاريخ،مبلغ،ملاحظة]] ولو فاضية يبقى مفيش مصروفات مسجلة. " +
+    "القيمة الفاضية أو null يعني مش مسجلة، مش يعني السجل مش موجود.\n" +
+    JSON.stringify(buildAiDataSummary(question || aiQuestionText()))
+  );
+}
+function buildGeminiRequest(modelOverride, includeThinking, snap){
+  snap = snap || makeAiSnapshot();
+  var smart = snap.mode === "smart";
+  var instruction = snap.instruction;
+  var turns = snap.turns.map(function(t){
+    return { role:t.role, parts:[{ text:t.text }] };
+  });
+  /* ميزانية تفكير متوازنة مع السرعة: السريع 256 والذكي 1024،
+     وحد الرد أعلى من الميزانية عشان التفكير مياكلش الرد نفسه.
+     لو الواجهة رفضت إعداد التفكير لنموذج معين، askGemini بيعيد
+     المحاولة من غيره مرة واحدة وبيفتكر الرفض للنموذج ده بس. */
+  var model = modelOverride || snap.geminiModel;
+  var generationConfig = { temperature:0.2,
+    maxOutputTokens: smart ? 2048 : 1024 };
+  if(includeThinking !== false && !aiThinkingUnsupported[model])
+    generationConfig.thinkingConfig =
+      { thinkingBudget: smart ? 1024 : 256 };
+  return {
+    provider: "gemini",
+    apiKey: snap.geminiKey,
+    model: model,
+    deadline: snap.deadline,
+    timeoutMs: smart ? 45000 : 30000,
+    url: "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(model) + ":generateContent",
+    options: {
+      method: "POST",
+      headers: { "Content-Type":"application/json", "x-goog-api-key": snap.geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts:[{ text:instruction }] },
+        contents: turns,
+        generationConfig: generationConfig
+      })
+    }
+  };
+}
+function geminiErrorText(status){
+  if(status === 401 || status === 403)
+    return "المفتاح مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 400)
+    return "الطلب اترفض (" + status + ")، راجع اسم النموذج من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 404)
+    return "اسم النموذج مش موجود (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 413)
+    return "بياناتك كبيرة على الطلب (" + status + ")، جرّب سؤال أبسط.";
+  if(status === 429)
+    return "وصلت لحد الاستخدام دلوقتي (" + status + ")، استنى شوية وحاول تاني.";
+  return "الخدمة مش شغالة دلوقتي (" + status + ")، حاول بعد شوية.";
+}
+/* Groq بصيغة OpenAI: نفس التعليمات والسياق، والمصادقة Bearer في
+   المتصفح، وفي التطبيق الجسر بيحط الترويسة حسب المضيف.
+   التفكير متوازن مع السرعة: السريع qwen/qwen3.8-27b بياخد
+   reasoning_effort low، والذكي openai/gpt-oss-120b بياخد medium
+   (ونماذج gpt-oss في السريع low)، ومنطلبش التفكير نفسه في الرد.
+   لو الواجهة رفضت إعداد التفكير، askGroq بيعيد المحاولة من غيره
+   مرة واحدة وبيفتكر الرفض للنموذج ده بس. */
+function buildGroqRequest(includeReasoning, snap, modelOverride){
+  snap = snap || makeAiSnapshot();
+  var smart = snap.mode === "smart";
+  var model = modelOverride || snap.groqModel;
+  var messages = [{ role:"system", content:snap.instruction }];
+  snap.turns.forEach(function(t){
+    messages.push({ role:t.role === "model" ? "assistant" : "user", content:t.text });
+  });
+  var payload = {
+    model: model,
+    messages: messages,
+    temperature: 0.2,
+    max_tokens: smart ? 1000 : 800
+  };
+  var reasoningEffort = /qwen/i.test(model) ? "low"
+    : (/gpt-oss/i.test(model) ? (smart ? "medium" : "low") : "");
+  var reasoning = includeReasoning !== false &&
+    !groqReasoningUnsupported[model] && !!reasoningEffort;
+  if(reasoning){
+    payload.reasoning_effort = reasoningEffort;
+    payload.include_reasoning = false;
+  }
+  return {
+    provider: "groq",
+    apiKey: snap.groqKey,
+    model: model,
+    reasoning: reasoning,
+    reasoningEffort: reasoning ? reasoningEffort : "",
+    deadline: snap.deadline,
+    timeoutMs: smart ? 45000 : 30000,
+    url: GROQ_URL,
+    options: {
+      method: "POST",
+      headers: { "Content-Type":"application/json",
+        "Authorization":"Bearer " + snap.groqKey },
+      body: JSON.stringify(payload)
+    }
+  };
+}
+function groqErrorText(status){
+  if(status === 401 || status === 403)
+    return "مفتاح Groq مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 400)
+    return "طلب Groq اترفض (" + status + ")، راجع اسم النموذج من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 404)
+    return "اسم نموذج Groq مش موجود (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
+  if(status === 413)
+    return "بياناتك كبيرة على طلب Groq (" + status + ")، جرّب سؤال أبسط.";
+  if(status === 429)
+    return "وصلت لحد استخدام Groq دلوقتي (" + status + ")، استنى شوية وحاول تاني.";
+  return "خدمة Groq مش شغالة دلوقتي (" + status + ")، حاول بعد شوية.";
+}
+/* جسر الأندرويد: الـ fetch من جوه WebView ممكن يفشل رغم وجود نت،
+   ففي التطبيق الطلب بيعدي على الكود الأصلي وبيرجع هنا بـ __aiDone.
+   status رقم HTTP أو 0 عند فشل الشبكة، والرد JSON مرمّز base64 بـ UTF-8. */
+var aiPending = {}, aiRequestSeq = 0;
+function decodeAiB64(b64){
+  if(!b64) return "";
+  try{
+    var bin = atob(String(b64));
+    var bytes = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  }catch(e){ return ""; }
+}
+window.__aiDone = function(id, status, b64){
+  var pending = aiPending[id];
+  if(!pending) return;
+  delete aiPending[id];
+  clearTimeout(pending.timer);
+  pending.resolve({ status:Number(status) || 0, text:decodeAiB64(b64) });
+};
+function hasAiBridge(){
+  return !!(window.AndroidBridge && typeof window.AndroidBridge.aiRequest === "function");
+}
+function aiViaBridge(req){
+  return new Promise(function(resolve, reject){
+    var id = "ai-" + Date.now().toString(36) + "-" + (++aiRequestSeq);
+    var waitMs = req.deadline ? req.deadline - Date.now() : (req.timeoutMs || 30000);
+    if(waitMs <= 0){
+      var err0 = new Error("timeout"); err0.aiTimeout = true;
+      reject(err0); return;
+    }
+    var timer = setTimeout(function(){
+      delete aiPending[id];
+      var err = new Error("timeout"); err.aiTimeout = true;
+      reject(err);
+    }, waitMs);
+    aiPending[id] = { resolve:resolve, timer:timer };
+    try{
+      window.AndroidBridge.aiRequest(id, req.url, req.apiKey, req.options.body);
+    }catch(e){
+      clearTimeout(timer);
+      delete aiPending[id];
+      reject(e);
+    }
+  });
+}
+function extractGeminiRaw(data){
+  var parts = data && data.candidates && data.candidates[0] &&
+    data.candidates[0].content && data.candidates[0].content.parts;
+  if(!parts || !parts.length) return "";
+  /* أجزاء التفكير الداخلية مبتتعرضش أبداً. */
+  return parts.filter(function(p){ return p && !p.thought; })
+    .map(function(p){ return p.text || ""; }).join("").replace(/\*\*/g, "");
+}
+function geminiTruncated(data){
+  var c = data && data.candidates && data.candidates[0];
+  return !!c && c.finishReason === "MAX_TOKENS";
+}
+function cleanGeminiText(text){
+  /* رسالة الترحيب «أقدر أساعدك بإيه في الاشتراكات؟» ممنوعة تماماً:
+     لو النموذج قالها رغم التعليمات، بتتشال من الرد قبل ما تظهر. */
+  text = text.replace(/(?:إزاي|ازاي|كيف)?\s*(?:أقدر|اقدر)\s+(?:أساعدك|اساعدك)[^؟?\n]*[؟?]?/g, "");
+  text = text.replace(/(?:تحب|عايزني)\s+(?:أساعدك|اساعدك)[^؟?\n]*[؟?]?/g, "");
+  text = text.replace(/(?:كيف|إزاي|ازاي)?\s*(?:يمكنني|أستطيع|استطيع)\s+(?:مساعدتك|أساعدك|اساعدك)[^؟?\n]*[؟?]?/g, "");
+  text = text.replace(/أنا هنا\s+(?:عشان\s+)?(?:أساعدك|اساعدك|لمساعدتك)[^؟?\n.!]*[؟?.!]?/g, "");
+  var cleaned = text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n")
+    .replace(/^[\s،,.!؟?]+/, "").trim();
+  /* الرد كان رسالة الترحيب بس؟ منطلّعش رسالة خطأ مكانها. */
+  return cleaned || "تمام.";
+}
+function extractGeminiText(data){
+  var text = extractGeminiRaw(data);
+  return text.trim() ? cleanGeminiText(text) : "";
+}
+function extractGroqRaw(data){
+  var msg = data && data.choices && data.choices[0] && data.choices[0].message;
+  var content = msg ? msg.content : "";
+  if(Array.isArray(content))
+    content = content.map(function(part){
+      return part && typeof part.text === "string" ? part.text : "";
+    }).join("");
+  return typeof content === "string" ? content.replace(/\*\*/g, "") : "";
+}
+function groqTruncated(data){
+  var c = data && data.choices && data.choices[0];
+  return !!c && c.finish_reason === "length";
+}
+function extractGroqText(data){
+  var text = extractGroqRaw(data);
+  return text.trim() ? cleanGeminiText(text) : "";
+}
+function setChatBusy(on){
+  chatBusy = on;
+  var input = $("#chatInput");
+  var btn = $(".chat-form button[type='submit']");
+  if(input) input.disabled = on;
+  if(btn) btn.disabled = on;
+  $all(".chat-mode-btn").forEach(function(b){ b.disabled = on; });
+}
+function sendAiRequest(req){
+  /* المهلة للطلب كله: اللي فاضل من الـ30 ثانية هو اللي المحاولة دي
+     تاخده، فإعادة أو احتياطي بعد مهلة منتهية مبيبدأش أصلاً. */
+  var waitMs = req.deadline ? req.deadline - Date.now() : (req.timeoutMs || 30000);
+  if(waitMs <= 0){
+    var err0 = new Error("timeout"); err0.aiTimeout = true;
+    return Promise.reject(err0);
+  }
+  if(hasAiBridge()) return aiViaBridge(req);
+  var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  if(controller) req.options.signal = controller.signal;
+  var fetchPromise = fetch(req.url, req.options).then(function(res){
+    return res.text().then(function(text){
+      return { status:res.status, text:text };
+    });
+  });
+  /* سباق مهلة حتى لو AbortController مش متاح أو قراءة الرد علّقت،
+     والرد اللي يوصل بعد المهلة بيترمي. */
+  return new Promise(function(resolve, reject){
+    var timer = setTimeout(function(){
+      if(controller){ try{ controller.abort(); }catch(e){} }
+      var err = new Error("timeout"); err.aiTimeout = true;
+      reject(err);
+    }, waitMs);
+    fetchPromise.then(function(result){
+      clearTimeout(timer); resolve(result);
+    }, function(err){
+      clearTimeout(timer); reject(err);
+    });
+  });
+}
+/* ---------- الرد بيوصل حرف بحرف (streaming) ----------
+   الطلب بيتبعت بصيغة البث للمزوّد، والنص بيترسم أول بأول بدل ما
+   نستنى الرد كامل. جوه تطبيق الأندرويد الطلب بيروح للجسر اللي
+   بيرجّع الرد كامل، فبنسيب المسار القديم زي ما هو هناك. */
+function aiStreamingOk(){
+  return !hasAiBridge() && typeof fetch === "function" &&
+    typeof TextDecoder !== "undefined";
+}
+function aiStreamUrl(req){
+  if(req.provider === "gemini")
+    return req.url.replace(/:generateContent/, ":streamGenerateContent") +
+      (req.url.indexOf("?") >= 0 ? "&alt=sse" : "?alt=sse");
+  return req.url;
+}
+function aiStreamBody(req){
+  if(req.provider === "gemini") return req.options.body;
+  try{
+    var payload = JSON.parse(req.options.body);
+    payload.stream = true;
+    return JSON.stringify(payload);
+  }catch(e){ return req.options.body; }
+}
+function aiSseText(provider, obj){
+  if(!obj || typeof obj !== "object") return "";
+  if(provider === "gemini"){
+    var parts = obj.candidates && obj.candidates[0] &&
+      obj.candidates[0].content && obj.candidates[0].content.parts;
+    if(!parts || !parts.length) return "";
+    return parts.filter(function(p){ return p && !p.thought; })
+      .map(function(p){ return p.text || ""; }).join("");
+  }
+  var ch = obj.choices && obj.choices[0];
+  if(!ch) return "";
+  var d = ch.delta || ch.message || {};
+  var c = d.content;
+  if(Array.isArray(c))
+    c = c.map(function(x){ return x && typeof x.text === "string" ? x.text : ""; }).join("");
+  return typeof c === "string" ? c : "";
+}
+function aiSseTruncated(provider, obj){
+  if(provider === "gemini"){
+    var c = obj && obj.candidates && obj.candidates[0];
+    return !!c && c.finishReason === "MAX_TOKENS";
+  }
+  var ch = obj && obj.choices && obj.choices[0];
+  return !!ch && ch.finish_reason === "length";
+}
+function aiConsumeSse(provider, chunk, state, onDelta){
+  state.buf += chunk;
+  var idx;
+  while((idx = state.buf.indexOf("\n")) >= 0){
+    var line = state.buf.slice(0, idx).replace(/\r$/, "");
+    state.buf = state.buf.slice(idx + 1);
+    line = line.trim();
+    if(!line || line.charAt(0) === ":") continue;
+    if(line.indexOf("data:") !== 0) continue;
+    var payload = line.slice(5).trim();
+    if(!payload || payload === "[DONE]") continue;
+    var obj = null;
+    try{ obj = JSON.parse(payload); }catch(e){ continue; }
+    var piece = aiSseText(provider, obj);
+    if(piece){
+      state.text += piece;
+      if(onDelta) onDelta(piece);
+    }
+    if(aiSseTruncated(provider, obj)) state.truncated = true;
+  }
+}
+function sendAiStreamRequest(req, onDelta){
+  var waitMs = req.deadline ? req.deadline - Date.now() : (req.timeoutMs || 30000);
+  if(waitMs <= 0){
+    var e0 = new Error("timeout"); e0.aiTimeout = true;
+    return Promise.reject(e0);
+  }
+  var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var options = { method: req.options.method, headers: req.options.headers,
+    body: aiStreamBody(req) };
+  if(controller) options.signal = controller.signal;
+  var state = { buf:"", text:"", truncated:false };
+  var done = false;
+  return new Promise(function(resolve, reject){
+    var timer = setTimeout(function(){
+      if(done) return;
+      done = true;
+      if(controller){ try{ controller.abort(); }catch(e){} }
+      var err = new Error("timeout"); err.aiTimeout = true;
+      reject(err);
+    }, waitMs);
+    function finish(result){ if(done) return; done = true; clearTimeout(timer); resolve(result); }
+    function fail(err){ if(done) return; done = true; clearTimeout(timer); reject(err); }
+    fetch(aiStreamUrl(req), options).then(function(res){
+      if(!res.ok){
+        return res.text().then(function(t){
+          finish({ status:res.status, text:t, streamed:true, truncated:false });
+        });
+      }
+      /* متصفح من غير بث: بنقرا الرد كامل ونفكك أحداثه بنفس الطريقة. */
+      if(!res.body || typeof res.body.getReader !== "function"){
+        return res.text().then(function(t){
+          var st = { buf:"", text:"", truncated:false };
+          aiConsumeSse(req.provider, t, st, null);
+          finish({ status:res.status, text:st.text, streamed:true, truncated:st.truncated });
+        });
+      }
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder("utf-8");
+      function pump(){
+        return reader.read().then(function(r){
+          if(r.done){
+            finish({ status:res.status, text:state.text, streamed:true,
+              truncated:state.truncated });
+            return;
+          }
+          aiConsumeSse(req.provider,
+            decoder.decode(r.value, { stream:true }), state, onDelta);
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(fail);
+  });
+}
+function aiCall(req, onDelta){
+  if(onDelta && aiStreamingOk()) return sendAiStreamRequest(req, onDelta);
+  return sendAiRequest(req);
+}
+/* النص الظاهر أثناء البث: كتل [[ACTION]] بتتشال وهي بتوصل،
+   فالمستخدم عمره ما يشوف الأمر الخام. */
+function aiTrimPartialMarker(text){
+  /* علامة [[ACTION]] اللي لسه بتوصل حرف حرف بتتقص، عشان ما تظهرش
+     نص خام في الشات أثناء البث. */
+  var lower = String(text || "").toLowerCase();
+  var open = lower.lastIndexOf("[[");
+  if(open < 0) return text;
+  var tail = lower.slice(open);
+  if(tail.length <= 11 &&
+     ("[[action]]".indexOf(tail) === 0 || "[[/action]]".indexOf(tail) === 0))
+    return text.slice(0, open);
+  return text;
+}
+function visibleStreamText(raw){
+  var text = String(raw || "");
+  text = text.replace(/\[\[ACTION\]\][\s\S]*?\[\[\/ACTION\]\]/gi, " ");
+  var open = text.toLowerCase().lastIndexOf("[[action]]");
+  if(open >= 0) text = text.slice(0, open);
+  text = text.replace(/\[\[\/?ACTION\]\]/gi, " ");
+  text = aiTrimPartialMarker(text);
+  text = text.replace(/\*\*/g, "");
+  return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function paintStream(placeholder, snap, piece){
+  if(!placeholder || !aiSnapshotCurrent(snap)) return;
+  placeholder.streamRaw = (placeholder.streamRaw || "") + piece;
+  var now = Date.now();
+  if(placeholder.lastPaint && now - placeholder.lastPaint < 80) return;
+  placeholder.lastPaint = now;
+  placeholder.text = visibleStreamText(placeholder.streamRaw) || "…";
+  renderChatMessages();
+}
+/* ---------- التحقق من صيغة الأوامر قبل التنفيذ ---------- */
+var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
+  add_account:1, edit_account:1, delete_account:1,
+  add_subscription:1, edit_subscription:1, cancel_subscription:1,
+  delete_subscription:1, renew_subscription:1, record_payment:1,
+  add_platform:1, edit_platform:1, delete_platform:1,
+  add_plan:1, edit_plan:1, delete_plan:1 };
+var AI_ACTION_ERROR_TEXT = "معلش، الرد جه بصيغة مش مفهومة ومقدرتش أنفّذ الأمر بأمان. " +
+  "قوله تاني بصيغة أبسط، مثلاً: «ضيف عميل اسمه …» أو «جدد اشتراك … شهر».";
+var AI_ACTION_RETRY_NOTE = "ردك اللي فات فيه كتلة [[ACTION]] مش صالحة. " +
+  "رد تاني بالأمر بس: كتلة [[ACTION]]{JSON}[[/ACTION]] واحدة على الأقل، " +
+  "JSON صحيح ومقفول، وtype واحد من الأنواع المعروفة. " +
+  "لو مش متأكد من البيانات اسأل سؤال واحد قصير من غير أي [[ACTION]].";
+/* "" يعني الرد سليم؛ أي قيمة تانية معناها إن الأمر محتاج إعادة صياغة. */
+function actionReplyProblem(raw){
+  var text = String(raw || "");
+  var lower = text.toLowerCase();
+  if(lower.indexOf("[[action]]") < 0 && lower.indexOf("[[/action]]") < 0) return "";
+  var blocks = parseChatActionBlocks(text);
+  if(!blocks.length) return "no_blocks";
+  for(var i = 0; i < blocks.length; i++){
+    var block = blocks[i];
+    if(!block || block.malformed) return "malformed";
+    var parsed = null;
+    try{ parsed = JSON.parse(String(block.content || "").trim()); }
+    catch(e){ return "bad_json"; }
+    if(!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return "bad_json";
+    var type = String(parsed.type == null ? "" : parsed.type).trim().toLowerCase();
+    if(!AI_ACTION_TYPES[type]) return "unknown_type";
+  }
+  return "";
+}
+function snapWithTurns(snap, turns){
+  var copy = {};
+  for(var k in snap) if(Object.prototype.hasOwnProperty.call(snap, k)) copy[k] = snap[k];
+  copy.turns = turns;
+  return copy;
+}
+function correctiveTurns(snap, badRaw){
+  var turns = (snap.turns || []).slice();
+  turns.push({ role:"model", text:String(badRaw || "").slice(0, 600) });
+  turns.push({ role:"user", text:AI_ACTION_RETRY_NOTE });
+  return turns;
+}
+/* التسليم: لو الرد فيه أمر مش صالح بنعيد مرة واحدة بتعليمات تصحيحية،
+   وبعدها رسالة عربية واضحة بدل التنفيذ الغلط أو السكوت. */
+function deliverAiReply(o){
+  var placeholder = o.placeholder, snap = o.snap;
+  function done(){ if(o.done) o.done(); }
+  if(!aiSnapshotCurrent(snap)){ done(); return; }
+  var problem = actionReplyProblem(o.raw);
+  if(!problem){
+    processBotReply(placeholder, o.raw);
+    noteTruncated(placeholder, o.truncated);
+    done();
+    finishAiReply(placeholder, snap);
+    return;
+  }
+  if(o.correctiveTried || Date.now() >= snap.deadline){
+    placeholder.text = AI_ACTION_ERROR_TEXT;
+    done();
+    finishAiReply(placeholder, snap);
+    return;
+  }
+  placeholder.text = "لحظة، بصلّح صياغة الأمر…";
+  renderChatMessages();
+  o.retry(o.raw).then(function(raw2){
+    if(!aiSnapshotCurrent(snap)){ done(); return; }
+    var text2 = String(raw2 || "");
+    if(text2.trim() && !actionReplyProblem(text2))
+      processBotReply(placeholder, text2);
+    else
+      placeholder.text = AI_ACTION_ERROR_TEXT;
+    done();
+    finishAiReply(placeholder, snap);
+  }).catch(function(){
+    if(!aiSnapshotCurrent(snap)){ done(); return; }
+    placeholder.text = AI_ACTION_ERROR_TEXT;
+    done();
+    finishAiReply(placeholder, snap);
+  });
+}
+/* الرد المحلي بيتحسب عند الفشل بس، عشان الطلب يطلع للمزوّد على طول
+   من غير ما نضيّع وقت في حساب رد ممكن منحتاجوش. */
+function aiFallback(fallback){
+  function text(){
+    /* سياق المحلي ممكن يكون قديم من قبل ما الذكاء يرد، فبنصفّره
+       عشان الاحتياطي يجاوب السؤال نفسه مش متابعة وهمية. */
+    resetChatCtx();
+    return typeof fallback === "function" ? fallback() : fallback;
+  }
+  /* أي فشل من الذكاء (نت أو خدمة أو رد فاضي) يرجع للمحلي كاحتياطي،
+     إلا لو المحلي نفسه معندوش إجابة فمنزوّدش «مش فاهم» على الخطأ. */
+  function suffix(){
+    var local = text();
+    return local && local !== chatHelp()
+      ? "\nفجاوبتك من الجهاز:\n" + local : "";
+  }
+  return { text:text, suffix:suffix };
+}
+function finishAiReply(placeholder, snap){
+  /* رد طلب اتلغى بمسح أو قفل ميلمسش الواجهة ولا يفك انشغال سؤال جديد. */
+  if(snap && !aiSnapshotCurrent(snap)) return;
+  delete placeholder.thinking;
+  setChatBusy(false);
+  renderChatMessages();
+  var input = $("#chatInput");
+  if(input && chatOpen) input.focus();
+}
+function noteTruncated(placeholder, truncated){
+  if(truncated && placeholder.actionState !== "pending")
+    placeholder.text += "\n⚠️ الرد اتقطع، اسألني أكمّل أو اختصر السؤال.";
+}
+function askGemini(placeholder, fallback, snap, allowProviderFallback){
+  snap = snap || makeAiSnapshot();
+  var fb = aiFallback(fallback);
+  var fallbackText = fb.text, fallbackSuffix = fb.suffix;
+  if(!aiSnapshotCurrent(snap)) return;
+  if(!snap.geminiKey){
+    if(allowProviderFallback !== false && snap.groqKey){
+      askGroq(placeholder, fallback, snap, false); return;
+    }
+    placeholder.text = "حط مفتاح Gemini بتاعك من الإعدادات ⚙️ قسم «البوت الذكي» عشان أشتغل بيه." +
+      fallbackSuffix();
+    finishAiReply(placeholder, snap);
+    return;
+  }
+  var triedFallbackModel = false, triedWithoutThinking = false;
+  var lastModel = "", lastThinking = true, deliveryPending = false;
+  var correctiveTried = false;
+  function streamPaint(piece){ paintStream(placeholder, snap, piece); }
+  function deliver(raw, truncated){ deliveryPending = true;
+    deliverAiReply({
+      placeholder: placeholder, snap: snap, raw: raw, truncated: truncated,
+      correctiveTried: correctiveTried,
+      retry: function(badRaw){
+        var s2 = snapWithTurns(snap, correctiveTurns(snap, badRaw));
+        return aiCall(buildGeminiRequest(lastModel, lastThinking, s2), null)
+          .then(function(res2){
+            if(res2.status < 200 || res2.status >= 300) return "";
+            if(res2.streamed) return String(res2.text || "");
+            var d2 = null;
+            try{ d2 = JSON.parse(res2.text); }catch(e){ d2 = null; }
+            return extractGeminiRaw(d2);
+          });
+      },
+      done: function(){ deliveryPending = false; }
+    });
+    correctiveTried = true;
+  }
+  function attempt(modelOverride, includeThinking){
+    if(!aiSnapshotCurrent(snap)) return Promise.reject(aiStaleError());
+    var req = buildGeminiRequest(modelOverride, includeThinking, snap);
+    lastModel = req.model; lastThinking = includeThinking;
+    return aiCall(req, streamPaint).then(function(result){
+      if(!aiSnapshotCurrent(snap)) throw aiStaleError();
+      /* الواجهة رفضت إعداد التفكير؟ نعيد مرة واحدة من غيره ونفتكر الرفض. */
+      if(result.status === 400 && includeThinking !== false &&
+         !aiThinkingUnsupported[req.model] && !triedWithoutThinking){
+        triedWithoutThinking = true;
+        return attempt(modelOverride, false).then(function(retryResult){
+          /* الرفض بيتحفظ للنموذج ده بس ولو إعادة المحاولة نجحت،
+             عشان 400 لسبب تاني ميعطّلش التفكير على الفاضي. */
+          if(retryResult.status >= 200 && retryResult.status < 300)
+            aiThinkingUnsupported[req.model] = true;
+          return retryResult;
+        });
+      }
+      /* النموذج مش موجود؟ نعيد مرة واحدة بالنموذج التاني (سريع↔ذكي)،
+         ولو نجح نفتكره للوضع ده طول الجلسة عشان منضيّعش وقت كل سؤال. */
+      if(result.status === 404 && !triedFallbackModel){
+        var otherModel = req.model === snap.geminiSmartModel
+          ? snap.geminiFastModel : snap.geminiSmartModel;
+        if(otherModel !== req.model){
+          triedFallbackModel = true;
+          return attempt(otherModel, includeThinking).then(function(retryResult){
+            if(retryResult.status >= 200 && retryResult.status < 300)
+              aiModelOverride[snap.mode] = otherModel;
+            return retryResult;
+          });
+        }
+      }
+      return result;
+    });
+  }
+  var handedOff = false;
+  function failToGroqOrLocal(kind, status){
+    /* احتياطي المزوّد التاني مرة واحدة بس ولو لسه فيه وقت في المهلة،
+       عشان مفيش حلقة ولا انتظار مضاعف. */
+    if(allowProviderFallback !== false && snap.groqKey &&
+       Date.now() < snap.deadline && aiSnapshotCurrent(snap)){
+      handedOff = true;
+      askGroq(placeholder, fallback, snap, false);
+      return true;
+    }
+    if(kind === "timeout")
+      placeholder.text = "البوت اتأخر، فجاوبتك من الجهاز على طول:\n" + fallbackText();
+    else if(kind === "network")
+      placeholder.text = "النت مش واصل للبوت (0)، فجاوبتك من الجهاز:\n" + fallbackText();
+    else if(kind === "empty")
+      placeholder.text = "معرفتش أجاوب على ده، جرّب تسأل بطريقة تانية." + fallbackSuffix();
+    else
+      placeholder.text = geminiErrorText(status) + fallbackSuffix();
+    return false;
+  }
+  attempt(null, true).then(function(result){
+    if(!aiSnapshotCurrent(snap)) return;
+    if(result.status === 0){ failToGroqOrLocal("network", 0); return; }
+    if(result.status < 200 || result.status >= 300){
+      failToGroqOrLocal("http", result.status); return;
+    }
+    if(result.streamed){
+      if(String(result.text || "").trim())
+        deliver(result.text, !!result.truncated);
+      else failToGroqOrLocal("empty", result.status);
+      return;
+    }
+    var data = null;
+    try{ data = JSON.parse(result.text); }catch(e){ data = null; }
+    var raw = extractGeminiRaw(data);
+    if(raw.trim()) deliver(raw, geminiTruncated(data));
+    else failToGroqOrLocal("empty", result.status);
+  }).catch(function(err){
+    if((err && err.aiStale) || !aiSnapshotCurrent(snap)) return;
+    if(err && (err.aiTimeout || err.name === "AbortError"))
+      failToGroqOrLocal("timeout", 0);
+    else
+      failToGroqOrLocal("network", 0);
+  }).then(function(){
+    /* لو الاحتياطي اشتغل هو اللي هيقفل الانشغال لما يخلص. */
+    if(!handedOff && !deliveryPending) finishAiReply(placeholder, snap);
+  });
+}
+/* Groq الأول لو هو المختار. لو فشل لأي سبب وفيه مفتاح Gemini،
+   بنجرّب Gemini مرة واحدة على طول عشان البوت ميعطّلش، ولو مفيش
+   بنرجع للرد المحلي الاحتياطي زي ما هو. */
+function askGroq(placeholder, fallback, snap, allowProviderFallback){
+  snap = snap || makeAiSnapshot();
+  var fb = aiFallback(fallback);
+  if(!aiSnapshotCurrent(snap)) return;
+  if(!snap.groqKey){
+    if(allowProviderFallback !== false && snap.geminiKey){
+      askGemini(placeholder, fallback, snap, false); return;
+    }
+    placeholder.text = "حط مفتاح Groq بتاعك من الإعدادات ⚙️ قسم «البوت الذكي» عشان أشتغل بيه." +
+      fb.suffix();
+    finishAiReply(placeholder, snap);
+    return;
+  }
+  function fail(kind, status){
+    if(allowProviderFallback !== false && snap.geminiKey &&
+       Date.now() < snap.deadline && aiSnapshotCurrent(snap)){
+      askGemini(placeholder, fallback, snap, false);
+      return;
+    }
+    if(kind === "timeout")
+      placeholder.text = "البوت اتأخر، فجاوبتك من الجهاز على طول:\n" + fb.text();
+    else if(kind === "network")
+      placeholder.text = "النت مش واصل للبوت (0)، فجاوبتك من الجهاز:\n" + fb.text();
+    else if(kind === "empty")
+      placeholder.text = "معرفتش أجاوب على ده، جرّب تسأل بطريقة تانية." + fb.suffix();
+    else
+      placeholder.text = groqErrorText(status) + fb.suffix();
+    finishAiReply(placeholder, snap);
+  }
+  var correctiveTried = false;
+  var triedWithoutReasoning = {};
+  var triedModelFallback = false;
+  var lastModel = "", lastThinking = true, deliveryPending = false;
+  function streamPaint(piece){ paintStream(placeholder, snap, piece); }
+  function deliver(raw, truncated){ deliveryPending = true;
+    deliverAiReply({
+      placeholder: placeholder, snap: snap, raw: raw, truncated: truncated,
+      correctiveTried: correctiveTried,
+      retry: function(badRaw){
+        var s2 = snapWithTurns(snap, correctiveTurns(snap, badRaw));
+        return aiCall(buildGroqRequest(lastThinking, s2, lastModel), null)
+          .then(function(res2){
+            if(res2.status < 200 || res2.status >= 300) return "";
+            if(res2.streamed) return String(res2.text || "");
+            var d2 = null;
+            try{ d2 = JSON.parse(res2.text); }catch(e){ d2 = null; }
+            return extractGroqRaw(d2);
+          });
+      },
+      done: function(){ deliveryPending = false; }
+    });
+    correctiveTried = true;
+  }
+  function attempt(includeReasoning, modelOverride){
+    if(!aiSnapshotCurrent(snap)) return Promise.reject(aiStaleError());
+    var req = buildGroqRequest(includeReasoning, snap, modelOverride);
+    lastModel = req.model; lastThinking = includeReasoning;
+    return aiCall(req, streamPaint).then(function(result){
+      if(!aiSnapshotCurrent(snap)) throw aiStaleError();
+      /* النموذج مش متاح (404)؟ نعيد مرة واحدة بس بالنموذج الاحتياطي
+         (السريع يرجع لـ openai/gpt-oss-20b، والذكي يرجع للسريع)،
+         ولو نجح نفتكره للوضع ده طول الجلسة زي Gemini بالظبط. */
+      if(result.status === 404 && !triedModelFallback){
+        var fallbackModel = snap.mode === "smart" ? snap.groqFastModel
+          : (req.model === GROQ_FAST_MODEL ? GROQ_FAST_FALLBACK_MODEL
+             : GROQ_FAST_MODEL);
+        if(fallbackModel && fallbackModel !== req.model){
+          triedModelFallback = true;
+          return attempt(true, fallbackModel).then(function(retryResult){
+            if(retryResult.status >= 200 && retryResult.status < 300)
+              groqModelOverride[snap.mode] = fallbackModel;
+            return retryResult;
+          });
+        }
+      }
+      /* الواجهة رفضت إعداد التفكير (400، نموذج مخصص ميدعموش)؟
+         نعيد مرة واحدة من غيره، ولو نجحت نفتكر الرفض طول الجلسة
+         عشان منضيّعش محاولة فاشلة كل سؤال. */
+      if(result.status === 400 && req.reasoning &&
+         !triedWithoutReasoning[req.model]){
+        triedWithoutReasoning[req.model] = true;
+        return attempt(false, req.model).then(function(retryResult){
+          if(retryResult.status >= 200 && retryResult.status < 300)
+            groqReasoningUnsupported[req.model] = true;
+          return retryResult;
+        });
+      }
+      return result;
+    });
+  }
+  attempt(true).then(function(result){
+    if(!aiSnapshotCurrent(snap)) return;
+    if(result.status === 0){ fail("network", 0); return; }
+    if(result.status < 200 || result.status >= 300){ fail("http", result.status); return; }
+    if(result.streamed){
+      if(String(result.text || "").trim())
+        deliver(result.text, !!result.truncated);
+      else fail("empty", result.status);
+      return;
+    }
+    var data = null;
+    try{ data = JSON.parse(result.text); }catch(e){ data = null; }
+    var raw = extractGroqRaw(data);
+    if(raw.trim()) deliver(raw, groqTruncated(data));
+    else fail("empty", result.status);
+  }).catch(function(err){
+    if((err && err.aiStale) || !aiSnapshotCurrent(snap)) return;
+    if(err && (err.aiTimeout || err.name === "AbortError")) fail("timeout", 0);
+    else fail("network", 0);
+  });
+}
+function askAi(placeholder, fallback){
+  var snap = makeAiSnapshot();
+  if(snap.provider === "groq") askGroq(placeholder, fallback, snap, true);
+  else askGemini(placeholder, fallback, snap, true);
+}
+function sendChat(text){
+  text = String(text || "").trim().slice(0, 300);
+  if(!text || !state || chatBusy) return;
+  chatMessages.push({ who:"user", text:text });
+  var input = $("#chatInput");
+  if(input) input.value = "";
+  /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
+     أو تحليلي أو متابعة — من غير ما البوت المحلي يخطف أي سؤال.
+     المحلي احتياطي بس: لو مفيش أي مفتاح، أو الذكاء فشل. ولو مفتاح
+     المزوّد المختار ناقص أو وقع، التاني بيجرّب مرة واحدة لو مفتاحه موجود.
+     ومن غير اعتماد على navigator.onLine: ممكن يقول مفيش نت رغم
+     وجوده، فبنجرب الطلب نفسه ولو فشل بنجاوب من الجهاز. */
+  if(aiKey() || groqKey()){
+    var placeholder = { who:"bot", text:"بيفكر…", thinking:true };
+    chatMessages.push(placeholder);
+    setChatBusy(true);
+    renderChatMessages();
+    var generation = chatGeneration;
+    /* نسيب المتصفح يرسم «بيفكر…» فوراً قبل ما نبني الطلب ونبعته،
+       ولو الشات اتمسح أو التطبيق اتقفل قبلها الطلب مبيبدأش أصلاً. */
+    setTimeout(function(){
+      if(generation !== chatGeneration || !state) return;
+      askAi(placeholder, function(){ return answerQuestion(text); });
+    }, 0);
+    return;
+  }
+  var local = answerQuestion(text);
+  if(!aiNoticeShown){
+    aiNoticeShown = true;
+    local = "عشان أبقى فاهم بجد، حط مفتاح Gemini أو Groq بتاعك من الإعدادات ⚙️ قسم «البوت الذكي». " +
+      "لحد ما تحطه هجاوبك من الجهاز على قد ما أقدر.\n\n" + local;
+  }
+  chatMessages.push({ who:"bot", text:local });
+  renderChatMessages();
+  if(input) input.focus();
+}
