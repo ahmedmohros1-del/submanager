@@ -1851,6 +1851,19 @@ function aiAddFields(text){
   if(!f.months && !f.days && /من النهارده لشهر|لمدة شهر|مده شهر|مدة شهر/.test(q))
     f.months = 1;
   var svc = aiMatchService(q);
+  /* خدمة مش معروفة في جملة فيها «اشتراك»: اللي بين «اشتراك» و«لـ<الاسم>»
+     هو اسم الخدمة زي ما كتبه، والاسم اللي بعده هو العميل. */
+  if(!svc){
+    var um = q.match(/(?:اشتراك|اشتراك\s+جديد)\s+(.+?)\s+ل(.+)$/);
+    if(um){
+      var guessed = String(um[1] || "").trim();
+      if(guessed && guessed.length <= 24 && !/^(جديد|تاني|كمان)$/.test(guessed)){
+        svc = guessed;
+        f.name = String(um[2] || "").trim() || f.name;
+        aiLearnService(guessed, guessed);
+      }
+    }
+  }
   if(svc){
     f.service = svc;
     /* تعلّم: أي كلمة كتبها أحمد وطلعت الخدمة دي بتتسجل باسمها القياسي */
@@ -1904,6 +1917,8 @@ function aiAddFields(text){
   if(spanName) f.name = spanName;
   else if(nameWords.length >= 1 && nameWords.length <= 5)
     f.name = nameWords.join(" ");
+  /* لو الخدمة اتخمّنت من الجملة، الاسم هو اللي بعد «لـ» مش اللي قبله */
+  if(typeof um !== "undefined" && um && um[2]) f.name = String(um[2]).trim() || f.name;
   return f;
 }
 function numAct(v){ return v == null || isNaN(Number(v)) ? 0 : Number(v); }
@@ -2403,7 +2418,12 @@ function aiCompoundAddRun(text){
     if(aiPendingAdd.mode === "unknown" && /(^|\s)عميل(\s|$)/.test(q) && !aiMatchService(q))
       aiPendingAdd.mode = "customer";
     var got = aiAddFields(q);
-    Object.keys(got).forEach(function(k){ f[k] = got[k]; });
+    var askedNow = String(aiPendingAdd.asked || "");
+    Object.keys(got).forEach(function(k){
+      /* الاسم اللي اتقال الأول مبيتغيّرش برد على سؤال عن السعر أو الخدمة */
+      if(k === "name" && f.name && !/اسم/.test(askedNow)) return;
+      f[k] = got[k];
+    });
     /* خدمة مش معروفة: لو سألناه عن نوع الاشتراك ورد بكلمة قصيرة،
        ناخدها كاسم الخدمة ونتعلمها بدل ما نسأله تاني. */
     if(!f.service && /نوع الاشتراك/.test(String(aiPendingAdd.asked || ""))){
@@ -2605,4 +2625,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-     }
+}
