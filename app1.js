@@ -1548,12 +1548,13 @@ function aiOpenAnswer(q){
       (debtors[1] ? " بعده " + debtors[1].name + " بـ " + money(debtors[1].owed) + "." : "");
   }
   /* مين عليه فلوس (من غير «أكتر») — قايمة بالأسماء */
-  if(/(مين|مين دول|اسماء|قايمة).*(عليه|عليهم|مديون)|عليه فلوس|عليهم فلوس|مديون/.test(q)){
+  if(/(مين|مين دول|اسماء|قايمة).*(عليه|عليهم|مديون)|عليه فلوس|عليهم فلوس|مديون|علي مين|على مين|مين مدفعش/.test(q)){
     if(!debtors.length) return "محدش عليه فلوس، كله متسدد.";
     var debtList = debtors.slice(0, 6).map(function(d){
       return d.name + " " + money(d.owed);
     });
     var restCount = debtors.length - debtList.length;
+    rememberCtx({ intent:"debt" });
     return "عليهم فلوس " + debtScope + ": " + debtList.join("، ") +
       (restCount > 0 ? "، وفيه " + restCount + " كمان." : ".") +
       " الإجمالي " + money(debtTotal) + ".";
@@ -2091,4 +2092,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-       }
+                            }
