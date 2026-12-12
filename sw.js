@@ -1,6 +1,7 @@
 /* SubManager service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'submanager-087612';
+var CACHE = 'submanager-087614';
+var BUILD_DATE = '2025-12-12';
 var ASSETS = [
   './',
   './index.html',
@@ -9,13 +10,19 @@ var ASSETS = [
   './app3.js',
   './app4.js',
   './app5.js',
-  './app6.js',
-  './firebase-config.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable.png'
 ];
+/* الصفحة بتسأل النسخة اللي شغالة فعلاً، عشان تعرضها في الإعدادات. */
+self.addEventListener('message', function(event){
+  var msg = event.data;
+  if(msg && msg.type === 'version' && event.source){
+    event.source.postMessage({ type:'version', cache: CACHE, date: BUILD_DATE });
+  }
+  if(msg === 'skip-waiting' || (msg && msg.type === 'skip-waiting')) self.skipWaiting();
+});
 self.addEventListener('install', function(event){
   event.waitUntil(caches.open(CACHE).then(function(c){
     return c.addAll(ASSETS);
