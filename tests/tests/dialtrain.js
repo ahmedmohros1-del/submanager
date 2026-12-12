@@ -1,0 +1,317 @@
+/* مدرّب المحادثات: بيدير التطبيق الحقيقي بحوارات كاملة (4-8 أدوار)
+   زي اللي أحمد بيكتبه، ويحكم على كل دور زي ما شخص بيتوقع: بطاقة،
+   سؤال، رقم مطابق للمخزّن، أو جملة مفهومة. أي دور يفشل بيتسجل بكلامه
+   ورد البوت.
+   الاستخدام: URL=https://... node dialtrain.js [ONLY=id,id] */
+const puppeteer = require('/tmp/pptr/node_modules/puppeteer-core');
+const fs = require('fs');
+const OUT = process.env.OUT || '/tmp/dialtrain.json';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const DIALOGUES = [
+  { id: 'T1', name: 'عميل جديد ثم اشتراكه', turns: [
+    { q: 'أهلاً', exp: 'greeting' },
+    { q: 'ضيف عميل اسمه عمر ورقمه 01234567890', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'عايز أشتركه نتفليكس شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام عميل عندي دلوقتي', exp: 'num:customers' },
+    { q: 'وعمر اشترك في إيه', exp: 'text' }
+  ] },
+  { id: 'T2', name: 'دفعة على مديونية', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'خد منه ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل عليه كام بعد الدفعة', exp: 'num:owedKhaled2' },
+    { q: 'وكام إجمالي اللي ليا عند الناس', exp: 'num:totalOwed' }
+  ] },
+  { id: 'T3', name: 'بطاقة تتلغى وبعدين يسأل ليه', turns: [
+    { q: 'ضيف بيع شاهد ٣٠٠ لسارة', exp: 'card:add_sale', act: 'cancel' },
+    { q: 'ليه مسجلتهاش', exp: 'text' },
+    { q: 'طب سجلها دلوقتي', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T4', name: 'عميل باسم دلع', turns: [
+    { q: 'خالدو عليه كام', exp: 'num:owedKhaled' },
+    { q: 'وطب محمود', exp: 'num:owedMahmoud' },
+    { q: 'مين أكتر واحد عليه فلوس', exp: 'text' }
+  ] },
+  { id: 'T5', name: 'مقارنة شهر', turns: [
+    { q: 'الوضع عامل ايه', exp: 'text' },
+    { q: 'الشهر ده أحسن من اللي فات؟', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'وكام مصروفات', exp: 'num:expensesMonth' }
+  ] },
+  { id: 'T6', name: 'رسالة طويلة بعدها رد قصير', turns: [
+    { q: 'خالد دفع ٤٠٠ امبارح وباقي عليه حاجة صح؟ وكمان عايز أعرف لو وقفت المصاريف هكسب كام وكام عميل عندي دلوقتي وكمان مين هيخلص قريب', exp: 'text' },
+    { q: 'طب كمّل', exp: 'text' },
+    { q: 'اه', exp: 'text' }
+  ] },
+  { id: 'T7', name: 'تجديد ثم سؤال عن التاريخ', turns: [
+    { q: 'مين هيخلص خلال الأسبوع', exp: 'text' },
+    { q: 'جدد لمحمود', exp: 'card', act: 'confirm' },
+    { q: 'باقي على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
+  { id: 'T8', name: 'مصروف ثم سؤال عن الربح', turns: [
+    { q: 'سجل مصروف إعلانات ١٥٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' },
+    { q: 'والربح', exp: 'num:profitToday' }
+  ] },
+  { id: 'T9', name: 'سؤال مبهم ثم توضيح', turns: [
+    { q: 'ايه الأخبار', exp: 'text' },
+    { q: 'قصدي الحسابات', exp: 'text' },
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T10', name: 'تصحيح أمر', turns: [
+    { q: 'سجل بيع لخالد شاهد ٥٠٠', exp: 'card:add_sale', act: 'cancel' },
+    { q: 'لا خليها ٤٥٠', exp: 'card', act: 'confirm' },
+    { q: 'كام باقي على خالد', exp: 'num:owedKhaled3' }
+  ] },
+  { id: 'T11', name: 'سؤال عن خدمة', turns: [
+    { q: 'أكتر خدمة بتبيعها ايه', exp: 'text' },
+    { q: 'وكام سعر اشتراك نتفليكس', exp: 'text' },
+    { q: 'طب ضيف اشتراك سارة على نتفليكس', exp: 'ask' },
+    { q: 'خلاص بلاش', exp: 'text' }
+  ] },
+  { id: 'T12', name: 'تغيير الموضوع والرجوع', turns: [
+    { q: 'عايز أعرف مين مدفعش', exp: 'text' },
+    { q: 'تمام، نغير الموضوع: اكتبلي رسالة واتساب لخالد', exp: 'text' },
+    { q: 'نرجع للحسابات: كام ليا عند العملاء', exp: 'num:totalOwed' }
+  ] },
+  { id: 'T13', name: 'حسابات رئيسية', turns: [
+    { q: 'عندي كام حساب رئيسي', exp: 'num:accounts' },
+    { q: 'فيه مكان فاضي؟', exp: 'text' },
+    { q: 'وكام منصة شغال عليها', exp: 'text' }
+  ] },
+  { id: 'T14', name: 'دفعة على عميل مالوش اشتراك', turns: [
+    { q: 'خد من محمود ١٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا سيبها', exp: 'text' },
+    { q: 'محمود عليه كام', exp: 'num:owedMahmoud' }
+  ] },
+  { id: 'T15', name: 'أرقام متتالية', turns: [
+    { q: 'كام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'والشهر', exp: 'num:profitMonth' },
+    { q: 'والشهر اللي فات', exp: 'text' },
+    { q: 'كام عميل واشتراك عندي', exp: 'text' }
+  ] },
+  { id: 'T17', name: 'سلسلة ضماير', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'خد منه ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام فاضل عليه', exp: 'num:owedKhaled2' },
+    { q: 'هو دافع كام أصلاً', exp: 'text' }
+  ] },
+  { id: 'T18', name: 'تصحيحين ورا بعض', turns: [
+    { q: 'سجل بيع لسارة نتفليكس ٥٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٤٥٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'باقي على سارة كام', exp: 'text' }
+  ] },
+  { id: 'T19', name: 'سؤال في نص الأمر', turns: [
+    { q: 'ضيف عميل اسمه طارق ورقمه 01012345678', exp: 'card', act: 'cancel' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام ضيفه بقى', exp: 'text' },
+    { q: 'وكام عميل دلوقتي', exp: 'num:customers' }
+  ] },
+  { id: 'T20', name: 'كلام متضارب', turns: [
+    { q: 'خالد دفع ٤٠٠ وهو أصلاً دافع ٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'يعني عليه كام', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T21', name: 'إلغاء وبعدين ليه', turns: [
+    { q: 'جدد لمحمود', exp: 'card', act: 'cancel' },
+    { q: 'ليه', exp: 'text' },
+    { q: 'طب رجّعها', exp: 'card', act: 'cancel' },
+    { q: 'خلاص سيبها', exp: 'text' }
+  ] },
+  { id: 'T22', name: 'أرقام بالكلام', turns: [
+    { q: 'سجل بيع لخالد شاهد خمسماية', exp: 'card', act: 'cancel' },
+    { q: 'وكام مبيعات النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T23', name: 'طلب على حاجة مش موجودة', turns: [
+    { q: 'عدل اشتراك فاطمة', exp: 'text' },
+    { q: 'امسح خالد', exp: 'card', act: 'cancel' },
+    { q: 'كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T24', name: 'كلام مبهم متكرر', turns: [
+    { q: 'الوضع عامل ايه', exp: 'text' },
+    { q: 'يعني ايه', exp: 'text' },
+    { q: 'الأرقام', exp: 'text' }
+  ] },
+  { id: 'T25', name: 'رسالة طويلة بعدها كلمة', turns: [
+    { q: 'انا محتاج اعرف كل حاجة عن الشغل النهارده يعني المبيعات والمصاريف والربح وكمان مين لسه مدفعش ومين هيخلص قريب وعايز اعرف كام عميل عندي بالظبط', exp: 'text' },
+    { q: 'طيب', exp: 'text' },
+    { q: 'والربح', exp: 'num:profitToday' }
+  ] },
+  { id: 'T26', name: 'نية واحدة في رسالة طويلة', turns: [
+    { q: 'ضيف عميل اسمه هدى ورقمها 01011112222 واشتراكها شاهد ٣ شهور ٤٥٠ دفع ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T27', name: 'دفعة من حد مش موجود', turns: [
+    { q: 'خد من فاطمة ١٠٠', exp: 'text' },
+    { q: 'لا خلاص', exp: 'text' }
+  ] },
+  { id: 'T28', name: 'سؤال بعد بطاقة منفذة', turns: [
+    { q: 'سجل مصروف نت ٥٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' },
+    { q: 'وايه أكتر حاجة صرفت فيها', exp: 'text' }
+  ] },
+  { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
+    { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام فاضل عليه', exp: 'text' },
+    { q: 'تمام شكراً', exp: 'text' }
+  ] }
+];
+
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
+
+(async () => {
+  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(process.env.URL, { waitUntil: 'load', timeout: 60000 }); await sleep(1800);
+  await p.evaluate(() => {
+    const f = document.querySelector('form[data-form="setup"],form[data-form="unlock"]');
+    if (!f) return;
+    f.querySelector('input[name="password"]').value = '123456';
+    if (f.dataset.form === 'setup') f.querySelector('input[name="password2"]').value = '123456';
+    f.requestSubmit();
+  });
+  await sleep(2600);
+
+  /* نفس بيانات البداية في كل حوار، وحقائق محسوبة من المخزّن نفسه */
+  const seed = async () => p.evaluate(async () => {
+    const t = todayStr();
+    state.customers = [
+      { id: 'c1', name: 'خالد', phone: '01275576643', notes: '' },
+      { id: 'c2', name: 'سارة', phone: '01000000000', notes: '' },
+      { id: 'c3', name: 'محمود', phone: '01111111111', notes: '' }
+    ];
+    state.platforms = [
+      { id: 'p1', name: 'Netflix', active: true, plans: [{ id: 'pl1', name: 'شهري', durValue: 1, durUnit: 'months', price: 400, cost: 60, seats: 4 }] },
+      { id: 'p2', name: 'Spotify', active: true, plans: [{ id: 'pl2', name: 'شهري', durValue: 1, durUnit: 'months', price: 120, cost: 40, seats: 4 }] }
+    ];
+    state.accounts = [{ id: 'a1', platformId: 'p1', platformName: 'Netflix', name: 'حساب رئيسي', email: '', start: addDays(t, -10), end: addDays(t, 20), seats: 4, renewalCost: 100, notes: '', status: 'active', createdAt: new Date().toISOString() }];
+    state.subscriptions = [{ id: 's1', customerId: 'c3', platformId: 'p1', planId: 'pl1', planName: 'شهري', start: t, end: addDays(t, 30), price: 400, cost: 60, paid: 0, status: 'active', accountId: 'a1', notes: '', history: [] }];
+    state.sales = [
+      { id: 'x1', date: t, customerName: 'خالد', service: 'شاهد شهري', amount: 1000, paid: 400, notes: '' },
+      { id: 'x2', date: t, customerName: 'سارة', service: 'Spotify شهري', amount: 500, paid: 500, notes: '' }
+    ];
+    state.expenses = [{ id: 'e1', title: 'إعلانات', category: 'تسويق', date: t, amount: 100, notes: '' }];
+    state.cases = [];
+    state.settings.aiProvider = 'gemini'; state.settings.aiApiKey = ''; state.settings.groqApiKey = '';
+    aiPendingAdd = null; aiPendingPay = null;
+    if (typeof chatCtx !== 'undefined') chatCtx = {};
+    chatMessages.length = 0;
+    await persist(); render();
+  });
+
+  const facts = () => p.evaluate(() => {
+    const t = todayStr(), mf = t.slice(0, 8) + '01', ml = endOfMonthStr(mf);
+    const rows = [];
+    state.sales.forEach(s => rows.push({ date: s.date, c: s.customerName, a: num(s.amount), p: num(s.paid) }));
+    state.subscriptions.forEach(s => {
+      const c = state.customers.filter(x => x.id === s.customerId)[0];
+      rows.push({ date: s.start, c: c ? c.name : '', a: num(s.price), p: num(s.paid) });
+    });
+    const sum = (f) => rows.filter(f).reduce((o, r) => { o.a += r.a; o.p += r.p; return o; }, { a: 0, p: 0 });
+    const today = sum(r => r.date === t), month = sum(r => r.date >= mf && r.date <= ml);
+    const exp = (f) => state.expenses.filter(e => f(e.date)).reduce((s, e) => s + num(e.amount), 0);
+    const expT = exp(d => d === t), expM = exp(d => d >= mf && d <= ml);
+    /* قاعدة التكلفة الموثقة: اشتراك على حساب = تكلفة تجديد الحساب مرة
+       واحدة، واشتراك من غير حساب = تكلفة باقته. */
+    let cost = 0; const accs = {};
+    state.subscriptions.filter(s => s.status !== 'cancelled').forEach(s => {
+      if (s.accountId) accs[s.accountId] = true; else cost += num(s.cost);
+    });
+    Object.keys(accs).forEach(id => {
+      const a = state.accounts.filter(x => x.id === id)[0];
+      cost += (a && num(a.renewalCost) > 0) ? num(a.renewalCost) : 0;
+    });
+    const owedOf = (name) => rows.filter(r => r.c === name).reduce((s, r) => s + Math.max(0, r.a - r.p), 0);
+    return {
+      customers: state.customers.length,
+      accounts: state.accounts.length,
+      activeSubs: state.subscriptions.filter(s => s.status !== 'cancelled' && s.end >= t).length,
+      owedKhaled: owedOf('خالد'), owedKhaled2: owedOf('خالد'), owedKhaled3: owedOf('خالد'),
+      owedMahmoud: owedOf('محمود'),
+      totalOwed: rows.reduce((s, r) => s + Math.max(0, r.a - r.p), 0),
+      salesToday: today.a, salesMonth: month.a,
+      profitToday: today.a - expT - cost, profitMonth: month.a - expM - cost,
+      expensesToday: expT, expensesMonth: expM
+    };
+  });
+
+  const results = [];
+  let turnCount = 0, failCount = 0;
+  for (const d of DIALOGUES) {
+    if (ONLY.length && ONLY.indexOf(d.id) < 0) continue;
+    await seed();
+    const F0 = await facts();
+    for (let ti = 0; ti < d.turns.length; ti++) {
+      const turn = d.turns[ti];
+      const before = await facts();
+      const r = await p.evaluate(async (input) => {
+        const n0 = chatMessages.length;
+        sendChat(input);
+        for (let i = 0; i < 50; i++) {
+          await new Promise(r => setTimeout(r, 150));
+          const thinking = chatMessages.some(m => m.thinking);
+          if (!thinking && chatMessages.length > n0) break;
+        }
+        await new Promise(r => setTimeout(r, 250));
+        const bots = chatMessages.slice(n0).filter(m => m.who === 'bot' && !m.thinking);
+        const last = bots[bots.length - 1];
+        const cards = chatMessages.slice(n0).filter(m => m.action);
+        return {
+          text: last ? String(last.text || '') : '',
+          cards: cards.map(c => ({ type: c.action.type, id: c.actionId, state: c.actionState })),
+          anyCard: chatMessages.filter(m => m.action && m.actionState === 'pending').length
+        };
+      }, turn.q);
+      turnCount++;
+      /* التنفيذ أو الإلغاء بيحصل بعد الحكم على شكل الرد */
+      let verdict = 'ok';
+      const t = r.text || '';
+      const bad = /مش فاهم|الرد مش مفهوم|حصل خطأ|undefined|NaN|"type"\s*:/.test(t);
+      if (bad) verdict = 'bad text';
+      else if (turn.exp === 'greeting') verdict = (!r.cards.length && t.length > 2) ? 'ok' : 'no greeting';
+      else if (turn.exp.indexOf('card') === 0) {
+        const want = turn.exp.split(':')[1];
+        if (!r.cards.length) verdict = 'no card';
+        else if (want && r.cards[0].type !== want) verdict = 'wrong card ' + r.cards[0].type;
+      } else if (turn.exp === 'ask') verdict = (!r.cards.length && /[؟?]/.test(t)) ? 'ok' : 'not a question';
+      else if (turn.exp.indexOf('num:') === 0) {
+        const key = turn.exp.slice(4);
+        const want = Math.round((before[key] != null ? before[key] : F0[key]) * 100) / 100;
+        const got = (t.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/\d[\d,]*(?:\.\d+)?/g) || [])
+          .map(x => parseFloat(x.replace(/,/g, '')));
+        if (!got.some(v => Math.abs(v - want) < 0.005)) verdict = 'number ' + want + ' missing';
+        else if (r.cards.length) verdict = 'card instead of answer';
+      } else {
+        verdict = (!r.cards.length && t.length > 2) ? 'ok' : (r.cards.length ? 'card instead of text' : 'empty');
+      }
+      /* فعل البطاقة: تنفيذ أو إلغاء */
+      let acted = '';
+      if (turn.act && r.cards.length) {
+        acted = await p.evaluate(async (id) => {
+          const btn = document.querySelector('[data-action="chat-' + (id.act === 'cancel' ? 'cancel' : 'confirm') + '"][data-id="' + id.cardId + '"]');
+          if (!btn) return 'no button';
+          btn.click();
+          await new Promise(r => setTimeout(r, 700));
+          return 'clicked';
+        }, { act: turn.act, cardId: r.cards[0].id });
+        if (acted !== 'clicked') verdict = verdict === 'ok' ? 'action ' + acted : verdict;
+      }
+      if (verdict !== 'ok') failCount++;
+      results.push({ d: d.id, name: d.name, turn: ti + 1, q: turn.q, exp: turn.exp, act: turn.act || '', verdict,
+        text: t.replace(/\n/g, ' | ').slice(0, 240), cards: r.cards.map(c => c.type).join(',') });
+    }
+  }
+
+  const dlgFail = {};
+  results.filter(r => r.verdict !== 'ok').forEach(r => { dlgFail[r.d] = (dlgFail[r.d] || 0) + 1; });
+  console.log('DIALTRAIN dialogues', new Set(results.map(r => r.d)).size, 'turns', turnCount, 'FAIL', failCount,
+    'PASS', turnCount - failCount, 'FAILED_DIALOGUES', Object.keys(dlgFail).length);
+  results.filter(r => r.verdict !== 'ok').forEach(r =>
+    console.log('FAIL', r.d, 't' + r.turn, '|', r.q, '|', r.exp, '|', r.verdict, '|', r.text.slice(0, 150), '|', r.cards));
+  fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
+  console.log('ERRS', errs.slice(0, 3));
+  await b.close();
+})().catch(e => { console.log('RUNNER ERROR', e.message); process.exit(1); });
