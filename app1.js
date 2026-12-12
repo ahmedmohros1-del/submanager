@@ -1737,6 +1737,13 @@ function answerQuestion(raw){
   var platform = platformInQuestion(q);
   var account = accountInQuestion(q);
   var matched = customersInQuestion(q);
+  /* ضمير بيرجع لآخر عميل اتكلمنا عنه: «فاضل عليه كام» بعد سؤال عن
+     خالد سؤال عن خالد، مش عن مواعيد التجديد ومش اسم جديد. */
+  if(!matched.length && chatCtx && chatCtx.customerId &&
+     /(^|\s)(منه|منها|منهم|عنه|عنها|عليه|عليها|ليه|ليها)(\s|$)/.test(q)){
+    var pCust = findCustomer(chatCtx.customerId);
+    if(pCust) matched = [pCust];
+  }
   var range = parseChatDate(q);
   if(range && range.invalid)
     return "التاريخ ده مش مظبوط.";
@@ -1782,6 +1789,18 @@ function answerQuestion(raw){
   /* الفلوس والأسئلة المفتوحة بتتجاوب قبل أي مسار تاني، عشان
      «كام مصروفات النهارده» و«مين عليه فلوس» ميتجاوبوش من قوالب
      الاشتراكات القديمة. */
+  /* متابعة بفترة بس: «والشهر» بعد سؤال عن الربح = نفس السؤال على
+     الشهر، مش قائمة مساعدة. */
+  if(chatCtx && chatCtx.intent === "income" && q.split(" ").length <= 3 &&
+     /(الشهر|شهر|النهارده|النهاردة|اليوم|الاسبوع|الأسبوع)/.test(q) &&
+     !hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح","صافي"]) &&
+     !platform && !account && !matched.length){
+    var fRange = /(الشهر اللي فات|الشهر الماضي)/.test(q) ? financeRange("last")
+      : /(النهارده|النهاردة|اليوم)/.test(q) ? { from:todayStr(), to:todayStr(), label:"النهارده" }
+      : financeRange("month");
+    var followMoney = aiMoneyAnswer("مكسب", fRange);
+    if(followMoney) return followMoney;
+  }
   var moneyAns = aiMoneyAnswer(q, range);
   if(moneyAns) return moneyAns;
   var openAnsEarly = aiOpenAnswer(q);
@@ -2015,4 +2034,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                     }
+                   }
