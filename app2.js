@@ -1119,7 +1119,7 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
-  add_sale:1, sale_payment:1, add_expense:1, delete_sale:1,
+  add_sale:1, sale_payment:1, add_expense:1, delete_expense:1, delete_sale:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 /* لو التصحيح فشل كمان، بنسأل سؤال محدد على قد اللي فهمناه،
@@ -2058,6 +2058,15 @@ function aiMergeAskAnswer(prev, answer){
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* «امسح مصروف إعلانات»: بطاقة حذف مصروف بتأكيد */
+  var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
+  if(delExpQ){
+    var expName = delExpQ[1].replace(/^(اللي|بتاع|اسمه)\s+/, "").trim();
+    if(expName){
+      aiEmitAction({ type:"delete_expense", title:expName });
+      return true;
+    }
+  }
   /* «امسح خالد» / «احذف خالد»: بطاقة حذف عميل بتأكيد، مش كارت بياناته */
   var delMatch = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(.+)$/);
   if(delMatch){
@@ -2769,4 +2778,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+                       }
