@@ -17,6 +17,16 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   their `shape` words.
 - `addcases.js` — 9 card cases: adding a customer and subscription in one sentence, follow-ups, corrections.
 - `advcases.js` — 10 adversarial cases (bare commands, run-on text, numbers in words, greetings, duplicates).
+- `numrun.js` — seeds a known dataset (5 customers, 3 subscriptions, 5 sales, 3 expenses across today, this
+  month and last month) and asks 20 numeric questions: profit for today / this month / last month / all
+  records, sales, expenses, subscription cost, total owed, one customer's debt, counts, expiring this week,
+  collections, top debtor, a price. Every number in each answer must equal a value computed here from the
+  seeded rows — the runner never calls `financeTotals`, so a bug in the totals shows up too. A number in a
+  reply that traces to no stored record fails the case.
+- `caserun.js` — the local training log: a turn where the assistant asked a clarifying question is recorded
+  with the message and the reply, a cancelled card is recorded with its state, the log keeps the last 200 and
+  survives a reload (it sits inside the encrypted store), and «تصدير الحالات» in الإعدادات downloads the
+  JSON. Nothing leaves the device on its own.
 - `corpus.js` — the training corpus: 358 Egyptian-Arabic inputs across 13 categories, plus 30 dialogues
   (113 turns). Each input carries `cat` and `want`; `who` names the customer a reply must mention. Each
   dialogue turn carries `exp`: `card <type>`, `ask`, `answer`, `no card`, `no subs`.
@@ -47,6 +57,8 @@ URL=http://localhost:8310/ node keyrun.js
 URL=http://localhost:8310/ node screensrun.js
 URL=http://localhost:8310/ node addcases.js
 URL=http://localhost:8310/ node advcases.js
+URL=http://localhost:8310/ node numrun.js
+URL=http://localhost:8310/ node caserun.js
 ```
 
 All runners need `puppeteer-core` and a Chrome binary. The originals used
@@ -66,6 +78,8 @@ to run the same cases against production.
 | screensrun (360px + finance + reminders) | 76 | 76 pass |
 | addcases | 9 | 9 pass |
 | advcases | 10 | 10 pass |
+| numrun (numbers traced to the store) | 20 | 20 pass |
+| caserun (training log + export) | 6 | 6 pass |
 
 ### تكلفة الاشتراكات rule (owner's decision, Dec 12)
 
