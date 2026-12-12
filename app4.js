@@ -435,8 +435,6 @@ function viewSettings(){
     '<button class="btn btn-block" type="button" data-action="delete-ai-key" data-provider="groq" style="margin-top:12px">حذف مفتاح Groq</button>'+
   "</div>"+
 
-  (typeof syncCardHtml === "function" ? '<div id="syncCard">'+syncCardHtml()+'</div>' : "")+
-
   '<div class="card"><div class="title-line">نسخة احتياطية</div>'+
     '<p class="meta">اعملها كل فترة واحتفظ بيها بره الموبايل.</p>'+
     '<p class="meta">آخر نسخة احتياطية: '+
