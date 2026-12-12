@@ -465,7 +465,7 @@ function buildAiInstruction(modeOverride, question){
     "renew_subscription{customer,platform,months,days,end,price,paidFull,paidAmount} أو " +
     "record_payment{customer,platform,amount} أو " +
     "add_sale{customer,service,amount,paidAmount,date} أو sale_payment{customer,service,amount} أو " +
-    "add_expense{title,category,amount,date} أو " +
+    "add_expense{title,category,amount,date} أو delete_sale{customer,service} أو " +
     "add_platform{name,planName,price,cost,months,days,seats} أو edit_platform{platform,newName,active} أو " +
     "delete_platform{platform} أو add_plan{platform,name,price,cost,months,days,seats} أو " +
     "edit_plan{platform,plan,newName,price,cost,months,days,seats} أو delete_plan{platform,plan}. " +
@@ -922,7 +922,7 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
-  add_sale:1, sale_payment:1, add_expense:1,
+  add_sale:1, sale_payment:1, add_expense:1, delete_sale:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 var AI_ACTION_ERROR_TEXT = "معلش، الرد جه بصيغة مش مفهومة ومقدرتش أنفّذ الأمر بأمان. " +
