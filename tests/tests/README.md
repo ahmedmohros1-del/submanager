@@ -23,6 +23,10 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   collections, top debtor, a price. Every number in each answer must equal a value computed here from the
   seeded rows — the runner never calls `financeTotals`, so a bug in the totals shows up too. A number in a
   reply that traces to no stored record fails the case.
+- `dialtrain.js` — 28 realistic multi-turn dialogues (92 turns): greeting, order, correction, follow-up on what
+  was just recorded, subject change and return. Every turn is judged as a person would (a card of the right
+  type, a question, a number equal to the store, or a sensible sentence) and cards are confirmed or cancelled
+  inside the dialogue, so later turns see the result. `ONLY=T2,T18` runs a subset.
 - `caserun.js` — the local training log: a turn where the assistant asked a clarifying question is recorded
   with the message and the reply, a cancelled card is recorded with its state, the log keeps the last 200 and
   survives a reload (it sits inside the encrypted store), and «تصدير الحالات» in الإعدادات downloads the
@@ -80,6 +84,7 @@ to run the same cases against production.
 | advcases | 10 | 10 pass |
 | numrun (numbers traced to the store) | 20 | 20 pass |
 | caserun (training log + export) | 6 | 6 pass |
+| dialtrain (multi-turn dialogues) | 92 turns | 92 pass |
 
 ### تكلفة الاشتراكات rule (owner's decision, Dec 12)
 
