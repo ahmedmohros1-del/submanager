@@ -1608,11 +1608,15 @@ function aiTryLocalAction(text){
   }
   /* دفع: خالد دفع 200 / استلمت من سارة 300 */
   var payAmt = q.match(/(\d{2,6})/);
-  var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
+  var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|خد|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
+  /* «سجل بيع لخالد ٥٠٠ دفع ٢٠٠» بيع وفيه دفعة، مش دفعة على اشتراك */
+  var saleVerb = /(^|\s)(بيع|بعت|بعته|اشتري|اشترى|شرى|سجل بيع)(\s|$)/.test(q);
   var payNoise = ["دفع","دفعت","سدد","استلمت","استلم","خدت","حول","حوله","حواله","حوالة",
     "دفعه","دفعة","دفعلي","كاش","فكه","فكة","من","وصلني","وصلنى","باقي","الباقي"];
-  var payExpense = /(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q);
-  if(payVerb && known && payAmt && !payExpense){
+  /* كلام المصاريف (مواصلات، نت، إيجار...) مصروف حتى لو فيه «دفعت» */
+  var expenseWord = /(^|\s)(مواصلات|نت|انترنت|إنترنت|ايجار|إيجار|بقاله|بقالة|كهربا|كهرباء|مياه|غاز|بنزين|سولار|صيانه|صيانة|اكل|أكل|طعام|هدايا|اعلانات|إعلانات)(\s|$)/.test(q);
+  var payExpense = /(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q) || expenseWord;
+  if(payVerb && known && payAmt && !payExpense && !saleVerb){
     var kSubs = (state.subscriptions || []).filter(function(s){
       return s.customerId === known.id && s.status !== "cancelled";
     });
@@ -1639,7 +1643,7 @@ function aiTryLocalAction(text){
     renderChatMessages();
     return true;
   }
-  if(payVerb && payAmt && !known && !payExpense){
+  if(payVerb && payAmt && !known && !payExpense && !saleVerb){
     var payName = aiNameFromText(q, payNoise);
     if(payName){
       aiPendingPay = { customer:payName, amount:parseInt(payAmt[1], 10), isNew:true };
@@ -1652,7 +1656,19 @@ function aiTryLocalAction(text){
     renderChatMessages();
     return true;
   }
-  if(payVerb && !payAmt){
+  if(payVerb && !payAmt && !saleVerb && known &&
+     /(الباقي كله|كل الباقي|اللي عليه|كل حاجه|كل حاجة|سدد كله)/.test(q)){
+    var fullSubs = (state.subscriptions || []).filter(function(s){
+      return s.customerId === known.id && s.status !== "cancelled";
+    });
+    if(fullSubs.length === 1){
+      aiEmitAction({ type:"record_payment", customer:known.name,
+        platform:subPlatformName(fullSubs[0]),
+        amount:Math.max(0, num(fullSubs[0].price) - num(fullSubs[0].paid)) });
+      return true;
+    }
+  }
+  if(payVerb && !payAmt && !saleVerb){
     chatMessages.push({ who:"bot", text:(known ? known.name + " دفع كام؟" : "استلمت من مين وكام؟") });
     renderChatMessages();
     return true;
@@ -1664,17 +1680,26 @@ function aiTryLocalAction(text){
     var sAmt = q.match(/(\d{2,6})/);
     if(sSvc && sAmt){
       var sact = { type:"add_sale", service:sSvc + " شهري", amount:parseInt(sAmt[1], 10) };
+      var sPaid = q.match(/(?:دفع|دفعت|مدفوع)\s*(\d{1,6})/);
+      if(sPaid) sact.paidAmount = parseInt(sPaid[1], 10);
       if(known) sact.customer = known.name;
       aiEmitAction(sact);
       return true;
     }
-    if(!sSvc && known && sAmt){
-      chatMessages.push({ who:"bot", text:"البيع في إيه؟ " + known.name + " اشترى أنهي خدمة؟" });
+    if(!sSvc && sAmt){
+      chatMessages.push({ who:"bot", text:"البيع في إيه؟ " +
+        (known ? known.name + " اشترى أنهي خدمة؟" : "الخدمة أو الباقة إيه؟") });
       renderChatMessages();
       return true;
     }
   }
 
+  /* مصروف من غير مبلغ: نسأل عن المبلغ بدل ما ندي ملخص فلوس */
+  if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q)){
+    chatMessages.push({ who:"bot", text:"المصروف بكام؟" });
+    renderChatMessages();
+    return true;
+  }
   /* مصروف: صرفت 60 على نت / سجل مصروف اعلانات 150 */
   if(/(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) && !known){
     var eAmt = q.match(/(\d{1,6})/);
@@ -1871,6 +1896,14 @@ function aiCompoundAddRun(text){
       renderChatMessages();
       return true;
     }
+    /* «سجل بيع النهارده تاريخ غلط» مش اسم عميل: مفيش بطاقة عميل من
+       جملة فيها كلام بيع أو مصروف أو تاريخ. */
+    if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
+       /(^|\s)(بيع|مبيعات|مصروف|مصاريف|تاريخ|دفع)(\s|$)/.test(q)){
+      chatMessages.push({ who:"bot", text:"مش واضح المطلوب. تقصد عميل جديد ولا بيع ولا مصروف؟" });
+      renderChatMessages();
+      return true;
+    }
     /* عميل بس، من غير خدمة ولا مبلغ ولا مدة: بطاقة عميل مش اشتراك */
     if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
        (isAdd || (/(عميل|زبون)/.test(q) && !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|متوسط|اللي)(\s|$)/.test(q)))){
@@ -1956,4 +1989,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-           }
+                         }
