@@ -2094,7 +2094,8 @@ function aiTryLocalAction(text){
     }
   }
   /* «طب سجلها دلوقتي» بعد ما بطاقة اتلغت: نرجّع نفس البطاقة للتأكيد */
-  if(/^(طب\s+)?(سجلها|سجلها دلوقتي|نفذها|نفّذها|اعملها|رجعها|رجّعها|ارجعها|هاتها)(\s|$)/.test(q)){
+  if(/^(طب\s+)?(سجلها|سجلها دلوقتي|نفذها|نفّذها|اعملها|رجعها|رجّعها|ارجعها|هاتها)(\s|$)/.test(q) ||
+     /^(تمام|طيب|ماشي|ايوه|أيوه)?\s*(سجل|سجّل|نفذ|نفّذ)\s+(الدفعة|الدفعه|البطاقة|البطاقه|الأمر|الامر)(\s|$)/.test(q)){
     var cn = null;
     for(var ci = chatMessages.length - 1; ci >= 0; ci--){
       var cm = chatMessages[ci];
@@ -2485,6 +2486,12 @@ function aiCompoundAddRun(text){
   }
   var f;
   if(aiPendingAdd){
+    /* «وكام مصروفاتي؟» سؤال، مش إجابة على النية المعلّقة: نسيبها
+       للأسئلة ونمسح النية بدل ما نحشرها في الأمر القديم. */
+    if(/(^|\s)(وكام|ومين|وايه|وإيه|وفين|وامتى|وليه|وازاي|كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|قد ايه|قدايه)(\s|$)/.test(q)){
+      aiPendingAdd = null;
+      return false;
+    }
     var shortAnswer = q.split("\s+").filter(Boolean).length <= 4;
     if(!isAdd && !correction && !aiAddLooksLikeFill(q) && !shortAnswer){ aiPendingAdd = null; return false; }
     f = aiPendingAdd.fields;
@@ -2674,13 +2681,29 @@ function sendChat(text){
   var pendingAsk = (typeof chatAsk !== "undefined" && chatAsk) ? chatAsk : null;
   if(typeof chatAsk !== "undefined") chatAsk = null;
   var hasKeyNow = !!(aiKey() || groqKey());
-  var midPending = (typeof aiPendingAdd !== "undefined" && !!aiPendingAdd) ||
-    (typeof aiPendingPay !== "undefined" && !!aiPendingPay);
+  /* النية المعلّقة بتخص الرسالة اللي بعدها بس. بنشيلها من الجلوبال
+     وبنرجّعها للحظة المعالجة؛ لو محدش استخدمها أو بدّلها، بتموت. */
+  var pendAdd = (typeof aiPendingAdd !== "undefined") ? aiPendingAdd : null;
+  var pendPay = (typeof aiPendingPay !== "undefined") ? aiPendingPay : null;
+  if(typeof aiPendingAdd !== "undefined") aiPendingAdd = null;
+  if(typeof aiPendingPay !== "undefined") aiPendingPay = null;
+  var midPending = !!pendAdd || !!pendPay;
+  var handledNow = false;
   if(!(hasKeyNow && midPending)){
-    if(aiTryLocalAction(text)){ if(input) input.focus(); return; }
-    if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
+    if(typeof aiPendingAdd !== "undefined"){ aiPendingAdd = pendAdd; aiPendingPay = pendPay; }
+    handledNow = aiTryLocalAction(text) || aiCompoundAddRun(text);
+    if(typeof aiPendingAdd !== "undefined"){
+      if(aiPendingAdd === pendAdd) aiPendingAdd = null;
+      if(aiPendingPay === pendPay) aiPendingPay = null;
+    }
+    if(handledNow){ if(input) input.focus(); return; }
   } else {
+    if(typeof aiPendingAdd !== "undefined"){ aiPendingAdd = pendAdd; aiPendingPay = pendPay; }
     aiPendingMerge(text);
+    if(typeof aiPendingAdd !== "undefined"){
+      if(aiPendingAdd === pendAdd) aiPendingAdd = null;
+      if(aiPendingPay === pendPay) aiPendingPay = null;
+    }
   }
   /* لسه مفيش أمر اتظبط من الرسالة لوحدها؟ يبقى يمكن تكون إجابة على
      سؤال البوت اللي قبله: بنكمّلها. الأمر الكامل دايمًا بيكسب، عشان
@@ -2720,4 +2743,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-   }
+     }
