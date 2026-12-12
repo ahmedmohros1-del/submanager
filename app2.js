@@ -1327,26 +1327,42 @@ function aiAddFields(text){
   var f = {};
   var phone = q.match(/01\d{9}/);
   if(phone) f.phone = phone[0];
-  var amount = q.match(/(?:مبلغ|بمبلغ|بسعر|بـ|ب)\s*(\d{2,6})/);
-  if(amount) f.amount = parseInt(amount[1], 10);
-  if(f.amount == null){
-    /* رقم لوحده من غير كلمة مبلغ: مش رقم تليفون ومش عدد شهور */
-    var bare = q.replace(/01\d{9}/g, " ").match(/(?:^|\s)(\d{2,6})(?=\s|$)/g);
-    if(bare && bare.length){
-      var last = bare[bare.length - 1].trim();
-      if(!/(شهر|شهور|أشهر|اشهر|سنه|سنة|سنين|يوم|ايام|أيام)/.test(q.split(last)[1] || ""))
-        f.amount = parseInt(last, 10);
-    }
+  /* الأرقام: اللي جنبه كلمة مدة هو مدة، واللي جنبه اسم خدمة هو سعر.
+     رقم قبل «شهر/سنة» بالمفرد ولو كبير (١٠٠) يبقى سعر والمدة شهر واحد،
+     لأن حد مبيقولش ١٠٠ شهر. لو فيه أكتر من رقم يصلح سعر بنسأل. */
+  var scan = q.replace(/01\d{9}/g, " ");
+  var explicit = scan.match(/(?:مبلغ|بمبلغ|بسعر|ب)\s*(\d{1,6})(?!\d)/);
+  var nums = [], re = /(\d{1,6})\s*([^\s\d]*)/g, mm;
+  while((mm = re.exec(scan)) !== null){
+    nums.push({ n:parseInt(mm[1], 10), unit:normalizeChatText(mm[2] || "") });
   }
-  var months = q.match(/(\d+)\s*(?:شهر|شهور|أشهر|اشهر)/);
-  if(months) f.months = parseInt(months[1], 10);
-  else if(/(?:^|\s)(?:شهر|شهور|أشهر|اشهر)(?:\s|$)/.test(q) ||
-          /من النهارده لشهر|لمدة شهر|مده شهر|مدة شهر/.test(q)) f.months = 1;
-  var years = q.match(/(\d+)\s*(?:سنه|سنة|سنين|عام)/);
-  if(years) f.months = parseInt(years[1], 10) * 12;
-  else if(!f.months && /(?:^|\s)(?:سنه|سنة|سنين)(?:\s|$)/.test(q)) f.months = 12;
-  var days = q.match(/(\d+)\s*(?:يوم|ايام|أيام)/);
-  if(days) f.days = parseInt(days[1], 10);
+  var plural = /^(شهور|أشهر|اشهر|سنين|ايام|أيام|اسابيع|أسابيع)$/;
+  var singular = /^(شهر|سنه|سنة|عام|يوم|اسبوع|أسبوع)$/;
+  var priceCands = [], durSet = false;
+  nums.forEach(function(x){
+    if(plural.test(x.unit)){
+      if(/^(سنين)$/.test(x.unit)) f.months = x.n * 12;
+      else if(/^(ايام|أيام)$/.test(x.unit)) f.days = x.n;
+      else f.months = x.n;
+      durSet = true;
+    } else if(singular.test(x.unit)){
+      if(x.n >= 30){ priceCands.push(x.n); f.months = f.months || 1; }
+      else if(/^(سنه|سنة|عام)$/.test(x.unit)) f.months = x.n * 12;
+      else f.months = x.n;
+      durSet = true;
+    } else priceCands.push(x.n);
+  });
+  if(explicit) f.amount = parseInt(explicit[1], 10);
+  else if(priceCands.length === 1) f.amount = priceCands[0];
+  else if(priceCands.length > 1) f.amountConflict = true;
+  /* «اشتراك» مش اسم عميل */
+
+  if(!f.months && !f.days && /(?:^|\s)(?:سنه|سنة|سنين|عام)(?=\s|$)/.test(q))
+    f.months = 12;
+  if(!f.months && !f.days && /(?:^|\s)(?:شهر|شهور|أشهر|اشهر)(?=\s|$)/.test(q))
+    f.months = 1;
+  if(!f.months && !f.days && /من النهارده لشهر|لمدة شهر|مده شهر|مدة شهر/.test(q))
+    f.months = 1;
   var svc = aiMatchService(q);
   if(svc) f.service = svc;
   /* الاسم: التوكنز اللي فاضلة بعد شيل الأفعال والحشو والأرقام.
@@ -1357,7 +1373,7 @@ function aiAddFields(text){
     "مدة":1,"و":1,"في":1,"على":1,"ب":1,"بـ":1,"بكام":1,"سعر":1,"مبلغ":1,
     "بمبلغ":1,"بسعر":1,"شهر":1,"شهور":1,"أشهر":1,"اشهر":1,"سنه":1,"سنة":1,
     "سنين":1,"عام":1,"يوم":1,"ايام":1,"أيام":1,"النهارده":1,"النهاردة":1,
-    "لشهر":1,"لمدة":1,"دلوقتي":1,"كمان":1,"علي":1};
+    "لشهر":1,"لمدة":1,"دلوقتي":1,"كمان":1,"علي":1,"اشتراك":1,"الاشتراك":1};
   aiKnownServiceNames().forEach(function(n){
     var nn = normalizeChatText(n);
     if(nn) nn.split(" ").forEach(function(w){ STOP[w] = 1; });
@@ -1373,11 +1389,13 @@ function aiAddFields(text){
     f.name = nameWords.join(" ");
   return f;
 }
+function numAct(v){ return v == null || isNaN(Number(v)) ? 0 : Number(v); }
 function aiAddLooksLikeFill(q){
   return q.split(" ").length <= 6 && /\d|شهر|شهور|سنه|سنة|يوم/.test(q) ||
     !!aiMatchService(q) || /^(اه|ايوه|أيوه|تمام|ماشي)/.test(q);
 }
 function aiAddMissing(f){
+  if(f.amountConflict) return "amountConflict";
   if(!f.name) return "name";
   if(!f.service) return "service";
   if(!f.amount) return "amount";
@@ -1388,6 +1406,7 @@ function aiAddQuestion(kind, f){
   if(kind === "name") return "اسم العميل إيه؟";
   if(kind === "service") return "الاشتراك في إيه؟";
   if(kind === "amount") return "بكام الاشتراك؟";
+  if(kind === "amountConflict") return "فيه أكتر من رقم، السعر كام بالظبط؟";
   return "المدة قد إيه؟ شهر ولا كام؟";
 }
 function aiEmitAddCard(f){
@@ -1407,7 +1426,33 @@ function aiCompoundAddRun(text){
   if(!q) return false;
   var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)\b/.test(q) ||
     /(ضيف|أضف|اضف)\s+(?:لي|العميل|عميل|اشتراك)/.test(q);
-  var correction = /^(لا|لأ|خلاص)\b/.test(q) || /خليه|خليها|خليها|غيرها|بدلها/.test(q);
+  var correction = /^(لا|لأ|خلاص)(\s|$)/.test(q) || /خليه|خليها|غيرها|بدلها/.test(q);
+  /* تصحيح بعد ما البطاقة ظهرت: «لا خليه ١٢٠» بيعدّل نفس البطاقة */
+  if(!aiPendingAdd && correction){
+    var card = null;
+    for(var ci = chatMessages.length - 1; ci >= 0; ci--){
+      var cm = chatMessages[ci];
+      if(cm && cm.action && cm.actionState === "pending"){ card = cm; break; }
+      if(cm && cm.action) break;
+    }
+    var numFix = q.match(/(\d{1,6})/);
+    if(card && numFix && card.action && card.action.type === "add_subscription"){
+      var base = card.rawAction && card.rawAction.type === "add_subscription"
+        ? JSON.parse(JSON.stringify(card.rawAction))
+        : JSON.parse(JSON.stringify(card.action));
+      base.price = parseInt(numFix[1], 10);
+      base.paidAmount = base.price;
+      var act2 = base;
+      var prep2 = prepareChatAction(act2);
+      if(prep2 && prep2.ok){
+        card.action = prep2.action;
+        card.text = prep2.summary;
+        card.rawAction = act2;
+        renderChatMessages();
+        return true;
+      }
+    }
+  }
   var f;
   if(aiPendingAdd){
     if(!isAdd && !correction && !aiAddLooksLikeFill(q)){ aiPendingAdd = null; return false; }
@@ -1420,8 +1465,14 @@ function aiCompoundAddRun(text){
       if(numOnly) f.amount = parseInt(numOnly[1], 10);
     }
   } else {
-    if(!isAdd) return false;
     f = aiAddFields(q);
+    if(!isAdd){
+      /* جملة فيها خدمة ورقم من غير فعل أمر: دي بداية إضافة برضه،
+         مش سؤال — «سوبتيفاي ١٢٠ ٣ شهور». */
+      var looksLikeStart = !!f.service && (f.amount != null || f.months || f.days) &&
+        !/[?؟]/.test(String(text)) && !/(كام|ايه|فين|امتى|امتي|ليه|ازاي)/.test(q);
+      if(!looksLikeStart) return false;
+    }
     if(!f.service && !f.amount && !f.months && !f.days && !f.phone) return false;
   }
   var miss = aiAddMissing(f);
