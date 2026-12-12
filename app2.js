@@ -1278,10 +1278,171 @@ function askAi(placeholder, fallback){
   if(snap.provider === "groq") askGroq(placeholder, fallback, snap, true);
   else askGemini(placeholder, fallback, snap, true);
 }
+
+/* ---------- أمر إضافة عميل + اشتراك في جملة واحدة ----------
+   المستخدم بيكتب الاسم والرقم والخدمة والمبلغ والمدة في سطر واحد،
+   والمفروض يطلع بطاقة واحدة كاملة بكل ده. لو حاجة ناقصة بنسأل
+   عليها سؤال واحد، وبنحفظ اللي اتقال عشان الرد القصير اللي بعده
+   («مده شهر»، «١٠٠»، «سوبتيفاي») يكمّل نفس الأمر بدل ما يبدأ من
+   الأول. */
+var aiPendingAdd = null;
+
+var AI_SERVICE_WORDS = [
+  ["سبوتيفاي","سوبتيفاي","سبوتفاي","سبوتيفاى","spotify","اسبتيفاي"], "Spotify",
+  ["نتفليكس","نتفلكس","netflix"], "Netflix",
+  ["يوتيوب","youtube","يويتوب"], "YouTube",
+  ["شاهد","shahid"], "شاهد",
+  ["انغامي","أنغامي","anghami"], "أنغامي",
+  ["تليجرام","telegram"], "تليجرام"
+];
+function aiKnownServiceNames(){
+  var names = [];
+  try{ (state.platforms || []).forEach(function(p){ names.push(p.name); }); }catch(e){}
+  for(var i = 0; i < AI_SERVICE_WORDS.length; i += 2)
+    names = names.concat(AI_SERVICE_WORDS[i]);
+  return names;
+}
+function aiMatchService(q){
+  var names = aiKnownServiceNames();
+  for(var i = 0; i < names.length; i++){
+    var n = normalizeChatText(names[i]);
+    if(n && q.indexOf(n) >= 0){
+      /* بنرجّع الاسم المعروف من المنصات لو موجود، وإلا الاسم القياسي */
+      try{
+        var hit = (state.platforms || []).filter(function(p){
+          return normalizeChatText(p.name) === n;
+        })[0];
+        if(hit) return hit.name;
+      }catch(e){}
+      for(var j = 0; j < AI_SERVICE_WORDS.length; j += 2){
+        if(AI_SERVICE_WORDS[j].indexOf(n) >= 0) return AI_SERVICE_WORDS[j + 1];
+      }
+      return names[i];
+    }
+  }
+  return "";
+}
+function aiAddFields(text){
+  var q = normalizeChatText(text);
+  var f = {};
+  var phone = q.match(/01\d{9}/);
+  if(phone) f.phone = phone[0];
+  var amount = q.match(/(?:مبلغ|بمبلغ|بسعر|بـ|ب)\s*(\d{2,6})/);
+  if(amount) f.amount = parseInt(amount[1], 10);
+  if(f.amount == null){
+    /* رقم لوحده من غير كلمة مبلغ: مش رقم تليفون ومش عدد شهور */
+    var bare = q.replace(/01\d{9}/g, " ").match(/(?:^|\s)(\d{2,6})(?=\s|$)/g);
+    if(bare && bare.length){
+      var last = bare[bare.length - 1].trim();
+      if(!/(شهر|شهور|أشهر|اشهر|سنه|سنة|سنين|يوم|ايام|أيام)/.test(q.split(last)[1] || ""))
+        f.amount = parseInt(last, 10);
+    }
+  }
+  var months = q.match(/(\d+)\s*(?:شهر|شهور|أشهر|اشهر)/);
+  if(months) f.months = parseInt(months[1], 10);
+  else if(/(?:^|\s)(?:شهر|شهور|أشهر|اشهر)(?:\s|$)/.test(q) ||
+          /من النهارده لشهر|لمدة شهر|مده شهر|مدة شهر/.test(q)) f.months = 1;
+  var years = q.match(/(\d+)\s*(?:سنه|سنة|سنين|عام)/);
+  if(years) f.months = parseInt(years[1], 10) * 12;
+  else if(!f.months && /(?:^|\s)(?:سنه|سنة|سنين)(?:\s|$)/.test(q)) f.months = 12;
+  var days = q.match(/(\d+)\s*(?:يوم|ايام|أيام)/);
+  if(days) f.days = parseInt(days[1], 10);
+  var svc = aiMatchService(q);
+  if(svc) f.service = svc;
+  /* الاسم: التوكنز اللي فاضلة بعد شيل الأفعال والحشو والأرقام.
+     مفيش \b هنا لأنها مش شغالة مع العربي. */
+  var STOP = {"ضيف":1,"ضيفلي":1,"أضف":1,"اضف":1,"سجل":1,"اعمل":1,"اعملي":1,
+    "عايز":1,"محتاج":1,"ممكن":1,"العميل":1,"عميل":1,"جديد":1,"دا":1,"ده":1,"دي":1,
+    "عندك":1,"معاك":1,"اسمه":1,"لي":1,"لو":1,"سمحت":1,"من":1,"فضلك":1,"مده":1,
+    "مدة":1,"و":1,"في":1,"على":1,"ب":1,"بـ":1,"بكام":1,"سعر":1,"مبلغ":1,
+    "بمبلغ":1,"بسعر":1,"شهر":1,"شهور":1,"أشهر":1,"اشهر":1,"سنه":1,"سنة":1,
+    "سنين":1,"عام":1,"يوم":1,"ايام":1,"أيام":1,"النهارده":1,"النهاردة":1,
+    "لشهر":1,"لمدة":1,"دلوقتي":1,"كمان":1,"علي":1};
+  aiKnownServiceNames().forEach(function(n){
+    var nn = normalizeChatText(n);
+    if(nn) nn.split(" ").forEach(function(w){ STOP[w] = 1; });
+  });
+  var words = q.split(/\s+/), nameWords = [];
+  words.forEach(function(w){
+    if(!w || STOP[w]) return;
+    if(/^\d+$/.test(w)) return;
+    if(/^01\d{9}$/.test(w)) return;
+    nameWords.push(w);
+  });
+  if(nameWords.length >= 1 && nameWords.length <= 5)
+    f.name = nameWords.join(" ");
+  return f;
+}
+function aiAddLooksLikeFill(q){
+  return q.split(" ").length <= 6 && /\d|شهر|شهور|سنه|سنة|يوم/.test(q) ||
+    !!aiMatchService(q) || /^(اه|ايوه|أيوه|تمام|ماشي)/.test(q);
+}
+function aiAddMissing(f){
+  if(!f.name) return "name";
+  if(!f.service) return "service";
+  if(!f.amount) return "amount";
+  if(!f.months && !f.days) return "duration";
+  return "";
+}
+function aiAddQuestion(kind, f){
+  if(kind === "name") return "اسم العميل إيه؟";
+  if(kind === "service") return "الاشتراك في إيه؟";
+  if(kind === "amount") return "بكام الاشتراك؟";
+  return "المدة قد إيه؟ شهر ولا كام؟";
+}
+function aiEmitAddCard(f){
+  var act = { type:"add_subscription", customer:f.name,
+    customerPhone:f.phone || "", isNewCustomer:true,
+    platform:f.service, price:f.amount };
+  if(f.months) act.months = f.months;
+  else act.days = f.days;
+  var msg = { who:"bot", text:"" };
+  chatMessages.push(msg);
+  processBotReply(msg, "[[ACTION]]" + JSON.stringify(act) + "[[/ACTION]]");
+  renderChatMessages();
+}
+/* بترجع true لو الرسالة اتعاملت هنا. */
+function aiCompoundAddRun(text){
+  var q = normalizeChatText(text);
+  if(!q) return false;
+  var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)\b/.test(q) ||
+    /(ضيف|أضف|اضف)\s+(?:لي|العميل|عميل|اشتراك)/.test(q);
+  var correction = /^(لا|لأ|خلاص)\b/.test(q) || /خليه|خليها|خليها|غيرها|بدلها/.test(q);
+  var f;
+  if(aiPendingAdd){
+    if(!isAdd && !correction && !aiAddLooksLikeFill(q)){ aiPendingAdd = null; return false; }
+    f = aiPendingAdd.fields;
+    var got = aiAddFields(q);
+    Object.keys(got).forEach(function(k){ f[k] = got[k]; });
+    /* «لا خليه ١٢٠»: الرقم الجديد هو المبلغ */
+    if(correction){
+      var numOnly = q.match(/(\d{2,6})/);
+      if(numOnly) f.amount = parseInt(numOnly[1], 10);
+    }
+  } else {
+    if(!isAdd) return false;
+    f = aiAddFields(q);
+    if(!f.service && !f.amount && !f.months && !f.days && !f.phone) return false;
+  }
+  var miss = aiAddMissing(f);
+  if(!miss){
+    aiPendingAdd = null;
+    aiEmitAddCard(f);
+    return true;
+  }
+  aiPendingAdd = { fields:f, asked:miss };
+  chatMessages.push({ who:"bot", text:aiAddQuestion(miss, f) });
+  renderChatMessages();
+  return true;
+}
+
 function sendChat(text){
   text = String(text || "").trim().slice(0, 300);
   if(!text || !state || chatBusy) return;
   chatMessages.push({ who:"user", text:text });
+  /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
+     تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
+  if(aiCompoundAddRun(text)) return;
   var input = $("#chatInput");
   if(input) input.value = "";
   /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
