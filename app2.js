@@ -546,6 +546,7 @@ function buildAiInstruction(modeOverride, question){
     (kind === "command" ? AI_ACTION_RULES : "") +
     /* الأمر اللي لسه مفتوح لازم يبان للموديل حتى لو الرد قصير
        («عميل جديد») اتصنّف محادثة عادية. */
+    (typeof aiRepeatNudge !== "undefined" && aiRepeatNudge ? "\n" + aiRepeatNudge + "\n" : "") +
     ((kind === "command" ||
       (typeof aiPendingAdd !== "undefined" && aiPendingAdd) ||
       (typeof aiPendingPay !== "undefined" && aiPendingPay)) ? aiPendingHint() : "") +
@@ -1168,12 +1169,89 @@ function aiFallback(fallback){
 }
 /* حارس الرد: ممنوع يكرر نفس سؤاله اللي فات. لو حصل، بنكمّل الأمر
    محلياً لو ينفع، وإلا بنسأل عن حقل تاني ناقص. */
+/* آخر الردود النهائية: أي رد مطابق لواحد منهم مبيتعرضش زي ما هو. */
+function aiRememberReply(msg){
+  try{
+    if(!msg || msg.thinking || msg.action) return;
+    var t = String(msg.text || "").replace(/\s+/g, " ").trim();
+    if(!t) return;
+    aiLastReplies.push(t);
+    if(aiLastReplies.length > 10) aiLastReplies = aiLastReplies.slice(-10);
+  }catch(e){}
+}
+function aiRepeatedReply(text){
+  try{
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    return !!t && aiLastReplies.slice(-3).indexOf(t) >= 0;
+  }catch(e){ return false; }
+}
+/* الحتة الناقصة اللي نسأل عنها لو الرد اتكرر تاني */
+function aiNextMissingPiece(){
+  try{
+    var f = (typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields) || null;
+    if(f){
+      if(!f.name) return "اسم العميل إيه؟";
+      if(!f.phone) return "رقم موبايله إيه؟";
+      if(!f.service) return "نوع الاشتراك إيه؟";
+      if(f.amount == null) return "السعر كام؟";
+      if(!f.months && !f.days) return "المدة قد إيه؟";
+    }
+  }catch(e){}
+  return rotateReply([
+    "تحب أوضح نقطة معينة؟",
+    "قولي تحب أركز على إيه بالظبط؟",
+    "أقدر أفصّلك أكتر لو حابب، تحب في إيه؟",
+    "تحب نبص على حاجة تانية مع بعض؟",
+    "في حاجة معينة محتاج تتأكد منها؟",
+    "قولي وأنا أكمّل معاك."
+  ], "clarify");
+}
 function aiGuardReply(placeholder){
   try{
     /* كل أسئلة البوت الأخيرة، مش آخر واحد بس */
     var norm = function(t){ return String(t || "").replace(/\s+/g, " ").trim(); };
     var cur = norm(placeholder.text);
-    if(!cur) return;
+    if(!cur) return "";
+    /* ١) رد مطابق لواحد من آخر تلات ردود: مبيتعرضش */
+    if(aiRepeatedReply(cur)){
+      var lastUser = "";
+      for(var ui = chatMessages.length - 1; ui >= 0; ui--){
+        var um = chatMessages[ui];
+        if(um && um.who === "user" && !um.thinking){ lastUser = um.text || ""; break; }
+      }
+      var uq = normalizeChatText(lastUser);
+      if(typeof isChatGreeting === "function" && isChatGreeting(uq)){
+        placeholder.text = chatGreetingReply(uq);
+        return "";
+      }
+      /* لو المستخدم في نص أمر، الحتة الناقصة المحلية هي اللي تكمّل،
+         مش إعادة توليد: المحلي عارف الحقول اللي اتقالت. */
+      var advancedNow = false;
+      try{ advancedNow = aiCompoundAddRun(lastUser); }catch(e){ advancedNow = false; }
+      if(advancedNow){
+        chatMessages = chatMessages.filter(function(x){ return x !== placeholder; });
+        return "handled";
+      }
+      if(!placeholder.__retried){
+        placeholder.__retried = true;
+        aiRepeatNudge = "ردك اللي فات كان مطابق لرد قديم ليك. رد دلوقتي بجملة مختلفة تماماً، " +
+          "ولو مفيش حاجة جديدة تقولها اسأل سؤال واحد عن التفصيل اللي ناقص.";
+        placeholder.text = "بيفكر…";
+        placeholder.thinking = true;
+        var regenFallback = placeholder.__fallback;
+        setTimeout(function(){
+          aiRepeatNudge = "";
+          try{ askAi(placeholder, regenFallback); }catch(e){ finishAiReply(placeholder, null); }
+        }, 0);
+        return "regen";
+      }
+      var firstSentence = String(placeholder.text || "").split(/[.!؟\n]/)[0].trim();
+      var piece = aiNextMissingPiece();
+      placeholder.text = (firstSentence ? firstSentence + ". " : "") + piece;
+      if(aiRepeatedReply(placeholder.text))
+        placeholder.text = firstSentence ? firstSentence + ". " + aiNextMissingPiece() : piece;
+      return "";
+    }
     var seen = {}, nseen = 0;
     for(var i = chatMessages.length - 1; i >= 0 && nseen < 8; i--){
       var m = chatMessages[i];
@@ -1182,7 +1260,7 @@ function aiGuardReply(placeholder){
       var k = norm(m.text);
       if(!seen[k]){ seen[k] = true; nseen++; }
     }
-    if(!seen[cur]) return;
+    if(!seen[cur]) return "";
     var lastUser = "";
     for(var j = chatMessages.length - 1; j >= 0; j--){
       var u = chatMessages[j];
@@ -1201,6 +1279,7 @@ function aiGuardReply(placeholder){
     else if(!f.service) placeholder.text = "و نوع الاشتراك إيه؟";
     else placeholder.text = "و السعر كام؟";
   }catch(e){}
+  return "";
 }
 function finishAiReply(placeholder, snap){
   /* رد طلب اتلغى بمسح أو قفل ميلمسش الواجهة ولا يفك انشغال سؤال جديد. */
@@ -1210,7 +1289,17 @@ function finishAiReply(placeholder, snap){
     var txt = String(placeholder.text || "");
     placeholder.source = /فجاوبتك من الجهاز|معرفتش أجاوب على ده|البوت اتأخر/.test(txt) ? "local" : "model";
   }catch(e){ placeholder.source = "model"; }
-  aiGuardReply(placeholder);
+  var guardRes = aiGuardReply(placeholder);
+  if(guardRes === "regen") return;
+  if(guardRes === "handled"){
+    delete placeholder.thinking;
+    setChatBusy(false);
+    renderChatMessages();
+    var inp2 = $("#chatInput");
+    if(inp2 && chatOpen) inp2.focus();
+    return;
+  }
+  aiRememberReply(placeholder);
   delete placeholder.thinking;
   setChatBusy(false);
   renderChatMessages();
@@ -1462,7 +1551,10 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
     else fail("network", 0);
   });
 }
+var aiLastReplies = [];
+var aiRepeatNudge = "";
 function askAi(placeholder, fallback){
+  try{ placeholder.__fallback = fallback; }catch(e){}
   var snap = makeAiSnapshot();
   if(snap.provider === "groq") askGroq(placeholder, fallback, snap, true);
   else askGemini(placeholder, fallback, snap, true);
@@ -2277,6 +2369,14 @@ function sendChat(text){
   renderChatMessages();
   /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
      تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
+  /* التحية ملهاش دعوة بالموديل: بتتجاوب من قائمة محلية بتلف، فمفيش
+     طلب أصلاً ومفيش تكرار. أي حاجة تانية بتكمل للموديل زي ما هي. */
+  var qNorm = normalizeChatText(text);
+  if(typeof isChatGreeting === "function" && isChatGreeting(qNorm)){
+    aiSayBot(chatGreetingReply(qNorm), "local");
+    if(input) input.focus();
+    return;
+  }
   var hasKeyNow = !!(aiKey() || groqKey());
   var midPending = (typeof aiPendingAdd !== "undefined" && !!aiPendingAdd) ||
     (typeof aiPendingPay !== "undefined" && !!aiPendingPay);
