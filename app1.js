@@ -1108,6 +1108,27 @@ function seatsAnswer(q, platform){
     : "دي حساباتك:";
   return head + "\n" + capList(lines, 20).join("\n");
 }
+/* رصيد عميل واحد: باقي اشتراكاته + باقي مبيعاته. مكان واحد عشان
+   الإجابة تبقى واحدة سواء جاله بالاسم ولا بالضمير. */
+function customerDebtAnswer(cust){
+  if(!cust) return "";
+  var owedSub = 0, owedSale = 0;
+  (state.subscriptions || []).forEach(function(s){
+    if(s.customerId !== cust.id || String(s.status || "") === "cancelled") return;
+    owedSub += Math.max(0, num(s.price) - num(s.paid));
+  });
+  try{
+    (state.sales || []).forEach(function(x){
+      if(normalizeChatText(x.customerName || "") !== normalizeChatText(cust.name)) return;
+      owedSale += Math.max(0, num(x.amount) - num(x.paid));
+    });
+  }catch(e){}
+  var owedAll = owedSub + owedSale;
+  if(!owedAll) return cust.name + " مفيش عليه أي باقي (0 جنيه)، دافع كل حاجة ✅";
+  return cust.name + " عليه " + money(owedAll) + " لسه" +
+    (owedSub && owedSale ? " (" + money(owedSub) + " اشتراكات و" + money(owedSale) + " مبيعات)" :
+     owedSale ? " (باقي مبيعات)" : "") + ".";
+}
 function customerAnswer(c){
   var subs = state.subscriptions.filter(function(s){ return s.customerId === c.id; })
     .sort(function(a,b){ return a.end < b.end ? -1 : 1; });
@@ -1739,6 +1760,23 @@ function answerQuestion(raw){
   var matched = customersInQuestion(q);
   /* ضمير بيرجع لآخر عميل اتكلمنا عنه: «فاضل عليه كام» بعد سؤال عن
      خالد سؤال عن خالد، مش عن مواعيد التجديد ومش اسم جديد. */
+  /* «قصدي خالد» بعد سؤال عن فلوس: رصيد خالد، مش كارت بياناته */
+  var justName = /^(?:قصدي|لا|لأ|لاء)?\s*(?:العميل\s+)?([^\s]+)\s*$/.exec(q);
+  var prevUserMoney = false;
+  if(typeof chatMessages !== "undefined"){
+    for(var pu = chatMessages.length - 1; pu >= 0; pu--){
+      var pum = chatMessages[pu];
+      if(!pum || pum.who !== "user" || pum.thinking) continue;
+      /* الرسالة الحالية نفسها مش «الكلام اللي قبله» */
+      if(normalizeChatText(pum.text || "") === q) continue;
+      prevUserMoney = /(كام|قد ايه|عليه|باقي|فاضل|مدفعش)/.test(normalizeChatText(pum.text || ""));
+      break;
+    }
+  }
+  if(justName && prevUserMoney){
+    var jc = customersInQuestion(justName[1]);
+    if(jc.length === 1) return customerDebtAnswer(jc[0]);
+  }
   if(!matched.length &&
      /(^|\s)(منه|منها|منهم|عنه|عنها|عليه|عليها|ليه|ليها)(\s|$)/.test(q)){
     var pCust = (chatCtx && chatCtx.customerId) ? findCustomer(chatCtx.customerId) : null;
@@ -1751,7 +1789,14 @@ function answerQuestion(raw){
         if(foundC && foundC.length === 1) pCust = foundC[0];
       }
     }
-    if(pCust) matched = [pCust];
+    if(pCust){
+      matched = [pCust];
+      /* سؤال عن الرصيد بالضمير: بنجاوب من نفس مكان الرصيد على طول،
+         عشان مسار المتابعة مبيخطفش السؤال. */
+      if(/(كام|قد ايه|قدايه|اد ايه|مبلغ)/.test(q) &&
+         /(باقي|فاضل|متبقي|متبقى|عليه|عليها|دفع)/.test(q))
+        return customerDebtAnswer(pCust);
+    }
   }
   var range = parseChatDate(q);
   if(range && range.invalid)
@@ -1969,19 +2014,7 @@ function answerQuestion(raw){
        بيجمع الاشتراكات والباقي من المبيعات. */
     if(/(فاضل|باقي|متبقي|متبقى|عليه|عليها|علية)/.test(q) &&
        /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q)){
-      var owedSub = 0, owedSale = 0;
-      cSubs.forEach(function(s){ owedSub += Math.max(0, num(s.price) - num(s.paid)); });
-      try{
-        (state.sales || []).forEach(function(x){
-          if(normalizeChatText(x.customerName || "") !== normalizeChatText(cust.name)) return;
-          owedSale += Math.max(0, num(x.amount) - num(x.paid));
-        });
-      }catch(e){}
-      var owedAll = owedSub + owedSale;
-      if(!owedAll) return cust.name + " مفيش عليه أي باقي (0 جنيه)، دافع كل حاجة ✅";
-      return cust.name + " عليه " + money(owedAll) + " لسه" +
-        (owedSub && owedSale ? " (" + money(owedSub) + " اشتراكات و" + money(owedSale) + " مبيعات)" :
-         owedSale ? " (باقي مبيعات)" : "") + ".";
+      return customerDebtAnswer(cust);
     }
     if(wantsWhen || expiryWords){
       if(!cSubs.length)
@@ -2043,4 +2076,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-   }
+         }
