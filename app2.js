@@ -1898,7 +1898,7 @@ function aiCompoundAddRun(text){
     }
     /* «سجل بيع النهارده تاريخ غلط» مش اسم عميل: مفيش بطاقة عميل من
        جملة فيها كلام بيع أو مصروف أو تاريخ. */
-    if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
+    if(isAdd && f.name && !f.service && f.amount == null && !f.months && !f.days &&
        /(^|\s)(بيع|مبيعات|مصروف|مصاريف|تاريخ|دفع)(\s|$)/.test(q)){
       chatMessages.push({ who:"bot", text:"مش واضح المطلوب. تقصد عميل جديد ولا بيع ولا مصروف؟" });
       renderChatMessages();
@@ -1906,7 +1906,8 @@ function aiCompoundAddRun(text){
     }
     /* عميل بس، من غير خدمة ولا مبلغ ولا مدة: بطاقة عميل مش اشتراك */
     if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
-       (isAdd || (/(عميل|زبون)/.test(q) && !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|متوسط|اللي)(\s|$)/.test(q)))){
+       (isAdd || (/(عميل|زبون)/.test(q) && /(جديد|جديده|جديدة)/.test(q) &&
+         !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|متوسط|اللي)(\s|$)/.test(q)))){
       aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "" });
       return true;
     }
@@ -1989,4 +1990,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-                         }
+}
