@@ -96,7 +96,11 @@ const MIXED = ['ازيك', 'الربح الشهر ده كام', 'اهلا تان
   check('six turns produced six replies', plainReplies.filter(Boolean).length === 6, plainReplies.filter(Boolean).length);
   check('no two replies are identical', new Set(plainReplies).size === plainReplies.length, plainReplies.join(' | ').slice(0, 120));
   check('no canned greeting leaked through', plainReplies.every(r => !/^أهلاً بيك 👋$/.test(r.trim()) && r.trim() !== 'أهلاً'));
-  check('every turn reached the model', await p.evaluate(() => window.__replyIndex) === 6, await p.evaluate(() => window.__replyIndex));
+  /* التحية بقت محلية بالقصد (مش بتوصل للموديل)، فبنعدّ اللي مش تحية بس. */
+  const greetingsCount = await p.evaluate((turns) => turns.filter(t => isChatGreeting(normalizeChatText(t))).length, TURNS);
+  const nonGreeting = TURNS.length - greetingsCount;
+  check('every non-greeting turn reached the model', await p.evaluate(() => window.__replyIndex) === nonGreeting,
+    (await p.evaluate(() => window.__replyIndex)) + ' of ' + nonGreeting);
   check('the instruction no longer tells the model to answer "أهلاً" only',
     await p.evaluate(() => window.__sentInstructions.every(s => !/رد «أهلاً» بس/.test(s))));
 
