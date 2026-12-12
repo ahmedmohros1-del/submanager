@@ -1597,7 +1597,7 @@ function answerQuestion(raw){
   if(!state) return "افتح التطبيق بكلمة المرور الأول.";
   var q = normalizeChatText(raw);
   if(!q) return chatHelp();
-  if(hasAny(q, ["ازيك","اهلا","السلام عليكم","صباح الخير","مساء الخير","هاي"]) && q.length < 30)
+  if(hasAny(q, ["ازيك","اهلا","السلام عليكم","صباح الخير","مساء الخير","هاي","مرحبا","هلا","هالو","hello","hi"]) && q.length < 30)
     return "أهلاً بيك 👋";
   if(hasAny(q, ["تقدر تعمل ايه","بتعمل ايه","مساعده","ساعدني","ازاي استخدمك","تعرف تعمل ايه"]))
     return chatHelp();
