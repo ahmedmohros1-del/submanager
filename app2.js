@@ -1607,8 +1607,13 @@ function aiTryLocalAction(text){
       }
     }
   }
-  /* دفع: خالد دفع 200 / استلمت من سارة 300 */
-  var payAmt = q.match(/(\d{2,6})/);
+  /* دفع: خالد دفع 200 / استلمت من سارة 300
+     رقم الموبايل بيتشال قبل ما ندور على المبلغ، وإلا «01273376648»
+     كان بيتقري 12,733 جنيه والرسالة تتحول لدفعة غلط. */
+  var payScan = q.replace(/01\d{9}/g, " ");
+  /* رسالة بتبدأ بأمر إضافة مش دفعة، حتى لو فيها «دفع» في النص */
+  var isAddMsg = /^(ضيف|ضيفلي|أضف|اضف|سجل عميل|سجللي|عايز اضيف|عاوز اضيف|محتاج اضيف|ممكن اضيف)/.test(q);
+  var payAmt = payScan.match(/(\d{2,6})/);
   var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|خد|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
   /* «سجل بيع لخالد ٥٠٠ دفع ٢٠٠» بيع وفيه دفعة، مش دفعة على اشتراك */
   var saleVerb = /(^|\s)(بيع|بعت|بعته|اشتري|اشترى|شرى|سجل بيع)(\s|$)/.test(q);
@@ -1617,7 +1622,7 @@ function aiTryLocalAction(text){
   /* كلام المصاريف (مواصلات، نت، إيجار...) مصروف حتى لو فيه «دفعت» */
   var expenseWord = /(^|\s)(مواصلات|نت|انترنت|إنترنت|ايجار|إيجار|بقاله|بقالة|كهربا|كهرباء|مياه|غاز|بنزين|سولار|صيانه|صيانة|اكل|أكل|طعام|هدايا|اعلانات|إعلانات)(\s|$)/.test(q);
   var payExpense = /(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q) || expenseWord;
-  if(payVerb && known && payAmt && !payExpense && !saleVerb){
+  if(payVerb && known && payAmt && !payExpense && !saleVerb && !isAddMsg){
     var kSubs = (state.subscriptions || []).filter(function(s){
       return s.customerId === known.id && s.status !== "cancelled";
     });
@@ -1644,7 +1649,7 @@ function aiTryLocalAction(text){
     renderChatMessages();
     return true;
   }
-  if(payVerb && payAmt && !known && !payExpense && !saleVerb){
+  if(payVerb && payAmt && !known && !payExpense && !saleVerb && !isAddMsg){
     var payName = aiNameFromText(q, payNoise);
     if(payName){
       aiPendingPay = { customer:payName, amount:parseInt(payAmt[1], 10), isNew:true };
@@ -1991,4 +1996,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-                                                      }
+  }
