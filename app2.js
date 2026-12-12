@@ -1452,6 +1452,8 @@ function aiAddFields(text){
   if(explicit) f.amount = parseInt(explicit[1], 10);
   else if(priceCands.length === 1) f.amount = priceCands[0];
   else if(priceCands.length > 1) f.amountConflict = true;
+  /* «دفع 35» من غير سعر صريح: المدفوع هو السعر، مش نسأل على حاجة قالها */
+  if(f.amount == null && !f.amountConflict && f.paid != null) f.amount = f.paid;
   /* «اشتراك» مش اسم عميل */
 
   if(!f.months && !f.days && /(?:^|\s)(?:سنه|سنة|سنين|عام)(?=\s|$)/.test(q))
@@ -1475,7 +1477,8 @@ function aiAddFields(text){
   });
   /* الاسم بعد «اسمه» بياخد لحد أول علامة تانية (رقم، منصة، اشتراك، دفع...) */
   var spanName = "";
-  var spanMatch = q.match(/اسمه\s+([^0-9]{2,70})/);
+  var spanMatch = q.match(/اسمه\s+([^0-9]{2,70})/) ||
+    q.match(/(?:العميل|عميل|الزبون|زبون)\s+(?:الجديد\s+)?([^0-9]{2,70})/);
   if(spanMatch){
     var span = spanMatch[1].split(/\s+/);
     var cutWords = {};
