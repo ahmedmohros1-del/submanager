@@ -28,10 +28,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* المسار المحلي (اللي كان بيخلي النص في الخانة) */
   const local = await p.evaluate(async () => {
-    chatMessages.length = 0;
     state.settings.aiApiKey = ""; state.settings.groqApiKey = "";
     await persist();
     openChat();
+    /* الاختبار عن الإرسال نفسه، مش عن الافتتاحية */
+    chatMessages.length = 0;
+    renderChatMessages();
     const input = document.getElementById('chatInput');
     input.value = 'ضيف العميل';
     document.querySelector('form[data-form="chat"]').requestSubmit();
