@@ -115,13 +115,99 @@ function searchMatch(haystack, query){
   return q.split(" ").every(function(t){ return h.indexOf(t) >= 0; });
 }
 
+/* ---------- تنبيه الاشتراكات اللي هتخلص قريب ----------
+   القاعدة واحدة للشاشة وللبوت: أي اشتراك شغال باقي له من 0 لـ 5 أيام.
+   الملغي واللي خلص خلاص مش داخلين. */
+var EXPIRY_SOON_DAYS = 5;
+function subsExpiringSoon(){
+  var out = [];
+  (state.subscriptions || []).forEach(function(s){
+    if(String(s.status || "") === "cancelled") return;
+    if(!parseDate(s.end)) return;
+    var d = diffDays(todayStr(), s.end);
+    if(d < 0 || d > EXPIRY_SOON_DAYS) return;
+    var cust = findCustomer(s.customerId);
+    out.push({ sub:s, days:d, customer:cust ? cust.name : (s.customerName || "عميل"),
+      service:subPlatformName(s) });
+  });
+  return out.sort(function(a,b){ return a.days - b.days; });
+}
+function expirySoonCard(){
+  var rows = subsExpiringSoon();
+  if(!rows.length) return "";
+  return '<div class="card alert-card bad">' +
+    '<div class="title-line">⏰ اشتراكات هتخلص خلال ' + EXPIRY_SOON_DAYS + ' أيام (' + rows.length + ')</div>' +
+    rows.map(function(r){
+      /* سطرين بس على موبايل 360: الاسم والخدمة مع الشارة، وبعدهم
+         التاريخ وزر التجديد — من غير ما الكلام يتقطع. */
+      return '<div style="padding:10px 0;border-top:1px solid var(--line)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
+          '<strong style="min-width:0">' + esc(r.customer) + ' — ' + esc(r.service) + '</strong>' +
+          '<span class="badge badge-red" style="flex:none">' +
+            esc(r.days === 0 ? "فاضل 0 يوم" : "فاضل " + r.days + " أيام") + '</span>' +
+        '</div>' +
+        '<div class="meta" style="margin:4px 0 0">هيخلص ' + esc(fmtDate(r.sub.end)) + '</div>' +
+        '<button class="btn btn-sm btn-primary" type="button" style="margin-top:8px;width:100%" ' +
+          'data-action="renew-sub" data-id="' + esc(r.sub.id) + '">تجديد</button>' +
+      '</div>';
+    }).join("") +
+  "</div>";
+}
+
+/* ---------- تذكير النسخة الاحتياطية ----------
+   بيفكر مرة في اليوم بالكتير، ومبيغطيش الشاشة ولا بيمنع أي حاجة.
+   بيظهر لو معملتش نسخة خالص، أو آخر نسخة بقالها 7 أيام أو أكتر. */
+var BACKUP_REMIND_DAYS = 7;
+function backupReminderState(){
+  if(!state || !state.settings) return null;
+  var t = todayStr();
+  if(String(state.settings.backupDismissedOn || "") === t) return null;
+  var last = String(state.settings.lastBackupAt || "");
+  if(!last) return { never:true, days:null };
+  var days = diffDays(last, t);
+  if(days >= BACKUP_REMIND_DAYS) return { never:false, days:days };
+  return null;
+}
+function checkBackupPressure(){
+  var el = document.getElementById("backupPressure");
+  if(!el) return;
+  try{
+    if(!navigator.storage || typeof navigator.storage.estimate !== "function") return;
+    navigator.storage.estimate().then(function(est){
+      var q = est && est.quota, u = est && est.usage;
+      if(!q || !u || q <= 0 || (u / q) < 0.9) return;
+      var node = document.getElementById("backupPressure");
+      if(!node) return;
+      node.textContent = "والمساحة على الموبايل شبه خلصت (" +
+        Math.round((u / q) * 100) + "٪ مستخدمة).";
+      node.style.display = "";
+    }).catch(function(){});
+  }catch(e){}
+}
+function backupReminderCard(){
+  var r = backupReminderState();
+  if(!r) return "";
+  setTimeout(checkBackupPressure, 60);
+  var text = r.never
+    ? "لسه معملتش نسخة احتياطية."
+    : "بقالك " + r.days + " يوم من غير نسخة احتياطية.";
+  return '<div class="card">' +
+    '<div class="title-line">💾 نسخة احتياطية</div>' +
+    '<p class="meta" style="margin:6px 0 0">' + esc(text) +
+      ' بياناتك محفوظة على الجهاز ده بس، ولو الموبايل ضاع مش هترجع.</p>' +
+    '<div class="meta" id="backupPressure" style="display:none"></div>' +
+    '<div class="actions">' +
+      '<button class="btn btn-primary btn-sm" type="button" data-action="export-backup">اعمل نسخة دلوقتي</button>' +
+      '<button class="btn btn-sm" type="button" data-action="dismiss-backup">مش دلوقتي</button>' +
+    '</div></div>';
+}
 function viewHome(){
   var alerts = state.accounts.filter(function(a){
     return a.status !== "paused" && diffDays(todayStr(), a.end) <= 7;
   }).sort(function(a,b){ return a.end<b.end?-1:1; });
   var hasExpired = alerts.some(function(a){ return diffDays(todayStr(), a.end) < 0; });
 
-  var html = "";
+  var html = expirySoonCard();
   if(alerts.length){
     html += '<div class="card alert-card'+(hasExpired?" bad":"")+'">'+
       '<div class="title-line">⚠️ حسابات هتخلص قريب</div>'+
@@ -135,6 +221,7 @@ function viewHome(){
     html += '<div class="card"><div class="title-line">✅ كل حساباتك تمام</div>'+
       '<p class="meta" style="margin:6px 0 0">مفيش حساب هيخلص خلال أسبوع.</p></div>';
   }
+  html += backupReminderCard();
   html +=
   '<div class="counts">'+
     '<button class="count-box" type="button" data-action="nav" data-view="accounts">'+
@@ -196,6 +283,10 @@ function subLine(customer, s){
   var cancelled = s.status === "cancelled";
   return '<div class="sub-line"><div class="entity-head">'+platformTile(subPlatformName(s),true)+
     '<div class="entity-text"><div class="sub-title">'+esc(subPlatformName(s))+" "+daysBadge(s.end)+
+      (!cancelled && parseDate(s.end) &&
+        diffDays(todayStr(), s.end) >= 0 && diffDays(todayStr(), s.end) <= EXPIRY_SOON_DAYS
+        ? ' <span class="badge badge-red">فاضل ' +
+          diffDays(todayStr(), s.end) + ' أيام</span>' : "")+
       (cancelled ? ' <span class="badge badge-gray">ملغي</span>' : "")+"</div>"+
     '<div class="meta">هيخلص <strong>'+esc(fmtDate(s.end))+"</strong>"+
       (acc ? " • على حساب "+esc(acc.name) : "")+
@@ -346,6 +437,8 @@ function viewSettings(){
 
   '<div class="card"><div class="title-line">نسخة احتياطية</div>'+
     '<p class="meta">اعملها كل فترة واحتفظ بيها بره الموبايل.</p>'+
+    '<p class="meta">آخر نسخة احتياطية: '+
+      (s && s.lastBackupAt ? esc(fmtDate(s.lastBackupAt)) : "لسه معملتش نسخة")+'</p>'+
     '<div class="actions">'+
       '<button class="btn btn-primary" type="button" data-action="export-backup">تصدير</button>'+
       '<button class="btn" type="button" data-action="import-backup">استيراد</button>'+
@@ -556,7 +649,12 @@ function exportBackup(){
       exportedAt:new Date().toISOString(), vault:vaultRecord };
     downloadFile(JSON.stringify(payload, null, 2),
       "submanager-backup-" + todayStr() + ".json", "application/json");
-    toast("نزلت النسخة الاحتياطية ✅ احتفظ بيها في مكان آمن");
+    /* اتصدقت فعلاً: نسجّل التاريخ، والتذكير يختفي لوحده */
+    if(state && state.settings){
+      state.settings.lastBackupAt = todayStr();
+      state.settings.backupDismissedOn = "";
+    }
+    saveAndRender("نزلت النسخة الاحتياطية ✅ احتفظ بيها في مكان آمن");
   }).catch(function(){
     toast("معرفتش أحفظ البيانات عشان أعمل النسخة، حاول تاني");
   });
@@ -638,6 +736,13 @@ document.addEventListener("click", function(ev){
     case "export-ics": exportIcs(); break;
     case "test-alarm": exportTestAlarm(); break;
     case "export-backup": exportBackup(); break;
+    case "dismiss-backup": {
+      if(state && state.settings){
+        state.settings.backupDismissedOn = todayStr();
+        saveAndRender("تمام، هفكرك تاني بكرة");
+      }
+      break;
+    }
     case "import-backup": startImport(); break;
     case "dur": {
       var startIn = $("#sbStart"), endIn = $("#sbEnd");
