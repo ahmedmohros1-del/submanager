@@ -69,9 +69,10 @@ function setAiMode(){ /* اتشال: مفيش تبديل وضع خلاص */ }
    عشان التفكير الأعمق ميقطعش الرد. */
 function makeAiSnapshot(){
   var mode = aiMode();
+  var bundleNow = aiBundleKind(state ? aiQuestionText() : "");
   return {
     generation: chatGeneration,
-    deadline: Date.now() + 30000,
+    deadline: Date.now() + (bundleNow === "chat" ? 12000 : 30000),
     mode: mode,
     provider: aiProvider(),
     geminiKey: aiKey(),
@@ -719,8 +720,28 @@ function extractGroqText(data){
   var text = extractGroqRaw(data);
   return text.trim() ? cleanGeminiText(text) : "";
 }
+/* stop button: aborts the request for real and drops any late reply */
+var aiActiveController = null;
+document.addEventListener("click", function(ev){
+  var el = ev.target && ev.target.closest ? ev.target.closest('[data-action="chat-stop"]') : null;
+  if(!el) return;
+  ev.preventDefault();
+  aiStop();
+}, true);
+function aiStop(){
+  if(!chatBusy) return;
+  try{ if(aiActiveController) aiActiveController.abort(); }catch(e){}
+  aiActiveController = null;
+  chatGeneration++;
+  chatMessages = chatMessages.filter(function(m){ return !m.thinking; });
+  setChatBusy(false);
+  renderChatMessages();
+  toast("وقفت الرد");
+}
 function setChatBusy(on){
   chatBusy = on;
+  var stopBtn = document.getElementById("chatStop");
+  if(stopBtn) stopBtn.classList.toggle("hidden", !on);
   var input = $("#chatInput");
   var btn = $(".chat-form button[type='submit']");
   if(input) input.disabled = on;
@@ -738,6 +759,7 @@ function sendAiRequest(req){
   if(hasAiBridge()) return aiViaBridge(req);
   var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
   if(controller) req.options.signal = controller.signal;
+  aiActiveController = controller;
   var fetchPromise = fetch(req.url, req.options).then(function(res){
     return res.text().then(function(text){
       return { status:res.status, text:text };
@@ -833,6 +855,7 @@ function sendAiStreamRequest(req, onDelta){
     return Promise.reject(e0);
   }
   var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  aiActiveController = controller;
   var options = { method: req.options.method, headers: req.options.headers,
     body: aiStreamBody(req) };
   if(controller) options.signal = controller.signal;
@@ -1152,7 +1175,11 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
   function failToGroqOrLocal(kind, status){
     /* احتياطي المزوّد التاني مرة واحدة بس ولو لسه فيه وقت في المهلة،
        عشان مفيش حلقة ولا انتظار مضاعف. */
-    if(allowProviderFallback !== false && snap.groqKey &&
+    /* لو المزوّد الأول بدأ يقول كلام فعلاً، منبدأش التاني من الأول:
+       بنكمّل باللي اتقال ونضيف سطر قصير بدل ما نضيّع الرد. */
+    var saidSome = !!(placeholder && placeholder.text &&
+      String(placeholder.text).replace(/[\s.…]/g, "").length > 8);
+    if(allowProviderFallback !== false && snap.groqKey && !saidSome &&
        Date.now() < snap.deadline && aiSnapshotCurrent(snap)){
       handedOff = true;
       askGroq(placeholder, fallback, snap, false);
@@ -1215,7 +1242,9 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
     return;
   }
   function fail(kind, status){
-    if(allowProviderFallback !== false && snap.geminiKey &&
+    var saidSomeG = !!(placeholder && placeholder.text &&
+      String(placeholder.text).replace(/[\s.…]/g, "").length > 8);
+    if(allowProviderFallback !== false && snap.geminiKey && !saidSomeG &&
        Date.now() < snap.deadline && aiSnapshotCurrent(snap)){
       askGemini(placeholder, fallback, snap, false);
       return;
