@@ -1384,6 +1384,12 @@ function aiMoneyAnswer(q, range){
       finRange = financeRange("month");
     var fin = financeTotals(finRange);
     var finLabel = finRange.label || "الفترة دي";
+    /* سؤال افتراضي: «لو وقفت المصاريف» — بياخد الأرقام ويحسب الفرق،
+       مش بيرد بأرقام الشهر الحالي زي ما هو. */
+    if(/(لو|اذا|إذا)\s*(وقفت|بطلت|شلت|لغيت|مش|مفيش)|لو.*مصاريف.*(وقفت|بطلت)|من غير مصاريف/.test(q)){
+      return "لو وقفت المصاريف، الربح يبقى " + money(fin.sales) + " بدل " + money(fin.profit) +
+        "، على مبيعات " + money(fin.sales) + " للفترة دي، والمصاريف اللي بتوفرها " + money(fin.expTotal) + ".";
+    }
     var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
     var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
     var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
@@ -1422,6 +1428,28 @@ function aiOpenAnswer(q){
     return "مبيعات " + (better ? labelA : labelB) + " أعلى: " + money(Math.max(a, b)) +
       " مقابل " + money(Math.min(a, b)) + "، يعني فرق " + money(Math.abs(a - b)) +
       (unit || "") + ".";
+  }
+
+  /* أسئلة «لو» بتتحسب من الأرقام الحقيقية، مش بتعيد كلام الشهر */
+  if(/(^|\s)لو(\s|$)/.test(q) || /^(اذا|إذا)\s/.test(q)){
+    var pctM = q.match(/(\d+(?:\.\d+)?)\s*(?:%|٪|في\s*الميه|في\s*المية|بالميه|بالمية)/);
+    if(pctM && /(سعر|اسعار|أسعار|الاسعار|رفعت|زودت|خفضت|نزلت|قللت)/.test(q)){
+      var pv = parseFloat(pctM[1]);
+      var goingUp = !/(خفضت|نزلت|قللت|أقل|اقل)/.test(q);
+      var nSales = Math.round(f.month.sales * (goingUp ? 1 + pv/100 : 1 - pv/100));
+      var nProfit = nSales - f.month.expenses;
+      var dSales = nSales - f.month.sales;
+      return "لو " + (goingUp ? "رفعت" : "قللت") + " السعر " + pv + "٪، المبيعات تبقى " + money(nSales) +
+        " بدل " + money(f.month.sales) + "، والربح يبقى " + money(nProfit) + " (" +
+        (dSales >= 0 ? "زيادة " : "نقص ") + money(Math.abs(dSales)) + " في المبيعات، والمصروفات زي ما هي).";
+    }
+    var whoPaid = null;
+    f.topDebtors.forEach(function(d){ if(q.indexOf(d.name) >= 0) whoPaid = d; });
+    if(whoPaid && /(دفع|سدد|حول|سدّد)/.test(q)){
+      return "لو " + whoPaid.name + " دفع " + money(whoPaid.owed) + " اللي عليه، يبقى اتحصل " +
+        money(f.month.paid + whoPaid.owed) + " من " + money(f.month.sales) +
+        "، ومفيش عليه باقي.";
+    }
   }
 
   /* إجمالي الفلوس اللي لسه عند العملاء — من المبيعات */
@@ -1580,6 +1608,17 @@ function answerQuestion(raw){
   var range = parseChatDate(q);
   if(range && range.invalid)
     return "التاريخ ده مش مظبوط.";
+
+  /* أمر تسجيل مش ممكن يتنفذ من غير البوت الذكي: نقولها بصراحة
+     بدل ما نرد إجابة اشتراكات غلط على «سجل بيع». */
+  var isActionAsk = /^(سجل|ضيف|اضف|أضف|احذف|امسح|عدل|غير)\s/.test(q) ||
+    /(عايز|ممكن|محتاج)\s+(تسجل|تضيف|تحذف|تعدل)/.test(q);
+  if(isActionAsk && /(بيع|مبيعات|مصروف|مصاريف|اشتراك|دفع|عميل)/.test(q) &&
+     !/(ايه|كام|فين|امتى|امتي|ليه|ازاي|ازاى|وريني|اعرض|قايمة|قائمة|ملخص)/.test(q)){
+    var keyOn = (typeof aiKey === "function") ? aiKey() : "";
+    if(!keyOn)
+      return "تسجيل الحركات بالكلام محتاج البوت الذكي شغال. حط مفتاح Gemini أو Groq من الإعدادات ⚙️ قسم «البوت الذكي»، أو سجلها من شاشة المالية في ثانية.";
+  }
 
   /* الفلوس والأسئلة المفتوحة بتتجاوب قبل أي مسار تاني، عشان
      «كام مصروفات النهارده» و«مين عليه فلوس» ميتجاوبوش من قوالب
