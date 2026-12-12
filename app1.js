@@ -475,6 +475,9 @@ function showAuth(){
         '<button class="btn btn-primary btn-big" type="submit">ابدأ</button>'+
       "</form>"+
       '<button class="btn btn-block" type="button" data-action="import-backup" style="margin-top:14px">عندي نسخة احتياطية</button>'+
+      (typeof syncConfigured === "function" && syncConfigured() && typeof syncAdoptPrompt === "function"
+        ? '<button class="btn btn-block" type="button" data-action="sync-adopt" style="margin-top:10px">عندي شغل متزامن على موبايل تاني</button>'
+        : "")+
     "</div></div>";
   } else {
     auth.innerHTML =
@@ -1601,8 +1604,7 @@ function chatHelp(){
   var tail = f
     ? "الشهر ده مبيعاتك " + money(f.month.sales) + " ومصروفاتك " + money(f.month.expenses) + "."
     : "";
-  return "فهمت إنك بتسأل عن شغلك. تحب أقولك أرقام الشهر ولا تفاصيل عميل معين؟" +
-    (tail ? "\n" + tail : "");
+  return rotateReply(HELP_REPLIES) + (tail ? "\n" + tail : "");
 }
 function expirySubsFor(range, platform, account){
   return state.subscriptions.filter(function(s){
@@ -1618,12 +1620,31 @@ function wholeMonthRange(q, range){
   }
   return range;
 }
+var GREETING_REPLIES = [
+  "أهلاً بيك 👋 أخبار الشغل إيه النهاردة؟",
+  "أهلاً 🙌 تحب نبص على حاجة في الشغل ولا تمام كده؟",
+  "أهلاً بيك 👋 فيه عميل جديد ولا اشتراك محتاج تجديد؟",
+  "أهلاً 🙌 قولي عملت إيه النهاردة وأنا أشوف الأرقام معاك."
+];
+var HELP_REPLIES = [
+  "أقدر أسجّل بيع أو مصروف، أضيف عميل واشتراك، أقولك مين هيخلص قريب، وأحسب الربح. تحب نبدأ بإيه؟",
+  "معاك في الحسابات: مبيعات ومصاريف واشتراكات وتجديدات. تحب أشوفلك أرقام الشهر ولا عميل معين؟",
+  "بقدر أجاوبك على أي سؤال في شغلك وأسجّل الحركات بكلامك. تحب نجرب حاجة دلوقتي؟"
+];
+var replyTurn = 0;
+function rotateReply(list){
+  var pick = list[replyTurn % list.length];
+  replyTurn++;
+  return pick;
+}
 function answerQuestion(raw){
   if(!state) return "افتح التطبيق بكلمة المرور الأول.";
   var q = normalizeChatText(raw);
   if(!q) return chatHelp();
+  /* تحية: دي آخر احتياطي بس (مفيش مفتاح أو المزوّد فشل). الرد بيتغير كل
+     مرة وبيسأل سؤال، عشان ما يبقاش نفس الجملة كل مرة. */
   if(hasAny(q, ["ازيك","اهلا","السلام عليكم","صباح الخير","مساء الخير","هاي","مرحبا","هلا","هالو","hello","hi"]) && q.length < 30)
-    return "أهلاً بيك 👋";
+    return rotateReply(GREETING_REPLIES);
   if(hasAny(q, ["تقدر تعمل ايه","بتعمل ايه","مساعده","ساعدني","ازاي استخدمك","تعرف تعمل ايه"]))
     return chatHelp();
 
@@ -1895,4 +1916,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                      }
+      }
