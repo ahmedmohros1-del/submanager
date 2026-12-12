@@ -9,6 +9,10 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
 - `tests/tests/advcases.js` — 10 adversarial cases.
 - `tests/tests/corpus.js` — 351 Egyptian-Arabic inputs across 13 categories plus 30 multi-turn dialogues (113 turns).
 - `tests/tests/corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
+- `tests/tests/numrun.js` — 20 numeric questions on a seeded dataset; every number in every answer must equal
+  a value computed from the seeded records, and a number that traces to nothing fails the case.
+- `tests/tests/caserun.js` — the local training log: a clarify turn is recorded, a cancelled card is recorded
+  with its state, the log keeps the last 200 and survives a reload, and «تصدير الحالات» downloads it as JSON.
 
 Quick start:
 
@@ -17,6 +21,8 @@ APP_DIR=/path/to/app node tests/tests/mock.js &
 URL=http://localhost:8310/ node tests/tests/corpusrun.js
 URL=http://localhost:8310/ node tests/tests/addcases.js
 URL=http://localhost:8310/ node tests/tests/advcases.js
+URL=http://localhost:8310/ node tests/tests/numrun.js
+URL=http://localhost:8310/ node tests/tests/caserun.js
 ```
 
 The runners need `puppeteer-core` and a Chrome binary; the two paths to adjust are at the top of each file.
