@@ -526,6 +526,11 @@ function geminiErrorText(status, bodyText){
   var body = String(bodyText || "").toLowerCase();
   if(/api key not valid|api_key_invalid|invalid api key|key not valid|incorrect api key/.test(body))
     return "المفتاح مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
+  /* مفتاح سليم بس الحصة خلصت: الاستنى مش هيحل حاجة، والمفتاح نفسه
+     مش غلط — لازم الكلام يفرق بينهم عشان متلفش على سبب غلط. */
+  if(/quota|resource_exhausted|exceeded your current|billing/.test(body))
+    return "المفتاح سليم بس حصته خلصت (" + status + "). استنى لما تتجدد (غالباً بكرة) " +
+      "أو حط مفتاح تاني من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 401 || status === 403)
     return "المفتاح مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 400)
@@ -583,7 +588,11 @@ function buildGroqRequest(includeReasoning, snap, modelOverride){
     }
   };
 }
-function groqErrorText(status){
+function groqErrorText(status, bodyText){
+  var gbody = String(bodyText || "").toLowerCase();
+  if(/quota|rate_limit|exceeded|billing/.test(gbody))
+    return "مفتاح Groq سليم بس حصته خلصت (" + status + "). استنى لما تتجدد " +
+      "أو حط مفتاح تاني من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 401 || status === 403)
     return "مفتاح Groq مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 400)
@@ -1195,7 +1204,7 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
     else if(kind === "empty")
       placeholder.text = "معرفتش أجاوب على ده، جرّب تسأل بطريقة تانية." + fb.suffix();
     else
-      placeholder.text = groqErrorText(status) + fb.suffix();
+      placeholder.text = groqErrorText(status, aiLastErrorBody) + fb.suffix();
     finishAiReply(placeholder, snap);
   }
   var correctiveTried = false;
@@ -1825,6 +1834,21 @@ function aiCompoundAddRun(text){
          lastC.action.type === "add_customer" &&
          (lastC.action.name || (lastC.rawAction && lastC.rawAction.name))){
         f.name = lastC.action.name || lastC.rawAction.name;
+        /* الرقم كمان، عشان بطاقة الاشتراك تطلع كاملة زي بطاقة العميل */
+        if(!f.phone){
+          var cPhone = lastC.action.phone || (lastC.rawAction && lastC.rawAction.phone) || "";
+          if(cPhone) f.phone = cPhone;
+        }
+      }
+    }
+    /* «ضيف عميل خالد» (اتقال موجود أصلاً) ثم «سوبتيفاي شهر بـ ١٠٠»:
+       العميل اللي اتكلمنا عنه في المحادثة نفسها هو صاحب الاشتراك. */
+    if(!f.name){
+      for(var mi = chatMessages.length - 1; mi >= 0 && !f.name; mi--){
+        var mm = chatMessages[mi];
+        if(!mm || mm.who !== "user") continue;
+        var hitC = aiKnownCustomerIn(aiWordNumbers(normalizeChatText(mm.text || "")));
+        if(hitC) f.name = hitC.name;
       }
     }
     if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
@@ -1932,4 +1956,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-   }
+           }
