@@ -2652,19 +2652,10 @@ function sendChat(text){
   }
   /* رد قصير على سؤال البوت: بنكمّل نفس الأمر. مفيش داعي نبدأ من الأول
      ولا نعرض قائمة المساعدة على «لا خليها ٤٥٠» أو «مده شهر». */
-  if(typeof chatAsk !== "undefined" && chatAsk && text.split(/\s+/).length <= 5 &&
-     !/^(تمام|ماشي|خلاص|لا|لأ|ايوه|أيوه|اه|شكرا|شكراً|الغيه|ألغيه|بلاش|سيبه)$/.test(qNorm) &&
-     /\d|شهر|شهور|سنه|سنة|اسبوع|أسبوع|يوم|ساعه|ساعة/.test(qNorm)){
-    var mergedAsk = aiMergeAskAnswer(chatAsk.userText, text);
-    var askSaved = chatAsk;
-    chatAsk = null;
-    if(mergedAsk !== askSaved.userText &&
-       (aiTryLocalAction(mergedAsk) || aiCompoundAddRun(mergedAsk))){
-      if(input) input.focus();
-      return;
-    }
-    chatAsk = askSaved;
-  }
+  /* السؤال المعلّق بيخص الرسالة اللي بعده بس: بناخده ونمسحه فوراً،
+     عشان سؤال قديم ميتلزقش على رسالة جديدة بعد دقيقة. */
+  var pendingAsk = (typeof chatAsk !== "undefined" && chatAsk) ? chatAsk : null;
+  if(typeof chatAsk !== "undefined") chatAsk = null;
   var hasKeyNow = !!(aiKey() || groqKey());
   var midPending = (typeof aiPendingAdd !== "undefined" && !!aiPendingAdd) ||
     (typeof aiPendingPay !== "undefined" && !!aiPendingPay);
@@ -2673,6 +2664,19 @@ function sendChat(text){
     if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
   } else {
     aiPendingMerge(text);
+  }
+  /* لسه مفيش أمر اتظبط من الرسالة لوحدها؟ يبقى يمكن تكون إجابة على
+     سؤال البوت اللي قبله: بنكمّلها. الأمر الكامل دايمًا بيكسب، عشان
+     رسالة جديدة متتلزقش على سؤال قديم. */
+  if(pendingAsk && text.split(/\s+/).length <= 5 &&
+     !/^(تمام|ماشي|خلاص|لا|لأ|ايوه|أيوه|اه|شكرا|شكراً|الغيه|ألغيه|بلاش|سيبه)$/.test(qNorm) &&
+     /\d|شهر|شهور|سنه|سنة|اسبوع|أسبوع|يوم|ساعه|ساعة/.test(qNorm)){
+    var mergedAsk = aiMergeAskAnswer(pendingAsk.userText, text);
+    if(mergedAsk !== pendingAsk.userText &&
+       (aiTryLocalAction(mergedAsk) || aiCompoundAddRun(mergedAsk))){
+      if(input) input.focus();
+      return;
+    }
   }
   /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
      أو تحليلي أو متابعة — من غير ما البوت المحلي يخطف أي سؤال.
@@ -2699,4 +2703,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+         }
