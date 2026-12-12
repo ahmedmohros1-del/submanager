@@ -543,7 +543,12 @@ function buildAiInstruction(modeOverride, question){
     "حسابات عامة، أو أي موضوع تاني — جاوبها من معرفتك العامة باختصار، " +
     "ومترفضش بحجة إنها بره التطبيق ومتقولش فيها «غير موجودة». " +
     "ولو سؤال عام محتاج معلومة حديثة متعرفهاش (أسعار أو أخبار أو أحداث جديدة)، قول بصراحة إنك مش متأكد أو معندكش المعلومة الحديثة دي، ومتخترعش.\n" +
-    (kind === "command" ? AI_ACTION_RULES + aiPendingHint() : "") +
+    (kind === "command" ? AI_ACTION_RULES : "") +
+    /* الأمر اللي لسه مفتوح لازم يبان للموديل حتى لو الرد قصير
+       («عميل جديد») اتصنّف محادثة عادية. */
+    ((kind === "command" ||
+      (typeof aiPendingAdd !== "undefined" && aiPendingAdd) ||
+      (typeof aiPendingPay !== "undefined" && aiPendingPay)) ? aiPendingHint() : "") +
     "البيانات اللي تحت متختارة على قد السؤال مش كل قاعدة البيانات: الإجماليات الكاملة في tot، " +
     "والأعداد الكاملة لكل حاجة في n (عملاء وحسابات واشتراكات وسجل ومصروفات)، " +
     "والقوائم فيها الصفوف اللي ليها علاقة بالسؤال بس وممكن تكون مختصرة. " +
@@ -2034,6 +2039,23 @@ function aiPendingMerge(text){
     Object.keys(got).forEach(function(k){ aiPendingAdd.fields[k] = got[k]; });
   }catch(e){}
 }
+/* رد البوت من غير تكرار: لو نفس الكلام اتقال في آخر فقرة، منضيفهوش تاني. */
+function aiSayBot(text, source){
+  try{
+    var norm = function(t){ return String(t || "").replace(/\s+/g, " ").trim(); };
+    var last = null;
+    for(var i = chatMessages.length - 1; i >= 0; i--){
+      var m = chatMessages[i];
+      if(!m || m.thinking) continue;
+      if(m.who === "bot" && !m.action){ last = m; }
+      break;
+    }
+    if(last && norm(last.text) === norm(text)) return false;
+    chatMessages.push({ who:"bot", text:text, source: source || "local" });
+    renderChatMessages();
+    return true;
+  }catch(e){ return false; }
+}
 function aiCompoundAddRun(text){
   var q = normalizeChatText(text);
   if(!q) return false;
@@ -2109,14 +2131,11 @@ function aiCompoundAddRun(text){
     /* عميل بس: الاسم والرقم كفاية، والبطاقة تطلع من غير اشتراك */
     if(aiPendingAdd.mode === "customer" && !f.service){
       if(!f.name){
-        chatMessages.push({ who:"bot", source:"local", text:"اسم العميل الجديد إيه؟" });
-        renderChatMessages();
+        aiSayBot("اسم العميل الجديد إيه؟");
         return true;
       }
       if(!f.phone){
-        chatMessages.push({ who:"bot", source:"local",
-          text:"تمام، " + f.name + ". رقم موبايله إيه؟" });
-        renderChatMessages();
+        aiSayBot("تمام، " + f.name + ". رقم موبايله إيه؟");
         return true;
       }
       aiPendingAdd = null;
@@ -2290,7 +2309,6 @@ function sendChat(text){
   var local = answerQuestion(text);
   /* من غير تنبيه إعدادات فوق الإجابة: اللي حاطط مفتاح مش هيشوفه،
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
-  chatMessages.push({ who:"bot", text:local, source:"local" });
-  renderChatMessages();
+  aiSayBot(local, "local");
   if(input) input.focus();
-                }
+     }
