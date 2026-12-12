@@ -30,15 +30,27 @@ const OUT = process.env.OUT || '/tmp/battery.json';
     const r = await p.evaluate(async (c) => {
       await window.__seed();
       chatMessages.length = 0;
+      /* الحالات اللي بتحط رد موديل لازم يبقى فيه مفتاح، وإلا التطبيق
+         مش هيكلم المزوّد أصلاً؛ والحالات المحلية بتشيل المفتاح. */
+      try{
+        state.settings.aiProvider = "gemini";
+        state.settings.aiApiKey = c.reply != null ? "TESTKEY-BATTERY" : "";
+        state.settings.groqApiKey = "";
+        await persist();
+      }catch(e){}
       /* رد الموديل المطلوب للحالة */
       if(c.reply != null){
         window.__realFetch = window.__realFetch || window.fetch.bind(window);
         window.fetch = function(url, opts){
           const u = String((url && url.url) || url || '');
           if(/generativelanguage\.googleapis\.com|api\.groq\.com/.test(u)){
-            const payload = { candidates:[{ content:{ parts:[{ text: c.reply }] }, finishReason:'STOP' }] };
-            return Promise.resolve(new Response(JSON.stringify(payload),
-              { status:200, headers:{ 'content-type':'application/json' } }));
+            /* التطبيق بيقرا الرد كأحداث SSE، فبنبعت الرد بنفس الشكل */
+            const isGroq = /api\.groq\.com/.test(u);
+            const line = isGroq
+              ? 'data: ' + JSON.stringify({ choices:[{ delta:{ content:c.reply } }] }) + '\n\n'
+              : 'data: ' + JSON.stringify({ candidates:[{ content:{ parts:[{ text:c.reply }] }, finishReason:'STOP' }] }) + '\n\n';
+            return Promise.resolve(new Response(line + 'data: [DONE]\n\n',
+              { status:200, headers:{ 'content-type':'text/event-stream' } }));
           }
           return window.__realFetch(url, opts);
         };
