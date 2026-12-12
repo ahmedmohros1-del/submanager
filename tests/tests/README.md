@@ -35,24 +35,41 @@ your environment differs. Set `URL` to the live site to run the same cases again
 
 ## State of the work (Phase 2, in progress)
 
-Corpus pass rates measured on the local build before/after the fixes in this round:
+Corpus pass rates, measured on the live site (https://ahmedmohros1-del.github.io/submanager/)
+after this round of fixes. "Before" is the same corpus on the build from the start of Phase 2.
 
-| category | before | after |
-|---|---|---|
-| customer | 17% | 92% |
-| edit | 0% | 83% |
-| sub | 97% | 97% |
-| renew | 0% | 76% |
-| pay | 9% | (in progress) |
-| sale | 0% | (in progress) |
-| expense | 0% | (in progress) |
-| money / perCustomer / correction / ambiguous / smalltalk / hostile | not run yet | |
+| category | cases | before | after |
+|---|---|---|---|
+| customer | 12 | 17% | 100% |
+| edit | 6 | 0% | 100% |
+| sub | 60 | 97% | 97% |
+| renew | 25 | 0% | 76% |
+| pay | 57 | 9% | 39% |
+| sale | 42 | 0% | 100% |
+| expense | 4 | 0% | 100% |
+| money | 29 | (not run) | 97% |
+| perCustomer | 67 | (not run) | 96% |
+| correction | 26 | (not run) | 100% |
+| ambiguous | 10 | (not run) | 100% |
+| smalltalk | 5 | (not run) | 100% |
+| hostile | 8 | (not run) | 100% |
 
-Fixed so far: word numbers (مية/ألفين), dual durations (شهرين/سنتين/ونص), stop-word matching against
-normalized Arabic, existing-customer detection, bare commands and bare service words, duplicate command
-guard, local customer-add, local edit (phone/name/note), local renew and cancel, wrong-key error text.
+351 inputs, 304 pass (87%). Dialogues: 30 of 30 run without a dead turn or the failure phrase, but the
+dialogue verdict only checks that every turn got a real reply, not that each turn did the right thing.
 
-Still unfinished: payments, sales and expenses typed in the free-phrasing forms the corpus uses
-("خالد دفع 200", "بيع نتفليكس لخالد 300", "صرفت 60 على نت") do not produce cards on the local path yet;
-the money, per-customer, correction, ambiguous, smalltalk and hostile categories have not been measured;
-dialogues have not been run at all.
+Fixed in this round: word numbers (مية/ألفين), dual durations (شهرين/سنتين/ونش), stop-word matching against
+normalized Arabic, existing-customer detection, bare commands and bare service words, duplicate-command
+guard, local customer add, local edit (phone/name/note), local renew and cancel, local payment, local sale,
+local expense, wrong-key error text, question words no longer swallowed by the add flow, "لو" hypotheticals
+left to the question path, تكلفة الاشتراكات answer.
+
+Still unfinished, in priority order:
+
+1. **pay, 39%.** The remaining failures are mostly customers with no subscription on file or a name that is
+   not in the customer list; the assistant says so, but the corpus expects a card. Needs a decision: when a
+   payment names a customer with no subscription, should it record a sale payment instead?
+2. **renew, 76%.** Renewals for a customer with no subscription correctly refuse; the rest are wording.
+3. **Dialogue verdict** is too weak to prove correctness; it needs per-turn expectations.
+4. Four cases are counted as failures but behave correctly ("محمود معندوش اشتراكات", "مفيش فلوس متأخرة");
+   the verdict heuristic should accept them.
+5. The local (no-key) path still handles only the first of two intents in one message.
