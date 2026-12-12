@@ -423,7 +423,9 @@ function aiBundleKind(text){
       }
     }
   }catch(e){}
-  if(awaitingAnswer && q.split("\s+").length <= 6) return "command";
+  /* أي رد على سؤال البوت (أو على أمر ناقص) هو تكملة أمر — مهما كانت
+     كلماته وقصرها: «عميل جديد»، «محمود»، «01000000002». */
+  if(awaitingAnswer) return "command";
   /* محادثة: قائمة ضيقة بس — تحية، شكر، سلام، إزيك، كلمة مجاملة قصيرة */
   var chatOnly = /^(اهلا|أهلا|اهلاً|أهلاً|هاي|هالو|هلا|مرحبا|السلام عليكم|صباح الخير|مساء الخير|ازيك|ازيك يا|اخبارك|عامل ايه|عامله ايه|عامل ايه يا|ايه الاخبار|تمام|ماشي|طيب|حاضر|اوك|أوك|شكرا|شكراً|متشكر|تسلم|ربنا يخليك|سلام|باي|يلا سلام|تصبح علي خير|صباح الفل|نورت|حبيبي|يا صاحبي|الحمد لله|كويس|جميل|عظيم|اه|ايوه|لأ|لا)(\s|$)/.test(q);
   if(chatOnly && q.split("\s+").length <= 5) return "chat";
@@ -478,6 +480,12 @@ function aiPendingHint(){
     var bits = [];
     if(typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields){
       var f = aiPendingAdd.fields;
+      var missing = [];
+      if(!f.name) missing.push("الاسم");
+      if(!f.phone) missing.push("الرقم");
+      if(!f.service) missing.push("المنصة");
+      if(f.amount == null) missing.push("السعر");
+      if(!f.months && !f.days) missing.push("المدة");
       bits.push("عميل: " + (f.name || "مش معروف") +
         "، منصة: " + (f.service || "مش معروفة") +
         "، سعر: " + (f.amount == null ? "مش معروف" : f.amount) +
@@ -501,9 +509,11 @@ function aiPendingHint(){
       }
       return "";
     }
-    return "\nأنت في نص أمر لسه ما اكتملش (" + bits.join(" | ") + "). لو المستخدم كمّل الناقص، " +
-      "طلّع كتلة الأمر كاملة بكل الحقول اللي اتقالت من الأول ومن دلوقتي. " +
-      "ولو لسه ناقص حاجة، اسأل عن الناقص بس من غير كتلة.\n";
+    var missTxt = (typeof missing !== "undefined" && missing.length) ? " الناقص: " + missing.join(" و") + "." : "";
+    return "\nأنت في نص أمر لسه ما اكتملش (" + bits.join(" | ") + ")." + missTxt +
+      " رد المستخدم ده إجابة على سؤالك، فكمّل الأمر: طلّع كتلة الأمر كاملة بكل الحقول اللي اتقالت " +
+      "من الأول ومن دلوقتي. ولو لسه ناقص حاجة، اسأل عن الناقص بس من غير كتلة، " +
+      "وممنوع تكرر نفس سؤالك اللي فات.\n";
   }catch(e){ return ""; }
 }
 function buildAiInstruction(modeOverride, question){
@@ -1151,6 +1161,42 @@ function aiFallback(fallback){
   }
   return { text:text, suffix:suffix };
 }
+/* حارس الرد: ممنوع يكرر نفس سؤاله اللي فات. لو حصل، بنكمّل الأمر
+   محلياً لو ينفع، وإلا بنسأل عن حقل تاني ناقص. */
+function aiGuardReply(placeholder){
+  try{
+    /* كل أسئلة البوت الأخيرة، مش آخر واحد بس */
+    var norm = function(t){ return String(t || "").replace(/\s+/g, " ").trim(); };
+    var cur = norm(placeholder.text);
+    if(!cur) return;
+    var seen = {}, nseen = 0;
+    for(var i = chatMessages.length - 1; i >= 0 && nseen < 8; i--){
+      var m = chatMessages[i];
+      if(!m || m === placeholder || m.thinking) continue;
+      if(m.who !== "bot" || m.action || !m.text) continue;
+      var k = norm(m.text);
+      if(!seen[k]){ seen[k] = true; nseen++; }
+    }
+    if(!seen[cur]) return;
+    var lastUser = "";
+    for(var j = chatMessages.length - 1; j >= 0; j--){
+      var u = chatMessages[j];
+      if(u && u.who === "user" && !u.thinking){ lastUser = u.text || ""; break; }
+    }
+    var advanced = false;
+    try{ advanced = aiCompoundAddRun(lastUser); }catch(e){ advanced = false; }
+    if(advanced){
+      /* المسار المحلي طلّع بطاقة أو سؤال مختلف: نشيل الرد المكرر */
+      chatMessages = chatMessages.filter(function(x){ return x !== placeholder; });
+      return;
+    }
+    var f = (typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields) || {};
+    if(!f.name) placeholder.text = "تمام. اسم العميل الجديد إيه؟";
+    else if(!f.phone) placeholder.text = "و رقم موبايله إيه؟";
+    else if(!f.service) placeholder.text = "و نوع الاشتراك إيه؟";
+    else placeholder.text = "و السعر كام؟";
+  }catch(e){}
+}
 function finishAiReply(placeholder, snap){
   /* رد طلب اتلغى بمسح أو قفل ميلمسش الواجهة ولا يفك انشغال سؤال جديد. */
   if(snap && !aiSnapshotCurrent(snap)) return;
@@ -1159,6 +1205,7 @@ function finishAiReply(placeholder, snap){
     var txt = String(placeholder.text || "");
     placeholder.source = /فجاوبتك من الجهاز|معرفتش أجاوب على ده|البوت اتأخر/.test(txt) ? "local" : "model";
   }catch(e){ placeholder.source = "model"; }
+  aiGuardReply(placeholder);
   delete placeholder.thinking;
   setChatBusy(false);
   renderChatMessages();
@@ -1600,15 +1647,21 @@ function aiAddQuestion(kind, f){
   return "المدة قد إيه؟ شهر ولا كام؟";
 }
 function aiEmitAddCard(f){
-  var exists = false;
+  var exists = false, sameNameDifferentPhone = false;
   try{
-    exists = (state.customers || []).some(function(c){
-      return normalizeChatText(c.name) === normalizeChatText(f.name);
+    (state.customers || []).forEach(function(c){
+      if(normalizeChatText(c.name) !== normalizeChatText(f.name)) return;
+      var cp = String(c.phone || "").replace(/\D/g, ""), fp = String(f.phone || "").replace(/\D/g, "");
+      if(fp && cp && cp !== fp) sameNameDifferentPhone = true;
+      else exists = true;
     });
   }catch(e){}
+  if(sameNameDifferentPhone) exists = false;
+  f.force = f.force || sameNameDifferentPhone;
   var act = { type:"add_subscription", customer:f.name,
     customerPhone:f.phone || "", isNewCustomer:!exists,
     platform:f.service, price:f.amount };
+  if(f.force) act.force = true;
   if(f.paid != null) act.paidAmount = f.paid;
   if(f.months) act.months = f.months;
   else act.days = f.days;
@@ -1969,6 +2022,18 @@ function aiMultiAddRun(text){
   }
   return false;
 }
+/* في نص أمر ومفتاح موجود: الموديل هو اللي هيرد، بس بنسجّل الحقول
+   اللي المستخدم قالها محلياً عشان لو احتجنا نكمّل من غير موديل. */
+function aiPendingMerge(text){
+  try{
+    if(typeof aiPendingAdd === "undefined" || !aiPendingAdd) return;
+    var q = normalizeChatText(text);
+    if(!aiPendingAdd.fields) aiPendingAdd.fields = {};
+    if(/(عميل جديد|زبون جديد)/.test(q)) aiPendingAdd.mode = "customer";
+    var got = aiAddFields(q);
+    Object.keys(got).forEach(function(k){ aiPendingAdd.fields[k] = got[k]; });
+  }catch(e){}
+}
 function aiCompoundAddRun(text){
   var q = normalizeChatText(text);
   if(!q) return false;
@@ -2031,10 +2096,33 @@ function aiCompoundAddRun(text){
   }
   var f;
   if(aiPendingAdd){
-    if(!isAdd && !correction && !aiAddLooksLikeFill(q)){ aiPendingAdd = null; return false; }
+    var shortAnswer = q.split("\s+").filter(Boolean).length <= 4;
+    if(!isAdd && !correction && !aiAddLooksLikeFill(q) && !shortAnswer){ aiPendingAdd = null; return false; }
     f = aiPendingAdd.fields;
+    /* «عميل جديد» معناها إضافة عميل بس، مش اشتراك */
+    if(aiPendingAdd.mode !== "customer" && /(عميل جديد|عميل جديده|عميل جديد بس|زبون جديد)/.test(q))
+      aiPendingAdd.mode = "customer";
+    if(aiPendingAdd.mode === "unknown" && /(^|\s)عميل(\s|$)/.test(q) && !aiMatchService(q))
+      aiPendingAdd.mode = "customer";
     var got = aiAddFields(q);
     Object.keys(got).forEach(function(k){ f[k] = got[k]; });
+    /* عميل بس: الاسم والرقم كفاية، والبطاقة تطلع من غير اشتراك */
+    if(aiPendingAdd.mode === "customer" && !f.service){
+      if(!f.name){
+        chatMessages.push({ who:"bot", source:"local", text:"اسم العميل الجديد إيه؟" });
+        renderChatMessages();
+        return true;
+      }
+      if(!f.phone){
+        chatMessages.push({ who:"bot", source:"local",
+          text:"تمام، " + f.name + ". رقم موبايله إيه؟" });
+        renderChatMessages();
+        return true;
+      }
+      aiPendingAdd = null;
+      aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone, force:true });
+      return true;
+    }
     /* «لا خليه ١٢٠»: الرقم الجديد هو المبلغ */
     if(correction){
       var numOnly = q.match(/(\d{2,6})/);
@@ -2068,7 +2156,7 @@ function aiCompoundAddRun(text){
       }
     }
     if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
-      aiPendingAdd = { fields:{}, asked:"نوع الإضافة (عميل جديد ولا اشتراك)" };
+      aiPendingAdd = { fields:{}, mode:"unknown", asked:"نوع الإضافة (عميل جديد ولا اشتراك)" };
       chatMessages.push({ who:"bot", source:"local",
         text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
       renderChatMessages();
@@ -2176,6 +2264,8 @@ function sendChat(text){
   if(!(hasKeyNow && midPending)){
     if(aiTryLocalAction(text)){ if(input) input.focus(); return; }
     if(aiCompoundAddRun(text)){ if(input) input.focus(); return; }
+  } else {
+    aiPendingMerge(text);
   }
   /* طول ما فيه مفتاح، كل سؤال يروح للمزوّد المختار مباشرة — حسابي
      أو تحليلي أو متابعة — من غير ما البوت المحلي يخطف أي سؤال.
@@ -2203,4 +2293,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local, source:"local" });
   renderChatMessages();
   if(input) input.focus();
-         }
+                }
