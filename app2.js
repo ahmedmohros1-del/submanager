@@ -1881,6 +1881,9 @@ function aiCompoundAddRun(text){
     /(عايز|عاوز|محتاج|ممكن)\s+(اضيف|أضيف|اضف|أضف)/.test(q) ||
     /^(عميل|زبون)\s+(جديد|جديده)/.test(q) ||
     /(ضيف|أضف|اضف)\s+(?:لي|العميل|عميل|اشتراك)/.test(q);
+  /* رسالة فيها رقم موبايل ومنصة ومدة أو سعر هي إضافة عميل واشتراك،
+     حتى لو مفيش فعل أمر في أولها («محمد عبد الرحمن 0112... شاهد 3 شهور 450»). */
+
   var correction = /^(لا|لأ|خلاص)(\s|$)/.test(q) || /خليه|خليها|غيرها|بدلها/.test(q);
   /* تصحيح بعد ما البطاقة ظهرت: «لا خليه ١٢٠» بيعدّل نفس البطاقة */
   if(!aiPendingAdd && correction){
@@ -2045,15 +2048,11 @@ var lastSentText = "", lastSentAt = 0;
 function sendChat(text){
   text = String(text || "").trim().slice(0, 300);
   if(!text || !state) return;
-  /* دوسة تانية بسرعة على نفس الكلام مش رسالة جديدة */
-  var nowMs = Date.now();
-  if(text === lastSentText && nowMs - lastSentAt < 700) return;
-  if(chatBusy){
-    /* مش بنضيّع اللي كتبه: بنسيبه في الخانة ونقوله يستنى */
+  if(chatBusy && chatMessages.some(function(m){ return m.thinking; })){
     toast("استنى الرد الأول، أو دوس إيقاف");
     return;
   }
-  lastSentText = text; lastSentAt = nowMs;
+  if(chatBusy) chatBusy = false;
   /* الرسالة بتتضاف وتتعرض الأول، والخانة بتتفضى في نفس اللحظة —
      قبل أي مسار محلي أو موديل، عشان ما يفضلش النص شايل في الخانة. */
   chatMessages.push({ who:"user", text:text });
@@ -2090,4 +2089,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-   }
+}
