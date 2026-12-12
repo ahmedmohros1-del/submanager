@@ -340,6 +340,8 @@ function normalizeState(){
     return x;
   });
   state.expenses = objs(state.expenses);
+  /* سجل التدريب: آخر 200 حالة بس، وبيتحفظ مع البيانات المشفّرة */
+  state.cases = objs(state.cases).slice(-200);
   /* المبيعات: خانة جديدة، ولو مش موجودة في بيانات قديمة بتفتح فاضية
      من غير ما تلمس أي حاجة موجودة. */
   state.sales = objs(state.sales).map(function(x){
@@ -2013,4 +2015,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-         }
+                     }
