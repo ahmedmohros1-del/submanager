@@ -1509,7 +1509,19 @@ function aiTryLocalAction(text){
       renderChatMessages();
       return true;
     }
-    chatMessages.push({ who:"bot", text:known.name + " معندوش اشتراك مسجل، الدفعة دي على إيه؟" });
+    /* مفيش اشتراك: الدفعة تتطبق على باقي مبيعاته لو عليه، وإلا نسأل */
+    var owedSales = 0, lastService = "";
+    (state.sales || []).forEach(function(x){
+      if(normalizeChatText(x.customerName || "") !== normalizeChatText(known.name)) return;
+      var o = Math.max(0, num(x.amount) - num(x.paid));
+      if(o > 0){ owedSales += o; lastService = x.service || ""; }
+    });
+    if(owedSales > 0){
+      aiEmitAction({ type:"sale_payment", customer:known.name, service:lastService,
+        amount:parseInt(payAmt[1], 10) });
+      return true;
+    }
+    chatMessages.push({ who:"bot", text:known.name + " معندوش اشتراك مسجل ومفيش عليه باقي مبيعات. أسجل الدفعة على إيه؟" });
     renderChatMessages();
     return true;
   }
