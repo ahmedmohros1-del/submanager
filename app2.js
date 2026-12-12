@@ -1395,7 +1395,8 @@ function aiAddFields(text){
   /* الاسم: التوكنز اللي فاضلة بعد شيل الأفعال والحشو والأرقام.
      مفيش \b هنا لأنها مش شغالة مع العربي. */
   var STOP = {};
-  ["ضيف", "ضيفلي", "أضف", "اضف", "سجل", "اعمل", "اعملي", "عايز", "محتاج", "ممكن", "العميل", "عميل", "جديد", "دا", "ده", "دي", "عندك", "معاك", "اسمه", "لي", "لو", "سمحت", "من", "فضلك", "مده", "مدة", "و", "في", "على", "ب", "بـ", "بكام", "سعر", "مبلغ", "بمبلغ", "بسعر", "شهر", "شهور", "أشهر", "اشهر", "سنه", "سنة", "سنين", "عام", "يوم", "ايام", "أيام", "النهارده", "النهاردة", "لشهر", "لمدة", "لمده", "دلوقتي", "كمان", "علي", "اشتراك", "الاشتراك", "جنيه", "جنية", "ج", "م", "للعميل", "لعميل", "ونص", "بس", "انا", "أنا", "عايز", "عاوز", "حطه", "أحطه", "احطه", "على", "الحساب", "الرئيسي", "وكمان", "اكتبله", "بيدفع", "متأخر", "ملاحظة", "انه", "إنه", "عايزه", "دلوقت", "شهرين", "سنتين", "تلاته", "اربعه", "خمسه"].forEach(function(w){
+  ["ضيف", "ضيفلي", "أضف", "اضف", "سجل", "اعمل", "اعملي", "عايز", "محتاج", "ممكن", "العميل", "عميل", "جديد", "دا", "ده", "دي", "عندك", "معاك", "اسمه", "لي", "لو", "سمحت", "من", "فضلك", "مده", "مدة", "و", "في", "على", "ب", "بـ", "بكام", "سعر", "مبلغ", "بمبلغ", "بسعر", "شهر", "شهور", "أشهر", "اشهر", "سنه", "سنة", "سنين", "عام", "يوم", "ايام", "أيام", "النهارده", "النهاردة", "لشهر", "لمدة", "لمده", "دلوقتي", "كمان", "علي", "اشتراك", "الاشتراك", "جنيه", "جنية", "ج", "م", "للعميل", "لعميل", "ونص", "بس", "انا", "أنا", "عايز", "عاوز", "حطه", "أحطه", "احطه", "على", "الحساب", "الرئيسي", "وكمان", "اكتبله", "بيدفع", "متأخر", "ملاحظة", "انه", "إنه", "عايزه", "دلوقت", "اضيف", "أضيف", "تضيف", "بتاع", "خلص",
+    "جددلي", "القايمه", "القائمة", "غير", "رقم", "العميل", "شهرين", "سنتين", "تلاته", "اربعه", "خمسه"].forEach(function(w){
     STOP[normalizeChatText(w)] = 1;
   });
   aiKnownServiceNames().forEach(function(n){
@@ -1451,10 +1452,162 @@ function aiEmitAddCard(f){
   renderChatMessages();
 }
 /* بترجع true لو الرسالة اتعاملت هنا. */
+
+/* ---------- أوامر محلية: عميل، تعديل، تجديد، إلغاء ----------
+   دي أوامر واضحة مش محتاجة موديل: بنجهّز البطاقة على طول بنفس
+   مسار البطاقات، فالسلوك واحد سواء فيه مفتاح ولا لأ. */
+function aiKnownCustomerIn(q){
+  var hit = null;
+  try{
+    (state.customers || []).forEach(function(c){
+      var n = normalizeChatText(c.name);
+      if(n && q.indexOf(n) >= 0 && (!hit || n.length > hit.n.length))
+        hit = { customer:c, n:n };
+    });
+  }catch(e){}
+  return hit ? hit.customer : null;
+}
+function aiDurationMonths(q){
+  if(/(^|\s)سنتين(\s|$)/.test(q)) return 24;
+  if(/(^|\s)سنه(\s|$)|\sسنة(\s|$)/.test(q)) return 12;
+  if(/(^|\s)شهرين(\s|$)/.test(q)) return 2;
+  var m = q.match(/(\d+)\s*(شهر|شهور|أشهر|اشهر)/);
+  if(m) return parseInt(m[1], 10);
+  if(/(^|\s)شهر(\s|$)/.test(q)) return 1;
+  return null;
+}
+function aiEmitAction(act){
+  var msg = { who:"bot", text:"" };
+  chatMessages.push(msg);
+  processBotReply(msg, "[[ACTION]]" + JSON.stringify(act) + "[[/ACTION]]");
+  renderChatMessages();
+}
+function aiTryLocalAction(text){
+  var q = aiWordNumbers(normalizeChatText(text));
+  if(!q) return false;
+  var known = aiKnownCustomerIn(q);
+  var dur = aiDurationMonths(q);
+
+  /* دفع: خالد دفع 200 / استلمت من سارة 300 */
+  var payAmt = q.match(/(\d{2,6})/);
+  var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|حول|دفعة|دفعلي)(\s|$)/.test(q) || /دفعه|دفعة/.test(q);
+  if(payVerb && known && payAmt && !/(صرفت|مصروف|للمزود|للمزوّد)/.test(q)){
+    var kSubs = (state.subscriptions || []).filter(function(s){
+      return s.customerId === known.id && s.status !== "cancelled";
+    });
+    if(kSubs.length === 1){
+      aiEmitAction({ type:"record_payment", customer:known.name,
+        platform:subPlatformName(kSubs[0]), amount:parseInt(payAmt[1], 10) });
+      return true;
+    }
+    if(kSubs.length > 1){
+      chatMessages.push({ who:"bot", text:known.name + " عنده أكتر من اشتراك، الدفعة على أنهي واحد؟ " +
+        kSubs.map(function(s){ return subPlatformName(s); }).join(" ولا ") + "؟" });
+      renderChatMessages();
+      return true;
+    }
+    chatMessages.push({ who:"bot", text:known.name + " معندوش اشتراك مسجل، الدفعة دي على إيه؟" });
+    renderChatMessages();
+    return true;
+  }
+  if(payVerb && payAmt && !known && !/(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q)){
+    chatMessages.push({ who:"bot", text:"الدفعة دي من مين؟ اكتب اسم العميل." });
+    renderChatMessages();
+    return true;
+  }
+  if(payVerb && !payAmt){
+    chatMessages.push({ who:"bot", text:(known ? known.name + " دفع كام؟" : "استلمت من مين وكام؟") });
+    renderChatMessages();
+    return true;
+  }
+
+  /* بيع: بيع نتفليكس لخالد 300 / خالد اشترى سوبتيفاي بـ 100 */
+  if(/(^|\s)(بيع|بعت|بعته|اشتري|اشترى|شرى|سجل بيع)(\s|$)/.test(q)){
+    var sSvc = aiMatchService(q);
+    var sAmt = q.match(/(\d{2,6})/);
+    if(sSvc && sAmt){
+      var sact = { type:"add_sale", service:sSvc + " شهري", amount:parseInt(sAmt[1], 10) };
+      if(known) sact.customer = known.name;
+      aiEmitAction(sact);
+      return true;
+    }
+    if(!sSvc && known && sAmt){
+      chatMessages.push({ who:"bot", text:"البيع في إيه؟ " + known.name + " اشترى أنهي خدمة؟" });
+      renderChatMessages();
+      return true;
+    }
+  }
+
+  /* مصروف: صرفت 60 على نت / سجل مصروف اعلانات 150 */
+  if(/(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) && !known){
+    var eAmt = q.match(/(\d{1,6})/);
+    if(eAmt){
+      var title = q.replace(/\d+/g, " ")
+        .replace(/(^|\s)(صرفت|مصروف|دفعت|مصاريف|على|علي|في|النهارده|النهاردة|سجل|بـ|ب)(\s|$)/g, " ")
+        .replace(/\s+/g, " ").trim();
+      aiEmitAction({ type:"add_expense", title:title || "مصروف", amount:parseInt(eAmt[1], 10) });
+      return true;
+    }
+  }
+
+  /* تجديد: جدد / زوده شهر */
+  if(/^(جدد|جددلي|جددله)(\s|$)/.test(q) || /(^|\s)(زوده|زودها|زود له)(\s|$)/.test(q) ||
+     /(^|\s)جدد(\s|$)/.test(q) || /جددلي|جددله/.test(q)){
+    var rname = known ? known.name : "";
+    if(!rname){
+      var rm = q.match(/(?:جدد|جددلي|جددله)\s+(?:اشتراك\s+)?(.+)$/);
+      rname = rm ? rm[1] : "";
+      rname = rname.replace(/\d+\s*(شهر|شهور|أشهر|اشهر|سنه|سنة|سنين|يوم|ايام|أيام)/g, " ")
+                   .replace(/(^|\s)(شهر|شهرين|شهور|سنه|سنة|سنتين|سنين|كمان)(\s|$)/g, " ")
+                   .replace(/\s+/g, " ").trim();
+    }
+    if(rname){
+      var ract = { type:"renew_subscription", customer:rname };
+      if(dur) ract.months = dur;
+      var plat = aiMatchService(q);
+      if(plat) ract.platform = plat;
+      aiEmitAction(ract);
+      return true;
+    }
+    chatMessages.push({ who:"bot", text:"أجدّد اشتراك مين؟" });
+    renderChatMessages();
+    return true;
+  }
+
+  /* إلغاء اشتراك: الغ اشتراك خالد */
+  if(/^(الغ|ألغ|الغي|الغيه)(\s|$)/.test(q) && /(اشتراك|الاشتراك)/.test(q) && known){
+    aiEmitAction({ type:"cancel_subscription", customer:known.name });
+    return true;
+  }
+
+  /* تعديل عميل */
+  var phoneNew = q.match(/(?:رقم|تليفون|موبايل)[^\d]*(01\d{9})/);
+  if(phoneNew && /(غير|عدل|بقي|بقى|خليه|حول)/.test(q) && known){
+    aiEmitAction({ type:"edit_customer", customer:known.name, phone:phoneNew[1] });
+    return true;
+  }
+  if(/^شيل\s+(رقم|تليفون)/.test(q) && known){
+    aiEmitAction({ type:"edit_customer", customer:known.name, phone:"" });
+    return true;
+  }
+  var rename = q.match(/(?:عدل|غير)\s+اسم\s+(?:العميل\s+)?(.+?)\s+(?:ل|الي|إلى)\s*(\S.*)$/);
+  if(rename){
+    aiEmitAction({ type:"edit_customer", customer:rename[1].trim(), newName:rename[2].trim() });
+    return true;
+  }
+  var note = q.match(/(?:ضيف|حط)\s+ملاحظه?\s+(?:علي|على)\s+(.+?)\s+(?:انه|إنه|بانه|ان|بأن)\s+(.+)$/);
+  if(note){
+    aiEmitAction({ type:"edit_customer", customer:note[1].trim(), notes:note[2].trim() });
+    return true;
+  }
+  return false;
+}
 function aiCompoundAddRun(text){
   var q = normalizeChatText(text);
   if(!q) return false;
   var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)(\s|$)/.test(q) ||
+    /(عايز|عاوز|محتاج|ممكن)\s+(اضيف|أضيف|اضف|أضف)/.test(q) ||
+    /^(عميل|زبون)\s+(جديد|جديده)/.test(q) ||
     /(ضيف|أضف|اضف)\s+(?:لي|العميل|عميل|اشتراك)/.test(q);
   var correction = /^(لا|لأ|خلاص)(\s|$)/.test(q) || /خليه|خليها|غيرها|بدلها/.test(q);
   /* تصحيح بعد ما البطاقة ظهرت: «لا خليه ١٢٠» بيعدّل نفس البطاقة */
@@ -1499,6 +1652,12 @@ function aiCompoundAddRun(text){
     if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
       chatMessages.push({ who:"bot", text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
       renderChatMessages();
+      return true;
+    }
+    /* عميل بس، من غير خدمة ولا مبلغ ولا مدة: بطاقة عميل مش اشتراك */
+    if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
+       (isAdd || /(عميل|زبون)/.test(q))){
+      aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "" });
       return true;
     }
     if(!isAdd){
@@ -1550,6 +1709,7 @@ function sendChat(text){
   chatMessages.push({ who:"user", text:text });
   /* أمر إضافة عميل واشتراك بيتفهم محلياً قبل أي حاجة: البطاقة لازم
      تطلع كاملة، والرد القصير اللي بعده يكمّل نفس الأمر. */
+  if(aiTryLocalAction(text)) return;
   if(aiCompoundAddRun(text)) return;
   var input = $("#chatInput");
   if(input) input.value = "";
