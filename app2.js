@@ -1305,11 +1305,8 @@ function sendChat(text){
     return;
   }
   var local = answerQuestion(text);
-  if(!aiNoticeShown){
-    aiNoticeShown = true;
-    local = "عشان أبقى فاهم بجد، حط مفتاح Gemini أو Groq بتاعك من الإعدادات ⚙️ قسم «البوت الذكي». " +
-      "لحد ما تحطه هجاوبك من الجهاز على قد ما أقدر.\n\n" + local;
-  }
+  /* من غير تنبيه إعدادات فوق الإجابة: اللي حاطط مفتاح مش هيشوفه،
+     واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
