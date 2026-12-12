@@ -294,6 +294,40 @@ const DIALOGUES = [
     { q: 'وكام اشتراك', exp: 'num:activeSubs' },
     { q: 'وكام مصروفات النهارده', exp: 'num:expensesToday' }
   ] },
+  { id: 'T61', name: 'حذف ودفعة في جملة', turns: [
+    { q: 'امسح مصروف إعلانات وخد من خالد ١٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T62', name: 'اسم في دورين', turns: [
+    { q: 'خالد دفع لخالد ١٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام باقي على خالد', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T63', name: 'بطاقة معلّقة وبعدها تنفيذ', turns: [
+    { q: 'ضيف بيع شاهد ٤٠٠ لسارة', exp: 'card' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام نفّذ البطاقة', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T64', name: 'يغيّر نيته في نص الجملة', turns: [
+    { q: 'عايز أسجل بيع... لا خلاص مصروف نت ٦٠', exp: 'card', act: 'cancel' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T65', name: 'مقارنة شهرين', turns: [
+    { q: 'قارن الشهر ده باللي فات', exp: 'text' },
+    { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' }
+  ] },
+  { id: 'T66', name: 'أحسن عميل', turns: [
+    { q: 'مين أحسن عميل عندي', exp: 'text' },
+    { q: 'وكام دفع', exp: 'text' }
+  ] },
+  { id: 'T67', name: 'مين عليه فلوس', turns: [
+    { q: 'باقي على مين فلوس', exp: 'text' },
+    { q: 'وكام الإجمالي', exp: 'num:totalOwed' }
+  ] },
+  { id: 'T68', name: 'متوسط الاشتراك', turns: [
+    { q: 'احسبلي متوسط الاشتراك', exp: 'text' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
