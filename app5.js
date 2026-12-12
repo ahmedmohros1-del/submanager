@@ -206,4 +206,52 @@ function expenseForm(){
         '<textarea id="exNotes" name="notes"></textarea></div>' +
       '<button class="btn btn-primary btn-big" type="submit">سجّل المصروف</button>' +
     "</form>");
-                                                     }
+}
+
+/* ---------- حقائق محسوبة للأسئلة المفتوحة ----------
+   البوت مش بيحفظ ردود: بنحسب له الأرقام دي ويسأل زي ما يحب. */
+function aiFinanceFacts(){
+  var today = todayStr();
+  var month = financeRange("month");
+  var lastMonth = financeRange("last");
+  var thisWeek = { from: addDays(today, -6), to: today, label: "الأسبوع ده" };
+  var lastWeek = { from: addDays(today, -13), to: addDays(today, -7), label: "الأسبوع اللي فات" };
+  function total(range){ return financeTotals(range); }
+  var m = total(month), lm = total(lastMonth), w = total(thisWeek), lw = total(lastWeek);
+  var debtors = {};
+  m.rows.forEach(function(r){
+    var owed = Math.max(0, r.amount - r.paid);
+    if(!r.customer || owed <= 0) return;
+    debtors[r.customer] = (debtors[r.customer] || 0) + owed;
+  });
+  var topDebtors = Object.keys(debtors).map(function(k){
+    return { name:k, owed:debtors[k] };
+  }).sort(function(a,b){ return b.owed - a.owed; }).slice(0, 3);
+  var paidBy = {};
+  m.rows.forEach(function(r){
+    if(!r.customer) return;
+    paidBy[r.customer] = (paidBy[r.customer] || 0) + r.paid;
+  });
+  var topPayer = Object.keys(paidBy).map(function(k){
+    return { name:k, paid:paidBy[k] };
+  }).sort(function(a,b){ return b.paid - a.paid; })[0] || null;
+  var expByCat = {};
+  m.expenses.forEach(function(e){
+    var key = (e.category || e.title || "مصروف");
+    expByCat[key] = (expByCat[key] || 0) + expenseAmount(e);
+  });
+  var topExpense = Object.keys(expByCat).map(function(k){
+    return { name:k, amount:expByCat[k] };
+  }).sort(function(a,b){ return b.amount - a.amount; })[0] || null;
+  return {
+    month: { sales:m.sales, expenses:m.expTotal, profit:m.profit, paid:m.paid, owed:m.owed, rows:m.rows.length },
+    lastMonth: { sales:lm.sales, expenses:lm.expTotal, profit:lm.profit },
+    thisWeek: { sales:w.sales, expenses:w.expTotal, profit:w.profit },
+    lastWeek: { sales:lw.sales, expenses:lw.expTotal, profit:lw.profit },
+    topDebtors: topDebtors,
+    topPayer: topPayer,
+    topExpense: topExpense,
+    customers: state.customers.length,
+    salesAll: financeTotals(financeRange("all"))
+  };
+}
