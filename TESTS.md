@@ -11,6 +11,9 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
 - `tests/tests/corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
 - `tests/tests/numrun.js` — 20 numeric questions on a seeded dataset; every number in every answer must equal
   a value computed from the seeded records, and a number that traces to nothing fails the case.
+- `tests/tests/dialtrain.js` — 28 multi-turn dialogues (92 turns) driven against the real app: each turn is
+  judged as a person would (a card of the right type, a question, a number matching the store, or a sensible
+  sentence), and cards are confirmed or cancelled mid-dialogue so later turns see the result.
 - `tests/tests/caserun.js` — the local training log: a clarify turn is recorded, a cancelled card is recorded
   with its state, the log keeps the last 200 and survives a reload, and «تصدير الحالات» downloads it as JSON.
 
@@ -23,6 +26,7 @@ URL=http://localhost:8310/ node tests/tests/addcases.js
 URL=http://localhost:8310/ node tests/tests/advcases.js
 URL=http://localhost:8310/ node tests/tests/numrun.js
 URL=http://localhost:8310/ node tests/tests/caserun.js
+URL=http://localhost:8310/ node tests/tests/dialtrain.js
 ```
 
 The runners need `puppeteer-core` and a Chrome binary; the two paths to adjust are at the top of each file.
