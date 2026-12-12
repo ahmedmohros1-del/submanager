@@ -323,7 +323,7 @@ function aiFinanceFacts(){
   }).sort(function(a,b){ return b.amount - a.amount; })[0] || null;
   return {
     month: { sales:m.sales, expenses:m.expTotal, cost:m.costTotal, profit:m.profit, paid:m.paid, owed:m.owed, rows:m.rows.length },
-    lastMonth: { sales:lm.sales, expenses:lm.expTotal, cost:lm.costTotal, profit:lm.profit },
+    lastMonth: { sales:lm.sales, expenses:lm.expTotal, cost:lm.costTotal, profit:lm.profit, paid:lm.paid, owed:lm.owed },
     thisWeek: { sales:w.sales, expenses:w.expTotal, cost:w.costTotal, profit:w.profit },
     lastWeek: { sales:lw.sales, expenses:lw.expTotal, cost:lw.costTotal, profit:lw.profit },
     topDebtors: topDebtors,
