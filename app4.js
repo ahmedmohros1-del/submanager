@@ -922,7 +922,11 @@ document.addEventListener("submit", function(ev){
     return;
   }
   if(kind === "chat"){
-    if(state) sendChat($("#chatInput") ? $("#chatInput").value : "");
+    var typed = $("#chatInput") ? $("#chatInput").value : "";
+    var nowMs = Date.now();
+    if(typed && typed === window.__lastSubmitText && nowMs - (window.__lastSubmitAt || 0) < 400) return;
+    window.__lastSubmitText = typed; window.__lastSubmitAt = nowMs;
+    if(state) sendChat(typed);
     return;
   }
   if(!state){ release(); return; }
