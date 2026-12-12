@@ -55,6 +55,51 @@ function financeSalesRows(){
     return a.date < b.date ? 1 : -1;
   });
 }
+/* تكلفة الاشتراكات = الفلوس اللي بتخرج فعلاً:
+   - اشتراك على حساب رئيسي: الحساب بيتحسب مرة واحدة بسعر تجديده، مهما
+     كان عليه اشتراكات أو أماكن.
+   - اشتراك من غير حساب رئيسي: بيتحسب بسعر شرا باقته.
+   - حساب من غير تكلفة تجديد مسجلة: بنحسب أعلى تكلفة باقة عليه مرة واحدة
+     وبنسجّل اسمه في fallbackAccounts عشان الشاشة تقول للناس عليه. */
+function financeCostBreakdown(range){
+  range = range || financeRange(financePeriod);
+  function inRange(d){ return !range.from ? true : (!!d && d >= range.from && d <= range.to); }
+  function subInRange(s){
+    var hist = (s.history || []).filter(function(h){ return String(h.type || "") !== "دفع"; });
+    if(hist.length) return hist.some(function(h){ return inRange(h.date || ""); });
+    return inRange(s.start || "");
+  }
+  function subCost(s){
+    if(num(s.cost) > 0) return num(s.cost);
+    var pl = findPlatform(s.platformId);
+    var plan = pl ? (pl.plans || []).filter(function(x){ return x.id === s.planId; })[0] : null;
+    return plan ? num(plan.cost) : 0;
+  }
+  var byAccount = {}, standalone = 0;
+  (state.subscriptions || []).forEach(function(s){
+    if(String(s.status || "") === "cancelled") return;
+    if(!subInRange(s)) return;
+    if(s.accountId){
+      (byAccount[s.accountId] = byAccount[s.accountId] || []).push(s);
+    } else {
+      standalone += subCost(s);
+    }
+  });
+  var accountCost = 0, fallbackAccounts = [];
+  Object.keys(byAccount).forEach(function(aid){
+    var acc = findAccount(aid);
+    if(acc && num(acc.renewalCost) > 0){
+      accountCost += num(acc.renewalCost);
+      return;
+    }
+    var highest = 0;
+    byAccount[aid].forEach(function(s){ highest = Math.max(highest, subCost(s)); });
+    accountCost += highest;
+    fallbackAccounts.push(acc ? acc.name : "حساب مش معروف");
+  });
+  return { accountCost:accountCost, standaloneCost:standalone,
+    fallbackAccounts:fallbackAccounts, total:accountCost + standalone };
+}
 function financeTotals(range){
   range = range || financeRange(financePeriod);
   var rows = financeSalesRows().filter(function(r){
@@ -75,8 +120,8 @@ function financeTotals(range){
      لو هو كمان سجّل دفعة للمزوّد كمصروف بإيده، بنخصمها من السطر ده
      بدل ما تتخصم مرتين — المصروف بيتحسب في المصروفات، والسطر بيغطي
      الباقي بس. */
-  var costRaw = 0;
-  rows.forEach(function(r){ costRaw += num(r.cost); });
+  var costBreak = financeCostBreakdown(range);
+  var costRaw = costBreak.total;
   var platformWords = [];
   try{
     (state.platforms || []).forEach(function(pl){ platformWords.push(normalizeChatText(pl.name)); });
@@ -92,7 +137,8 @@ function financeTotals(range){
   return { range: range, rows: rows, sales: sales, paid: paid,
     owed: Math.max(0, sales - paid), expenses: expenses,
     expTotal: expTotal, costRaw: costRaw, providerLike: providerLike,
-    costTotal: costTotal, profit: sales - expTotal - costTotal };
+    costBreak: costBreak, costTotal: costTotal,
+    profit: sales - expTotal - costTotal };
 }
 function financePeriodBar(){
   var opts = [["month", "الشهر ده"], ["last", "الشهر اللي فات"], ["all", "كل الفترة"]];
@@ -149,7 +195,13 @@ function viewFinance(){
     '<p class="meta" style="margin:10px 0 0">المبيعات ' + esc(money(t.sales)) + " − المصروفات " +
       esc(money(t.expTotal)) + " − تكلفة الاشتراكات " + esc(money(t.costTotal)) +
       " = الربح " + esc(money(t.profit)) + "</p>" +
-    '<p class="meta" style="margin:6px 0 0">تكلفة الاشتراكات = سعر الشرا المسجّل على كل اشتراك' +
+    '<p class="meta" style="margin:6px 0 0">تكلفة الاشتراكات = تجديد الحسابات الرئيسية مرة واحدة' +
+      ' + الاشتراكات اللي من غير حساب رئيسي' +
+      (t.costBreak && t.costBreak.fallbackAccounts && t.costBreak.fallbackAccounts.length
+        ? " — حساب من غير تكلفة تجديد مسجلة: " +
+          esc(t.costBreak.fallbackAccounts.join("، ")) +
+          " (محسوب بأعلى تكلفة باقة عليه مرة واحدة، حدّد تكلفة تجديده عشان يتحسب صح)"
+        : "") +
       (t.providerLike > 0 ? " بعد خصم " + esc(money(t.providerLike)) + " سجلتها بنفسك في المصروفات (مش بتتخصم مرتين)" : "") +
       ".</p>" +
   "</div>";
