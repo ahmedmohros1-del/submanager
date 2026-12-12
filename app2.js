@@ -2200,6 +2200,32 @@ function aiTryLocalAction(text){
   /* كلام المصاريف (مواصلات، نت، إيجار...) مصروف حتى لو فيه «دفعت» */
   var expenseWord = /(^|\s)(مواصلات|نت|انترنت|إنترنت|ايجار|إيجار|بقاله|بقالة|كهربا|كهرباء|مياه|غاز|بنزين|سولار|صيانه|صيانة|اكل|أكل|طعام|هدايا|اعلانات|إعلانات)(\s|$)/.test(q);
   var payExpense = /(صرفت|مصروف|للمزود|للمزوّد|للتاجر)/.test(q) || expenseWord;
+  /* أكتر من عميل دفع في نفس الرسالة: «خالد دفع ٢٠٠ وسارة دفعت ١٠٠»
+     — بطاقة لكل واحد، بدل ما ناخد الأول ونسكت عن التاني. */
+  if(payVerb && !payExpense && !saleVerb && !isAddMsg){
+    var payParts = q.split(/\s+و/);
+    if(payParts.length > 1){
+      var payList = [], seenPay = {};
+      payParts.forEach(function(part){
+        var pc = customersInQuestion(part)[0];
+        var pa = part.match(/(\d{2,6})/);
+        if(pc && pa && !seenPay[pc.id]){ seenPay[pc.id] = true; payList.push({ cust:pc, amount:parseInt(pa[1], 10) }); }
+      });
+      if(payList.length > 1){
+        payList.slice(0, 3).forEach(function(x){
+          var xsubs = state.subscriptions.filter(function(s){
+            return s.customerId === x.cust.id && s.status !== "cancelled";
+          });
+          if(xsubs.length === 1)
+            aiEmitAction({ type:"record_payment", customer:x.cust.name,
+              platform:subPlatformName(xsubs[0]), amount:x.amount });
+          else
+            aiEmitAction({ type:"sale_payment", customer:x.cust.name, amount:x.amount });
+        });
+        return true;
+      }
+    }
+  }
   if(payVerb && known && payAmt && !payExpense && !saleVerb && !isAddMsg){
     var kSubs = (state.subscriptions || []).filter(function(s){
       return s.customerId === known.id && s.status !== "cancelled";
@@ -2743,4 +2769,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-     }
+}
