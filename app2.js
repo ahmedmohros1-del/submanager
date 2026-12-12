@@ -2587,7 +2587,7 @@ function sendChat(text){
      طلب أصلاً ومفيش تكرار. أي حاجة تانية بتكمل للموديل زي ما هي. */
   var qNorm = normalizeChatText(text);
   if(typeof isChatGreeting === "function" && isChatGreeting(qNorm)){
-    aiSayBot(chatGreetingReply(qNorm), "local");
+    aiSayBot(chatGreetingReply(qNorm), "greeting");
     if(input) input.focus();
     return;
   }
@@ -2625,4 +2625,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+                           }
