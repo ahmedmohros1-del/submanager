@@ -244,6 +244,12 @@ function normalizeState(){
   st.autoLockMinutes = isFinite(lockMins)
     ? Math.max(0, Math.min(1440, Math.round(lockMins))) : 5;
   if(typeof st.aiApiKey !== "string") st.aiApiKey = "";
+  /* تذكير النسخة الاحتياطية: تاريخ آخر تصدير ناجح، وتاريخ آخر مرة
+     اتأجل فيها التذكير (بيتأجل لبكرة بس). */
+  if(typeof st.lastBackupAt !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(st.lastBackupAt))
+    st.lastBackupAt = "";
+  if(typeof st.backupDismissedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(st.backupDismissedOn))
+    st.backupDismissedOn = "";
   /* النموذج الخفيف أسرع بكتير في الرد، فبنرحّل أي قيمة قديمة محفوظة ليه.
      الحقل في الإعدادات لسه قابل للتعديل لأي نموذج تاني يختاره المستخدم. */
   var savedModel = cleanAiToken(st.aiModel).replace(/^models\//, "");
@@ -1628,6 +1634,20 @@ function answerQuestion(raw){
   if(range && range.invalid)
     return "التاريخ ده مش مظبوط.";
 
+  /* «مين هيخلص قريب» بنفس قاعدة التنبيه اللي على الرئيسية (5 أيام)،
+     عشان الشاشة والبوت يقولوا نفس الكلام. */
+  if(/(هيخلص|هتخلص|يخلص|ينتهي|تنتهي|خلصان)/.test(q) &&
+     /(قريب|قربت|قربوا|خلال|الايام الجايه|الأيام الجاية|الايام اللي جايه)/.test(q)){
+    var soonList = (typeof subsExpiringSoon === "function") ? subsExpiringSoon() : [];
+    if(!soonList.length) return "مفيش اشتراك هيخلص خلال 5 أيام الجايين.";
+    return "هيخلص خلال 5 أيام (" + soonList.length + "):\n" +
+      soonList.map(function(r){
+        return "• " + r.customer + " — " + r.service + " — " +
+          (r.days === 0 ? "النهاردة" : "فاضل " + r.days + " يوم") +
+          " (" + fmtDate(r.sub.end) + ")";
+      }).join("\n");
+  }
+
   /* أمر تسجيل مش ممكن يتنفذ من غير البوت الذكي: نقولها بصراحة
      بدل ما نرد إجابة اشتراكات غلط على «سجل بيع». */
   var isActionAsk = /^(سجل|ضيف|اضف|أضف|احذف|امسح|عدل|غير)\s/.test(q) ||
@@ -1875,4 +1895,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                                            }
+       }
