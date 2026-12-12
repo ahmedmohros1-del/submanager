@@ -83,7 +83,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       return window.__realFetch(url, opts);
     };
     const input = document.getElementById('chatInput');
-    input.value = 'عامل ايه';
+    input.value = 'مين عليه فلوس؟';
     document.querySelector('form[data-form="chat"]').requestSubmit();
     const emptyRight = input.value === '';
     const orderRight = chatMessages[0] && chatMessages[0].who === 'user' && chatMessages[1] && chatMessages[1].thinking;
