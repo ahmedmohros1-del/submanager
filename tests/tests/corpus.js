@@ -108,54 +108,197 @@ var CORPUS = [
   { q:'خالد خالد خالد خالد خالد', cat:'hostile', want:'no crash' },
   { q:'01275576643', cat:'hostile', want:'sensible' },
   { q:'-500', cat:'hostile', want:'sensible' },
-  { q:'سوبتيفاي سوبتيفاي سوبتيفاي ١٠٠ ١٠٠ ١٠٠', cat:'hostile', want:'no crash' }
+  { q:'سوبتيفاي سوبتيفاي سوبتيفاي ١٠٠ ١٠٠ ١٠٠', cat:'hostile', want:'no crash' },
+  /* ---- قرار المالك: دفعة لعميل من غير اشتراك ----
+     محمود عنده باقي بيع شاهد (300 مدفوع 100) من غير أي اشتراك،
+     فدفعته تتخصم من باقي المبيعات. حسن مفيش عليه أي باقي خالص،
+     فالأساس إن البوت يسأل قبل ما يسجل أي حاجة. */
+  { q:'محمود دفع 100', cat:'pay', want:'card sale_payment' },
+  { q:'استلمت من محمود 150 كاش', cat:'pay', want:'card sale_payment' },
+  { q:'دفعة من محمود 250', cat:'pay', want:'card sale_payment' },
+  { q:'حسن دفع 200', cat:'pay', want:'ask nothing owed', who:'حسن' },
+  { q:'استلمت من حسن 300', cat:'pay', want:'ask nothing owed', who:'حسن' },
+  { q:'حسن جدد شهر', cat:'renew', want:'ask no sub renew', who:'حسن' },
+  { q:'جدد اشتراك حسن', cat:'renew', want:'ask no sub renew', who:'حسن' }
 ];
 
 /* محادثات متعددة الأدوار: كل دور بيعتمد على اللي قبله. */
+/* كل دور واخده المتوقع منه بالظبط: بطاقة بنوعها، ولا سؤال،
+   ولا إجابة فيها أرقام، ولا مفيش بطاقة خالص (إلغاء). */
 var DIALOGUES = [
-  { id:'D1', turns:[
-    'ضيف عميل احمد ممدوح 01275576643',
-    'سوبتيفاي شهر بـ 100',
-    'لا خليه ١٢٠',
-    'خالد عليه كام دلوقتي' ] },
-  { id:'D2', turns:[
-    'ضيف اشتراك سوبتيفاي ١٠٠ شهر',
-    'احمد ممدوح 01275576643',
-    'الغيه' ] },
-  { id:'D3', turns:[
-    'ضيف لخالد نتفليكس ٣ شهور بـ 250',
-    'خالد دفع 100',
-    'فاضل عليه كام' ] },
-  { id:'D4', turns:[
-    'سجل مصروف اعلانات 150',
-    'صرفت اكتر في ايه',
-    'انا كسبان ولا خسران' ] },
-  { id:'D5', turns:[
-    'خالد هيخلص امتى',
-    'زوده شهر',
-    'هيخلص امتى دلوقتي' ] },
-  { id:'D6', turns:[
-    'ضيف',
-    'عميل جديد اسمه سارة 01000000000',
-    'يوتيوب سنة بـ 600',
-    'سارة دفع كام' ] },
-  { id:'D7', turns:[
-    'كام عميل عندي',
-    'مين عليهم فلوس',
-    'خالد دفع 300',
-    'مين عليهم فلوس دلوقتي' ] },
-  { id:'D8', turns:[
-    'ضيف بيع نتفليكس لخالد 500',
-    'لا خليه 450',
-    'الغيه' ] },
-  { id:'D9', turns:[
-    'مبيعات الشهر كام',
-    'طب المصروفات',
-    'والربح' ] },
-  { id:'D10', turns:[
-    'جدد اشتراك خالد',
-    'شهرين',
-    'خالد دفع 200' ] }
+  { id:"D1", turns:[
+    { t:"ضيف عميل احمد ممدوح 01275576643", exp:"card add_customer" },
+    { t:"سوبتيفاي شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه ١٢٠", exp:"card add_subscription" },
+    { t:"خالد عليه كام دلوقتي", exp:"answer" }
+  ] },
+  { id:"D2", turns:[
+    { t:"ضيف اشتراك سوبتيفاي ١٠٠ شهر", exp:"ask" },
+    { t:"احمد ممدوح 01275576643", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"D3", turns:[
+    { t:"ضيف لخالد نتفليكس ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"خالد دفع 100", exp:"card record_payment" },
+    { t:"فاضل عليه كام", exp:"answer" }
+  ] },
+  { id:"D4", turns:[
+    { t:"سجل مصروف اعلانات 150", exp:"card add_expense" },
+    { t:"صرفت اكتر في ايه", exp:"answer" },
+    { t:"انا كسبان ولا خسران", exp:"answer" }
+  ] },
+  { id:"D5", turns:[
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"زوده شهر", exp:"card renew_subscription" },
+    { t:"هيخلص امتى دلوقتي", exp:"answer" }
+  ] },
+  { id:"D6", turns:[
+    { t:"ضيف", exp:"ask" },
+    { t:"عميل جديد اسمه مريم 01000000000", exp:"card add_customer" },
+    { t:"يوتيوب سنة بـ 600", exp:"card add_subscription" },
+    { t:"مريم دفع كام", exp:"answer" }
+  ] },
+  { id:"D7", turns:[
+    { t:"كام عميل عندي", exp:"answer" },
+    { t:"مين عليهم فلوس", exp:"answer" },
+    { t:"خالد دفع 300", exp:"card record_payment" },
+    { t:"مين عليهم فلوس دلوقتي", exp:"answer" }
+  ] },
+  { id:"D8", turns:[
+    { t:"ضيف بيع نتفليكس لخالد 500", exp:"card add_sale" },
+    { t:"لا خليه 450", exp:"card add_sale" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"D9", turns:[
+    { t:"مبيعات الشهر كام", exp:"answer" },
+    { t:"طب المصروفات", exp:"answer" },
+    { t:"والربح", exp:"answer" }
+  ] },
+  { id:"D10", turns:[
+    { t:"جدد اشتراك خالد", exp:"card renew_subscription" },
+    { t:"شهرين", exp:"card renew_subscription" },
+    { t:"خالد دفع 200", exp:"card record_payment" }
+  ] },
+  { id:"G1", turns:[
+    { t:"ضيف عميل وليد 01000000000", exp:"card add_customer" },
+    { t:"سوبتيفاي شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه 150", exp:"card add_subscription" },
+    { t:"وليد دفع 50", exp:"ask" },
+    { t:"فاضل على وليد كام", exp:"answer" }
+  ] },
+  { id:"G2", turns:[
+    { t:"ضيف اشتراك نتفليكس لخالد ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" },
+    { t:"خالد هيخلص امتى", exp:"answer" }
+  ] },
+  { id:"G3", turns:[
+    { t:"جدد اشتراك خالد", exp:"card renew_subscription" },
+    { t:"شهرين", exp:"card renew_subscription" },
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"ارجع لخالد تاني، دفع كام", exp:"answer" }
+  ] },
+  { id:"G4", turns:[
+    { t:"سجل مصروف اعلانات 100", exp:"card add_expense" },
+    { t:"سجل بيع سوبتيفاي لخالد 300", exp:"card add_sale" },
+    { t:"الربح كام", exp:"answer" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"G5", turns:[
+    { t:"ضيف عميل هالة 01000000001", exp:"card add_customer" },
+    { t:"نتفليكس شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه 150", exp:"card add_subscription" },
+    { t:"هالة دفع 50", exp:"ask" },
+    { t:"فاضل على هالة كام", exp:"answer" }
+  ] },
+  { id:"G6", turns:[
+    { t:"ضيف اشتراك يوتيوب لسارة ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" },
+    { t:"سارة هيخلص امتى", exp:"answer" }
+  ] },
+  { id:"G7", turns:[
+    { t:"جدد اشتراك سارة", exp:"card renew_subscription" },
+    { t:"شهرين", exp:"card renew_subscription" },
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"ارجع لسارة تاني، دفع كام", exp:"answer" }
+  ] },
+  { id:"G8", turns:[
+    { t:"سجل مصروف اعلانات 110", exp:"card add_expense" },
+    { t:"سجل بيع نتفليكس لسارة 300", exp:"card add_sale" },
+    { t:"الربح كام", exp:"answer" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"G9", turns:[
+    { t:"ضيف عميل كريم 01000000002", exp:"card add_customer" },
+    { t:"يوتيوب شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه 150", exp:"card add_subscription" },
+    { t:"كريم دفع 50", exp:"ask" },
+    { t:"فاضل على كريم كام", exp:"answer" }
+  ] },
+  { id:"G10", turns:[
+    { t:"ضيف اشتراك شاهد لمحمود ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" },
+    { t:"محمود هيخلص امتى", exp:"no subs" }
+  ] },
+  { id:"G11", turns:[
+    { t:"جدد اشتراك محمود", exp:"ask" },
+    { t:"شهرين", exp:"ask" },
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"ارجع لمحمود تاني، دفع كام", exp:"answer" }
+  ] },
+  { id:"G12", turns:[
+    { t:"سجل مصروف اعلانات 120", exp:"card add_expense" },
+    { t:"سجل بيع يوتيوب لمحمود 300", exp:"card add_sale" },
+    { t:"الربح كام", exp:"answer" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"G13", turns:[
+    { t:"ضيف عميل هدى 01000000003", exp:"card add_customer" },
+    { t:"شاهد شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه 150", exp:"card add_subscription" },
+    { t:"هدى دفع 50", exp:"ask" },
+    { t:"فاضل على هدى كام", exp:"answer" }
+  ] },
+  { id:"G14", turns:[
+    { t:"ضيف اشتراك انغامي لهدى ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" },
+    { t:"هدى هيخلص امتى", exp:"answer" }
+  ] },
+  { id:"G15", turns:[
+    { t:"جدد اشتراك هدى", exp:"ask" },
+    { t:"شهرين", exp:"answer" },
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"ارجع لهدى تاني، دفع كام", exp:"answer" }
+  ] },
+  { id:"G16", turns:[
+    { t:"سجل مصروف اعلانات 130", exp:"card add_expense" },
+    { t:"سجل بيع شاهد لهدى 300", exp:"card add_sale" },
+    { t:"الربح كام", exp:"answer" },
+    { t:"الغيه", exp:"no card" }
+  ] },
+  { id:"G17", turns:[
+    { t:"ضيف عميل نور 01000000004", exp:"card add_customer" },
+    { t:"انغامي شهر بـ 100", exp:"card add_subscription" },
+    { t:"لا خليه 150", exp:"card add_subscription" },
+    { t:"نور دفع 50", exp:"ask" },
+    { t:"فاضل على نور كام", exp:"answer" }
+  ] },
+  { id:"G18", turns:[
+    { t:"ضيف اشتراك سوبتيفاي لنور ٣ شهور بـ 250", exp:"card add_subscription" },
+    { t:"الغيه", exp:"no card" },
+    { t:"نور هيخلص امتى", exp:"answer" }
+  ] },
+  { id:"G19", turns:[
+    { t:"جدد اشتراك نور", exp:"ask" },
+    { t:"شهرين", exp:"answer" },
+    { t:"خالد هيخلص امتى", exp:"answer" },
+    { t:"ارجع لنور تاني، دفع كام", exp:"answer" }
+  ] },
+  { id:"G20", turns:[
+    { t:"سجل مصروف اعلانات 140", exp:"card add_expense" },
+    { t:"سجل بيع انغامي لنور 300", exp:"card add_sale" },
+    { t:"الربح كام", exp:"answer" },
+    { t:"الغيه", exp:"no card" }
+  ] }
 ];
 
 var CORPUS_GEN = [
@@ -487,177 +630,212 @@ want: "card payment"
 {
 q: "احمد ممدوح دفع 300",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "استلمت من احمد ممدوح 300",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "دفعة من احمد ممدوح 300",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "احمد ممدوح سدد 300",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "خدت من احمد ممدوح 300 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "هدى دفع 400",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "استلمت من هدى 400",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "دفعة من هدى 400",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "هدى سدد 400",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "خدت من هدى 400 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "مصطفى دفع 600",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "استلمت من مصطفى 600",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "دفعة من مصطفى 600",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "مصطفى سدد 600",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "خدت من مصطفى 600 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "نور دفع 100",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "استلمت من نور 100",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "دفعة من نور 100",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "نور سدد 100",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "خدت من نور 100 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "ملك دفع 150",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "استلمت من ملك 150",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "دفعة من ملك 150",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "ملك سدد 150",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "خدت من ملك 150 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "عبد الرحمن دفع 200",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "استلمت من عبد الرحمن 200",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "دفعة من عبد الرحمن 200",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "عبد الرحمن سدد 200",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "خدت من عبد الرحمن 200 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "سامي دفع 250",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "استلمت من سامي 250",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "دفعة من سامي 250",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "سامي سدد 250",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "خدت من سامي 250 كاش",
 cat: "pay",
-want: "card payment"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "بيع سوبتيفاي لخالد 100",
@@ -922,7 +1100,7 @@ want: "answer paid"
 {
 q: "محمود هيخلص امتى",
 cat: "perCustomer",
-want: "answer about customer"
+want: "no subs"
 },
 {
 q: "محمود فاضل عليه كام",
@@ -1192,72 +1370,86 @@ want: "card renew"
 {
 q: "جدد اشتراك احمد ممدوح",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "احمد ممدوح جدد ٦ شهور",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "احمد ممدوح"
 },
 {
 q: "جدد اشتراك هدى",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "هدى جدد سنة",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "هدى"
 },
 {
 q: "جدد اشتراك مصطفى",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "مصطفى جدد من النهارده لشهر",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "مصطفى"
 },
 {
 q: "جدد اشتراك نور",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "نور جدد شهر",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "نور"
 },
 {
 q: "جدد اشتراك ملك",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "ملك جدد شهرين",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "ملك"
 },
 {
 q: "جدد اشتراك عبد الرحمن",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "عبد الرحمن جدد ٣ شهور",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "عبد الرحمن"
 },
 {
 q: "جدد اشتراك سامي",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "سامي جدد ٦ شهور",
 cat: "renew",
-want: "card renew"
+want: "ask unknown",
+who: "سامي"
 },
 {
 q: "لا خليه 100",
@@ -1447,186 +1639,3 @@ want: "money answer"
 ];
 CORPUS = CORPUS.concat(CORPUS_GEN);
 
-var DIALOGUES_GEN = [
-{
-id: "G1",
-turns: [
-"ضيف عميل خالد 01000000000",
-"سوبتيفاي شهر بـ 100",
-"لا خليه 150",
-"خالد دفع 50",
-"فاضل على خالد كام"
-]
-},
-{
-id: "G2",
-turns: [
-"ضيف اشتراك نتفليكس لخالد ٣ شهور بـ 250",
-"الغيه",
-"خالد هيخلص امتى"
-]
-},
-{
-id: "G3",
-turns: [
-"جدد اشتراك خالد",
-"شهرين",
-"خالد هيخلص امتى",
-"ارجع لخالد تاني، دفع كام"
-]
-},
-{
-id: "G4",
-turns: [
-"سجل مصروف اعلانات 100",
-"سجل بيع سوبتيفاي لخالد 300",
-"الربح كام",
-"الغيه"
-]
-},
-{
-id: "G5",
-turns: [
-"ضيف عميل سارة 01000000001",
-"نتفليكس شهر بـ 100",
-"لا خليه 150",
-"سارة دفع 50",
-"فاضل على سارة كام"
-]
-},
-{
-id: "G6",
-turns: [
-"ضيف اشتراك يوتيوب لسارة ٣ شهور بـ 250",
-"الغيه",
-"سارة هيخلص امتى"
-]
-},
-{
-id: "G7",
-turns: [
-"جدد اشتراك سارة",
-"شهرين",
-"خالد هيخلص امتى",
-"ارجع لسارة تاني، دفع كام"
-]
-},
-{
-id: "G8",
-turns: [
-"سجل مصروف اعلانات 110",
-"سجل بيع نتفليكس لسارة 300",
-"الربح كام",
-"الغيه"
-]
-},
-{
-id: "G9",
-turns: [
-"ضيف عميل محمود 01000000002",
-"يوتيوب شهر بـ 100",
-"لا خليه 150",
-"محمود دفع 50",
-"فاضل على محمود كام"
-]
-},
-{
-id: "G10",
-turns: [
-"ضيف اشتراك شاهد لمحمود ٣ شهور بـ 250",
-"الغيه",
-"محمود هيخلص امتى"
-]
-},
-{
-id: "G11",
-turns: [
-"جدد اشتراك محمود",
-"شهرين",
-"خالد هيخلص امتى",
-"ارجع لمحمود تاني، دفع كام"
-]
-},
-{
-id: "G12",
-turns: [
-"سجل مصروف اعلانات 120",
-"سجل بيع يوتيوب لمحمود 300",
-"الربح كام",
-"الغيه"
-]
-},
-{
-id: "G13",
-turns: [
-"ضيف عميل هدى 01000000003",
-"شاهد شهر بـ 100",
-"لا خليه 150",
-"هدى دفع 50",
-"فاضل على هدى كام"
-]
-},
-{
-id: "G14",
-turns: [
-"ضيف اشتراك انغامي لهدى ٣ شهور بـ 250",
-"الغيه",
-"هدى هيخلص امتى"
-]
-},
-{
-id: "G15",
-turns: [
-"جدد اشتراك هدى",
-"شهرين",
-"خالد هيخلص امتى",
-"ارجع لهدى تاني، دفع كام"
-]
-},
-{
-id: "G16",
-turns: [
-"سجل مصروف اعلانات 130",
-"سجل بيع شاهد لهدى 300",
-"الربح كام",
-"الغيه"
-]
-},
-{
-id: "G17",
-turns: [
-"ضيف عميل نور 01000000004",
-"انغامي شهر بـ 100",
-"لا خليه 150",
-"نور دفع 50",
-"فاضل على نور كام"
-]
-},
-{
-id: "G18",
-turns: [
-"ضيف اشتراك سوبتيفاي لنور ٣ شهور بـ 250",
-"الغيه",
-"نور هيخلص امتى"
-]
-},
-{
-id: "G19",
-turns: [
-"جدد اشتراك نور",
-"شهرين",
-"خالد هيخلص امتى",
-"ارجع لنور تاني، دفع كام"
-]
-},
-{
-id: "G20",
-turns: [
-"سجل مصروف اعلانات 140",
-"سجل بيع انغامي لنور 300",
-"الربح كام",
-"الغيه"
-]
-}
-];
-DIALOGUES = DIALOGUES.concat(DIALOGUES_GEN);
