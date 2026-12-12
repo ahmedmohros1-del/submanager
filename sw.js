@@ -1,6 +1,6 @@
 /* SubManager service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'submanager-087633';
+var CACHE = 'submanager-087634';
 var BUILD_DATE = '2025-12-12';
 var ASSETS = [
   './',
@@ -39,6 +39,9 @@ self.addEventListener('fetch', function(event){
   if(req.method !== 'GET') return;
   var url = new URL(req.url);
   if(url.origin !== self.location.origin) return;
+  /* sw.js نفسه بيتقري من الشبكة دايماً: عليه بيتحدد إذا فيه نسخة أحدث،
+     ولو اتخزن في الكاش هيفضل يقول إن النسخة الشغالة هي الأحدث. */
+  if(/\/sw\.js$/.test(url.pathname)) return;
   if(req.mode === 'navigate'){
     event.respondWith(
       fetch(req).then(function(res){
