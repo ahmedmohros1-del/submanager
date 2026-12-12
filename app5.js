@@ -340,6 +340,9 @@ function aiFinanceFacts(){
    والسجل جوه بيانات التطبيق المشفّرة على الجهاز — مفيش حاجة بتتبعت
    لأي مكان لوحده؛ التصدير بيحصل لما هو يدوس الزرار. */
 var CASE_LOG_MAX = 200;
+/* آخر سؤال توضيحي سأله البوت وكلام أحمد اللي قبله، عشان الرد القصير
+   اللي بعده يكمّل نفس الأمر بدل ما يبدأ من الأول. */
+var chatAsk = null;
 function caseLogList(){
   return (state && Array.isArray(state.cases)) ? state.cases : [];
 }
@@ -380,6 +383,7 @@ function caseLogAsk(text, source){
     if(!lastUser) return;
     var q = normalizeChatText(lastUser.text);
     if(typeof isChatGreeting === "function" && isChatGreeting(q)) return;
+    chatAsk = { userText:String(lastUser.text || ""), question:t };
     caseLogAdd("clarify", { message:String(lastUser.text || ""), reply:t,
       card:null, source:source || "local" });
   }catch(e){}
