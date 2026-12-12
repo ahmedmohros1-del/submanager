@@ -1647,5 +1647,6 @@ function answerQuestion(raw){
   if(account) return accountInfoAnswer(account);
   if(platform) return onPlatformAnswer(platform);
 
-  return "مش فاهم السؤال.";
+  /* مفيش رد عام زي «مش فاهم»: بنسأل سؤال محدد يوضّح المطلوب. */
+  return chatHelp();
 }
