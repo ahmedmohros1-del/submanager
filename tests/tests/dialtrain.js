@@ -224,6 +224,41 @@ const DIALOGUES = [
     { q: 'باقي كام يوم لاشتراك محمود', exp: 'num:daysLeftMahmoud' },
     { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
   ] },
+  { id: 'T45', name: 'اسم دلع جوه أمر', turns: [
+    { q: 'خلي بالك أبو حمزة = خالد', exp: 'text' },
+    { q: 'سجل بيع لأبو حمزة شاهد ٥٠٠', exp: 'card', act: 'cancel' },
+    { q: 'وكام باقي على خالد', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T46', name: 'دفعة بعد إلغاء الاشتراك', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'خد من محمود ١٠٠', exp: 'ask' },
+    { q: 'محمود عليه كام', exp: 'num:owedMahmoud' }
+  ] },
+  { id: 'T47', name: 'عميلين في جملة', turns: [
+    { q: 'خالد دفع ٢٠٠ ومحمود دفع ١٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام إجمالي المبيعات', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T48', name: 'تصحيح الفترة', turns: [
+    { q: 'كام مبيعات الشهر اللي فات', exp: 'num:salesLast' },
+    { q: 'لا أقصد الشهر ده', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T49', name: 'بطاقة معلّقة وسؤال عن حد تاني', turns: [
+    { q: 'ضيف بيع شاهد ٣٠٠ لسارة', exp: 'card' },
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T50', name: 'امسح آخر بيع', turns: [
+    { q: 'امسح آخر بيع', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T51', name: 'إنهاء الكلام', turns: [
+    { q: 'شكراً', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T52', name: 'تلات عملاء في سؤال', turns: [
+    { q: 'خالد وسارة ومحمود عليهم كام', exp: 'text' },
+    { q: 'وكام الإجمالي', exp: 'num:totalOwed' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
@@ -278,7 +313,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
     const t = todayStr(), mf = t.slice(0, 8) + '01', ml = endOfMonthStr(mf);
     const rows = [];
     state.sales.forEach(s => rows.push({ date: s.date, c: s.customerName, a: num(s.amount), p: num(s.paid) }));
-    state.subscriptions.forEach(s => {
+    state.subscriptions.filter(s => s.status !== 'cancelled').forEach(s => {
       const c = state.customers.filter(x => x.id === s.customerId)[0];
       rows.push({ date: s.start, c: c ? c.name : '', a: num(s.price), p: num(s.paid) });
     });
