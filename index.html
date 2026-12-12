@@ -276,6 +276,32 @@
 /* نسخة التطبيق: بنسأل الـ service worker نفسه، عشان اللي يظهر في
    الإعدادات هو البناء اللي شغال فعلاً على الجهاز مش حاجة مكتوبة بليد. */
 window.APP_VERSION = { cache:"—", date:"—" };
+/* أحدث نسخة منشورة على السيرفر: بنقراها من sw.js نفسه عشان نقدر نقول
+   للمستخدم إذا اللي شغال على جهازه هو آخر بناء ولا لسه القديم. */
+window.APP_LATEST = { cache:"—" };
+function refreshLatestVersion(){
+  try{
+    fetch("sw.js?check=" + Date.now(), { cache:"no-store" })
+      .catch(function(){ return fetch("sw.js", { cache:"no-store" }); })
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        var m = /CACHE\s*=\s*'([^']+)'/.exec(t) || /CACHE\s*=\s*"([^"]+)"/.exec(t);
+        if(!m) return;
+        var changed = window.APP_LATEST.cache !== m[1];
+        window.APP_LATEST.cache = m[1];
+        if(changed && typeof currentView !== "undefined" && currentView === "settings") render();
+      })
+      .catch(function(){});
+  }catch(e){}
+}
+function swStatusText(){
+  var run = (window.APP_VERSION && window.APP_VERSION.cache) || "—";
+  var latest = (window.APP_LATEST && window.APP_LATEST.cache) || "—";
+  if(run === "—") return "حالة التحديث: بنتأكد من النسخة…";
+  if(latest === "—") return "حالة التحديث: بنتأكد من أحدث نسخة…";
+  if(run === latest) return "✅ النسخة اللي شغالة هي أحدث نسخة (" + latest + ").";
+  return "⬆️ فيه تحديث أحدث (" + latest + ") — اقفل التطبيق وافتحه تاني.";
+}
 function appVersionText(){
   if(!window.APP_VERSION || window.APP_VERSION.cache === "—")
     return "نسخة التطبيق: —";
@@ -309,6 +335,7 @@ if("serviceWorker" in navigator){
     navigator.serviceWorker.register("sw.js").then(function(reg){
       swReg = reg;
       askVersion();
+      try{ navigator.serviceWorker.ready.then(askVersion); }catch(e){}
       if(reg.waiting && navigator.serviceWorker.controller) showUpdateBar();
       watchWorker(reg.installing);
       reg.addEventListener("updatefound", function(){ watchWorker(reg.installing); });
@@ -317,9 +344,10 @@ if("serviceWorker" in navigator){
   /* لما نسخة جديدة تاخد السيطرة، بنعرض الشريط بس. مبنعملش reload
      لوحدنا عشان ما نضيّعش عليه اللي بيكتبه. */
   navigator.serviceWorker.addEventListener("controllerchange", function(){
-    if(!hadController) return;
+    /* أول تحميل مبيبقاش فيه controller، وبعد ما الـ sw ياخد السيطرة
+       بنسأله النسخة برضه — من غير كده سطر النسخة يفضل «بنتأكد». */
     askVersion();
-    showUpdateBar();
+    if(hadController) showUpdateBar();
   });
   function checkUpdate(){
     if(!swReg) return;
