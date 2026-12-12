@@ -1485,12 +1485,15 @@ function aiEmitAction(act){
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* «لو» سؤال افتراضي، و«كام/مين/ايه» أسئلة: مكانها الإجابة مش الأمر */
+  if(/^(لو|اذا|إذا)(\s|$)/.test(q)) return false;
+  if(/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)) return false;
   var known = aiKnownCustomerIn(q);
   var dur = aiDurationMonths(q);
 
   /* دفع: خالد دفع 200 / استلمت من سارة 300 */
   var payAmt = q.match(/(\d{2,6})/);
-  var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|حول|دفعة|دفعلي)(\s|$)/.test(q) || /دفعه|دفعة/.test(q);
+  var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
   if(payVerb && known && payAmt && !/(صرفت|مصروف|للمزود|للمزوّد)/.test(q)){
     var kSubs = (state.subscriptions || []).filter(function(s){
       return s.customerId === known.id && s.status !== "cancelled";
@@ -1656,7 +1659,7 @@ function aiCompoundAddRun(text){
     }
     /* عميل بس، من غير خدمة ولا مبلغ ولا مدة: بطاقة عميل مش اشتراك */
     if(f.name && !f.service && f.amount == null && !f.months && !f.days &&
-       (isAdd || /(عميل|زبون)/.test(q))){
+       (isAdd || (/(عميل|زبون)/.test(q) && !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|متوسط|اللي)(\s|$)/.test(q)))){
       aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "" });
       return true;
     }
