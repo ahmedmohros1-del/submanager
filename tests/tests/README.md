@@ -31,7 +31,8 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   equivalent, and no key. The provider answer is stubbed in the page, so no network is needed.
 - `screensrun.js` — every view at 360px wide, populated and empty (no sideways scroll, nothing outside the
   viewport, no undefined/NaN, RTL, a message instead of a blank screen), the finance numbers against the
-  assistant's answers, and the تكلفة الاشتراكات rule below.
+  assistant's answers, the تكلفة الاشتراكات rule below, and the backup reminder and 5-day expiry alert
+  described below.
 
 ## How to run
 
@@ -62,7 +63,7 @@ to run the same cases against production.
 | editrun (forms end to end) | 41 | 41 pass |
 | backuprun (backup import) | 19 | 19 pass |
 | keyrun (AI key paths) | 9 | 9 pass |
-| screensrun (360px + finance) | 54 | 54 pass |
+| screensrun (360px + finance + reminders) | 76 | 76 pass |
 | addcases | 9 | 9 pass |
 | advcases | 10 | 10 pass |
 
@@ -86,6 +87,27 @@ Plans are editable now: الإعدادات ← المنصات والباقات. 
 the owner pays the provider. Editing a plan updates the subscriptions on that plan: their cost follows the
 new plan cost, while the customer's agreed price is left alone. `editrun.js` drives both an edit of an
 existing plan and adding a new platform with a plan.
+
+### Backup reminder and 5-day expiry alert
+
+The home screen carries two cards, both in-app only (no push notifications, nothing leaves the device):
+
+- **Backup reminder.** Every successful export records its date in storage. الإعدادات shows
+  `آخر نسخة احتياطية: <date>`, or `لسه معملتش نسخة` when there is none. الرئيسية shows a dismissible card when
+  the last backup is more than 7 days old or was never made: `بقالك X يوم من غير نسخة احتياطية`, with one
+  button that runs the export. After a successful export the card disappears and the date updates.
+  Dismissing hides the card for the rest of that day only. Storage pressure is mentioned when the browser
+  reports it, but nothing depends on it.
+- **5-day expiry alert.** الرئيسية lists every subscription that expires within 5 days (customer, service,
+  date, days left), each with a direct تجديد button. Cancelled and already-expired subscriptions are left
+  out. In عملائي the same rows carry a red `فاضل X أيام` badge, soonest first. The app has no separate
+  التجديدات view; subscriptions live inside عملائي, so the badge sits there.
+- The assistant answers `مين هيخلص قريب` from the same rule as the card, so the answer and the screen agree.
+
+`screensrun.js` covers this: a subscription at 6, 5, 3 and 0 days (6 stays out, 5/3/0 are listed, the expired
+one is not alerted), the card's order and buttons, the red badge and its sort, the assistant naming the same
+customers, a backup reminder shown when the last backup is old or missing, hidden after an export, and
+suppressed for the rest of the day after dismiss. Layout is checked at 360px for both cards.
 
 ### Why 17 battery expectations were re-based
 
@@ -112,6 +134,8 @@ customer named from the sentence (a sentence with "عميل" but no add verb now
 
 ### Still open
 
-- Ahmed has not seen the plan editor or the new cost rule on his phone yet.
+- Ahmed has not seen the plan editor, the new cost rule or the two home cards on his phone yet.
+- The expiry badge lives in عملائي because the app has no separate التجديدات screen; if he wants one, the
+  badge moves there.
 - The `providerLike` deduction (expenses the owner records himself as provider payments, subtracted so they
   are not counted twice) still applies to the new cost rule; worth a second look once he uses it.
