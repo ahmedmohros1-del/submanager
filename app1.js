@@ -1647,6 +1647,7 @@ var HELP_REPLIES = [
 ];
 var replyTurn = 0;
 var replyUsed = {};
+var greetingUsedLines = [];
 function rotateReply(list, key){
   key = key || (list === HELP_REPLIES ? "help" : "greeting");
   var used = replyUsed[key] || (replyUsed[key] = []);
@@ -1663,7 +1664,23 @@ function isChatGreeting(q){
 function chatGreetingReply(q){
   var intent = /(اخبار|الاخبار)/.test(q) ? "news"
     : /(عامل ايه|ازيك)/.test(q) ? "how" : "hello";
-  return rotateReply(GREETING_REPLIES_BY_INTENT[intent], "greeting-" + intent);
+  /* سطر مستعمل مبيتعرضش تاني في أي تحية، أي كانت نيتها:
+     نبدأ بردود النية نفسها وبعدين باقي القائمة. */
+  var list = GREETING_REPLIES_BY_INTENT[intent].concat(GREETING_REPLIES);
+  var seen = {}, uniq = [];
+  for(var i = 0; i < list.length; i++){
+    if(seen[list[i]]) continue;
+    seen[list[i]] = true; uniq.push(list[i]);
+  }
+  var used = greetingUsedLines;
+  for(var k = 0; k < uniq.length; k++){
+    if(used.indexOf(uniq[k]) < 0){
+      used.push(uniq[k]);
+      if(used.length > 10) used.shift();
+      return uniq[k];
+    }
+  }
+  return rotateReply(uniq, "greeting-" + intent);
 }
 function answerQuestion(raw){
   if(!state) return "افتح التطبيق بكلمة المرور الأول.";
@@ -1956,4 +1973,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                             }
+       }
