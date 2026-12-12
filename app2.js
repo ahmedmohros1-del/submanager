@@ -1371,6 +1371,12 @@ function aiAddFields(text){
      رقم قبل «شهر/سنة» بالمفرد ولو كبير (١٠٠) يبقى سعر والمدة شهر واحد،
      لأن حد مبيقولش ١٠٠ شهر. لو فيه أكتر من رقم يصلح سعر بنسأل. */
   var scan = q.replace(/01\d{9}/g, " ");
+  /* «دفعت 300» مبلغ مدفوع مش سعر، فبيتشال من مرشحي السعر */
+  var paidHit = scan.match(/(?:دفعت|دفع|مدفوع|سدد|سددت)\s*(\d{1,6})(?!\d)/);
+  if(paidHit){
+    f.paid = parseInt(paidHit[1], 10);
+    scan = scan.replace(paidHit[0], " ");
+  }
   var explicit = scan.match(/(?:مبلغ|بمبلغ|بسعر|ب)\s*(\d{1,6})(?!\d)/);
   var nums = [], re = /(\d{1,6})\s*([^\s\d]*)/g, mm;
   while((mm = re.exec(scan)) !== null){
@@ -1416,6 +1422,24 @@ function aiAddFields(text){
     var nn = normalizeChatText(n);
     if(nn) nn.split(" ").forEach(function(w){ STOP[w] = 1; });
   });
+  /* الاسم بعد «اسمه» بياخد لحد أول علامة تانية (رقم، منصة، اشتراك، دفع...) */
+  var spanName = "";
+  var spanMatch = q.match(/اسمه\s+([^0-9]{2,70})/);
+  if(spanMatch){
+    var span = spanMatch[1].split(/\s+/);
+    var cutWords = {};
+    ["الرقم","رقم","موبايل","تليفون","واتساب","الواتساب","منصه","منصة","باقة","باقه","اشتراك","الاشتراك",
+     "دفع","دفعت","مدفعش","بس","لمده","لمدة","شهر","شهور","سنه","سنة","عايز","عاوز","باقي","والباقي",
+     "هيجدد","بكره","بكرة","اخوه","اخته","خلاص"].forEach(function(w){ cutWords[normalizeChatText(w)] = 1; });
+    var keep = [];
+    for(var si = 0; si < span.length; si++){
+      var w2 = normalizeChatText(span[si]);
+      if(!w2 || cutWords[w2] || STOP[w2]) break;
+      keep.push(w2);
+      if(keep.length >= 5) break;
+    }
+    if(keep.length) spanName = keep.join(" ");
+  }
   var words = q.split(/\s+/), nameWords = [];
   words.forEach(function(w){
     if(!w || STOP[w]) return;
@@ -1425,7 +1449,8 @@ function aiAddFields(text){
     if(/^ل./.test(w) && aiCustomerByName(w.slice(1))) w = w.slice(1);
     nameWords.push(w);
   });
-  if(nameWords.length >= 1 && nameWords.length <= 5)
+  if(spanName) f.name = spanName;
+  else if(nameWords.length >= 1 && nameWords.length <= 5)
     f.name = nameWords.join(" ");
   return f;
 }
@@ -1459,6 +1484,7 @@ function aiEmitAddCard(f){
   var act = { type:"add_subscription", customer:f.name,
     customerPhone:f.phone || "", isNewCustomer:!exists,
     platform:f.service, price:f.amount };
+  if(f.paid != null) act.paidAmount = f.paid;
   if(f.months) act.months = f.months;
   else act.days = f.days;
   var msg = { who:"bot", text:"" };
@@ -1996,4 +2022,4 @@ function sendChat(text){
   chatMessages.push({ who:"bot", text:local });
   renderChatMessages();
   if(input) input.focus();
-  }
+         }
