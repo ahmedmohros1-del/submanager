@@ -267,11 +267,6 @@ function viewSettings(){
 
   '<div class="card"><div class="title-line" style="margin-bottom:14px">🤖 البوت الذكي</div>'+
     '<form data-form="ai-settings">'+
-      '<div class="field"><label>وضع البوت</label>'+
-      '<div class="chat-mode settings-mode" role="group" aria-label="وضع البوت">'+
-        '<button type="button" class="chat-mode-btn'+(aiMode()==="fast" ? " active" : "")+'" data-action="chat-mode" data-mode="fast" aria-pressed="'+(aiMode()==="fast" ? "true" : "false")+'">سريع</button>'+
-        '<button type="button" class="chat-mode-btn'+(aiMode()==="smart" ? " active" : "")+'" data-action="chat-mode" data-mode="smart" aria-pressed="'+(aiMode()==="smart" ? "true" : "false")+'">ذكي</button>'+
-      "</div></div>"+
       '<div class="field"><label for="aiProviderInput">المزوّد</label>'+
       '<select id="aiProviderInput" name="aiProvider">'+
         '<option value="gemini"'+(aiProvider()==="gemini" ? " selected" : "")+">Gemini</option>"+
@@ -281,18 +276,14 @@ function viewSettings(){
         (aiKey() ? ' <span class="badge badge-green">محفوظ ✅</span>' : "")+"</label>"+
       '<input id="aiKeyInput" name="aiApiKey" type="password" dir="ltr" autocomplete="off" '+
         'placeholder="'+(aiKey() ? "••••••••" : "الصق المفتاح هنا")+'"></div>'+
-      '<div class="field"><label for="aiModelInput">اسم نموذج Gemini للوضع السريع</label>'+
+      '<div class="field"><label for="aiModelInput">اسم نموذج Gemini</label>'+
       '<input id="aiModelInput" name="aiModel" type="text" dir="ltr" autocomplete="off" value="'+esc(aiFastModel())+'"></div>'+
-      '<div class="field"><label for="aiSmartModelInput">اسم نموذج Gemini للوضع الذكي</label>'+
-      '<input id="aiSmartModelInput" name="aiSmartModel" type="text" dir="ltr" autocomplete="off" value="'+esc(aiSmartModel())+'"></div>'+
       '<div class="field"><label for="groqKeyInput">مفتاح Groq API بتاعك'+
         (groqKey() ? ' <span class="badge badge-green">محفوظ ✅</span>' : "")+"</label>"+
       '<input id="groqKeyInput" name="groqApiKey" type="password" dir="ltr" autocomplete="off" '+
         'placeholder="'+(groqKey() ? "••••••••" : "الصق مفتاح Groq هنا")+'"></div>'+
-      '<div class="field"><label for="groqFastModelInput">نموذج Groq السريع</label>'+
+      '<div class="field"><label for="groqFastModelInput">نموذج Groq</label>'+
       '<input id="groqFastModelInput" name="groqFastModel" type="text" dir="ltr" autocomplete="off" value="'+esc(groqFastModel())+'"></div>'+
-      '<div class="field"><label for="groqSmartModelInput">نموذج Groq الذكي</label>'+
-      '<input id="groqSmartModelInput" name="groqSmartModel" type="text" dir="ltr" autocomplete="off" value="'+esc(groqSmartModel())+'"></div>'+
       '<p class="meta">⚠️ لما تسأل البوت، سؤالك وبيانات شغلك بتتبعت للمزوّد اللي اخترته عشان يجاوبك. ولو المزوّد المختار وقع أو مفتاحه ناقص وفيه مفتاح للتاني، هيجرّب التاني مرة واحدة على طول.</p>'+
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>'+
     "</form>"+
@@ -966,8 +957,7 @@ document.addEventListener("submit", function(ev){
   }
   if(kind === "ai-settings"){
     saveAiSettings(fd.get("aiProvider"), fd.get("aiApiKey"), fd.get("aiModel"),
-      fd.get("groqApiKey"), fd.get("groqFastModel"), fd.get("groqSmartModel"),
-      fd.get("aiSmartModel")).then(function(){ release(); });
+      fd.get("groqApiKey"), fd.get("groqFastModel")).then(function(){ release(); });
     return;
   }
   if(kind === "change-password"){
