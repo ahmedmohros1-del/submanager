@@ -325,6 +325,15 @@ function normalizeState(){
     return x;
   });
   state.expenses = objs(state.expenses);
+  /* المبيعات: خانة جديدة، ولو مش موجودة في بيانات قديمة بتفتح فاضية
+     من غير ما تلمس أي حاجة موجودة. */
+  state.sales = objs(state.sales).map(function(x){
+    x.id = str(x.id); x.date = str(x.date);
+    x.customerName = str(x.customerName); x.service = str(x.service);
+    x.notes = str(x.notes);
+    x.amount = nonNeg(x.amount); x.paid = nonNeg(x.paid);
+    return x;
+  });
   state.templates = objs(state.templates);
 }
 function findPlatform(id){ return state.platforms.filter(function(p){return p.id===id;})[0] || null; }
