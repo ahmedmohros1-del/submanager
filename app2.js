@@ -521,7 +521,11 @@ function buildGeminiRequest(modelOverride, includeThinking, snap){
     }
   };
 }
-function geminiErrorText(status){
+var aiLastErrorBody = "";
+function geminiErrorText(status, bodyText){
+  var body = String(bodyText || "").toLowerCase();
+  if(/api key not valid|api_key_invalid|invalid api key|key not valid|incorrect api key/.test(body))
+    return "المفتاح مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 401 || status === 403)
     return "المفتاح مش شغال (" + status + ")، راجعه من الإعدادات ⚙️ قسم «البوت الذكي».";
   if(status === 400)
@@ -1129,13 +1133,15 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
     else if(kind === "empty")
       placeholder.text = "معرفتش أجاوب على ده، جرّب تسأل بطريقة تانية." + fallbackSuffix();
     else
-      placeholder.text = geminiErrorText(status) + fallbackSuffix();
+      placeholder.text = geminiErrorText(status, aiLastErrorBody) + fallbackSuffix();
     return false;
   }
   attempt(null, true).then(function(result){
     if(!aiSnapshotCurrent(snap)) return;
     if(result.status === 0){ failToGroqOrLocal("network", 0); return; }
+    if(result.status >= 400) aiLastErrorBody = String(result.text || "");
     if(result.status < 200 || result.status >= 300){
+      aiLastErrorBody = String(result.text || "");
       failToGroqOrLocal("http", result.status); return;
     }
     if(result.streamed){
@@ -1322,9 +1328,30 @@ function aiMatchService(q){
   }
   return "";
 }
+var AI_NUM_WORDS = [
+  ["مية الف|ميه الف|مائة الف|ميت الف", "100000"],
+  ["ميتين|مئتين", "200"], ["تلتمية|تلتميه|تلاتمية|تلاتميه", "300"],
+  ["اربعمية|أربعمية|اربعميه|أربعميه", "400"], ["خمسمية|خمسميه|خمسماية", "500"],
+  ["ستمية|ستميه|ستماية", "600"], ["سبعمية|سبعميه|سبعماية", "700"],
+  ["تمنمية|تمنميه|تمنماية", "800"], ["تسعمية|تسعميه|تسعماية", "900"],
+  ["مية|ميه|مائة|مئه", "100"], ["الفين|ألفين", "2000"], ["الف|ألف", "1000"],
+  ["مية جنيه|ميه جنيه", "100"]
+];
+function aiWordNumbers(q){
+  var out = q;
+  AI_NUM_WORDS.forEach(function(pair){
+    var re = new RegExp("(^|\\s)(" + pair[0] + ")(?=\\s|$)", "g");
+    out = out.replace(re, function(m, pre){ return pre + pair[1]; });
+  });
+  return out;
+}
 function aiAddFields(text){
-  var q = normalizeChatText(text);
+  var q = aiWordNumbers(normalizeChatText(text));
   var f = {};
+  /* المدد بصيغة المثنى: شهرين، سنتين، وشهرين ونص */
+  if(/(^|\s)شهرين(?=\s|$)/.test(q)) f.months = 2;
+  if(/(^|\s)سنتين(?=\s|$)/.test(q)) f.months = 24;
+  if(/ونص/.test(q) && f.months){ f.days = Math.round(f.months * 30) + 15; delete f.months; }
   var phone = q.match(/01\d{9}/);
   if(phone) f.phone = phone[0];
   /* الأرقام: اللي جنبه كلمة مدة هو مدة، واللي جنبه اسم خدمة هو سعر.
@@ -1367,13 +1394,10 @@ function aiAddFields(text){
   if(svc) f.service = svc;
   /* الاسم: التوكنز اللي فاضلة بعد شيل الأفعال والحشو والأرقام.
      مفيش \b هنا لأنها مش شغالة مع العربي. */
-  var STOP = {"ضيف":1,"ضيفلي":1,"أضف":1,"اضف":1,"سجل":1,"اعمل":1,"اعملي":1,
-    "عايز":1,"محتاج":1,"ممكن":1,"العميل":1,"عميل":1,"جديد":1,"دا":1,"ده":1,"دي":1,
-    "عندك":1,"معاك":1,"اسمه":1,"لي":1,"لو":1,"سمحت":1,"من":1,"فضلك":1,"مده":1,
-    "مدة":1,"و":1,"في":1,"على":1,"ب":1,"بـ":1,"بكام":1,"سعر":1,"مبلغ":1,
-    "بمبلغ":1,"بسعر":1,"شهر":1,"شهور":1,"أشهر":1,"اشهر":1,"سنه":1,"سنة":1,
-    "سنين":1,"عام":1,"يوم":1,"ايام":1,"أيام":1,"النهارده":1,"النهاردة":1,
-    "لشهر":1,"لمدة":1,"دلوقتي":1,"كمان":1,"علي":1,"اشتراك":1,"الاشتراك":1};
+  var STOP = {};
+  ["ضيف", "ضيفلي", "أضف", "اضف", "سجل", "اعمل", "اعملي", "عايز", "محتاج", "ممكن", "العميل", "عميل", "جديد", "دا", "ده", "دي", "عندك", "معاك", "اسمه", "لي", "لو", "سمحت", "من", "فضلك", "مده", "مدة", "و", "في", "على", "ب", "بـ", "بكام", "سعر", "مبلغ", "بمبلغ", "بسعر", "شهر", "شهور", "أشهر", "اشهر", "سنه", "سنة", "سنين", "عام", "يوم", "ايام", "أيام", "النهارده", "النهاردة", "لشهر", "لمدة", "لمده", "دلوقتي", "كمان", "علي", "اشتراك", "الاشتراك", "جنيه", "جنية", "ج", "م", "للعميل", "لعميل", "ونص", "بس", "انا", "أنا", "عايز", "عاوز", "حطه", "أحطه", "احطه", "على", "الحساب", "الرئيسي", "وكمان", "اكتبله", "بيدفع", "متأخر", "ملاحظة", "انه", "إنه", "عايزه", "دلوقت", "شهرين", "سنتين", "تلاته", "اربعه", "خمسه"].forEach(function(w){
+    STOP[normalizeChatText(w)] = 1;
+  });
   aiKnownServiceNames().forEach(function(n){
     var nn = normalizeChatText(n);
     if(nn) nn.split(" ").forEach(function(w){ STOP[w] = 1; });
@@ -1410,8 +1434,14 @@ function aiAddQuestion(kind, f){
   return "المدة قد إيه؟ شهر ولا كام؟";
 }
 function aiEmitAddCard(f){
+  var exists = false;
+  try{
+    exists = (state.customers || []).some(function(c){
+      return normalizeChatText(c.name) === normalizeChatText(f.name);
+    });
+  }catch(e){}
   var act = { type:"add_subscription", customer:f.name,
-    customerPhone:f.phone || "", isNewCustomer:true,
+    customerPhone:f.phone || "", isNewCustomer:!exists,
     platform:f.service, price:f.amount };
   if(f.months) act.months = f.months;
   else act.days = f.days;
@@ -1424,7 +1454,7 @@ function aiEmitAddCard(f){
 function aiCompoundAddRun(text){
   var q = normalizeChatText(text);
   if(!q) return false;
-  var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)\b/.test(q) ||
+  var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)(\s|$)/.test(q) ||
     /(ضيف|أضف|اضف)\s+(?:لي|العميل|عميل|اشتراك)/.test(q);
   var correction = /^(لا|لأ|خلاص)(\s|$)/.test(q) || /خليه|خليها|غيرها|بدلها/.test(q);
   /* تصحيح بعد ما البطاقة ظهرت: «لا خليه ١٢٠» بيعدّل نفس البطاقة */
@@ -1466,14 +1496,41 @@ function aiCompoundAddRun(text){
     }
   } else {
     f = aiAddFields(q);
+    if(isAdd && !f.name && !f.phone && !f.service && f.amount == null && !f.months && !f.days){
+      chatMessages.push({ who:"bot", text:"أضيف إيه؟ عميل جديد، ولا اشتراك لحد موجود؟" });
+      renderChatMessages();
+      return true;
+    }
     if(!isAdd){
       /* جملة فيها خدمة ورقم من غير فعل أمر: دي بداية إضافة برضه،
          مش سؤال — «سوبتيفاي ١٢٠ ٣ شهور». */
+      if(f.service && !f.name && f.amount == null && !f.months && !f.days &&
+         q.split(" ").length <= 3 && !/[?؟]/.test(String(text))){
+        chatMessages.push({ who:"bot", text:"أضيف اشتراك " + f.service + " لمين؟ اكتب الاسم والرقم والمدة والسعر." });
+        renderChatMessages();
+        return true;
+      }
       var looksLikeStart = !!f.service && (f.amount != null || f.months || f.days) &&
         !/[?؟]/.test(String(text)) && !/(كام|ايه|فين|امتى|امتي|ليه|ازاي)/.test(q);
       if(!looksLikeStart) return false;
     }
     if(!f.service && !f.amount && !f.months && !f.days && !f.phone) return false;
+  }
+  /* نفس الأمر مرتين ورا بعض: البطاقة اللي فوق مستنية تأكيد،
+     فمش بنطلع بطاقة تانية. */
+  var lastPending = null;
+  for(var pi = chatMessages.length - 1; pi >= 0; pi--){
+    var pm = chatMessages[pi];
+    if(pm && pm.action && pm.actionState === "pending"){ lastPending = pm; break; }
+    if(pm && pm.action) break;
+  }
+  if(lastPending && lastPending.action && lastPending.action.type === "add_subscription" &&
+     normalizeChatText(lastPending.action.customerName || "") === normalizeChatText(f.name || "") &&
+     normalizeChatText(lastPending.action.platformName || "") === normalizeChatText(f.service || "") &&
+     Number(lastPending.action.price) === Number(f.amount)){
+    chatMessages.push({ who:"bot", text:"البطاقة اللي فوق لسه مستنية تأكيدك. أكدها أو الغيها الأول، وبعدها أضيف غيرها." });
+    renderChatMessages();
+    return true;
   }
   var miss = aiAddMissing(f);
   if(!miss){
