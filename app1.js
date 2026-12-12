@@ -1387,8 +1387,9 @@ function aiMoneyAnswer(q, range){
     /* سؤال افتراضي: «لو وقفت المصاريف» — بياخد الأرقام ويحسب الفرق،
        مش بيرد بأرقام الشهر الحالي زي ما هو. */
     if(/(لو|اذا|إذا)\s*(وقفت|بطلت|شلت|لغيت|مش|مفيش)|لو.*مصاريف.*(وقفت|بطلت)|من غير مصاريف/.test(q)){
-      return "لو وقفت المصاريف، الربح يبقى " + money(fin.sales) + " بدل " + money(fin.profit) +
-        "، على مبيعات " + money(fin.sales) + " للفترة دي، والمصاريف اللي بتوفرها " + money(fin.expTotal) + ".";
+      return "لو وقفت المصاريف، الربح يبقى " + money(fin.sales - num(fin.costTotal)) +
+        " بدل " + money(fin.profit) + "، على مبيعات " + money(fin.sales) +
+        " وتكلفة اشتراكات " + money(fin.costTotal) + "، والمصاريف اللي بتوفرها " + money(fin.expTotal) + ".";
     }
     var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
     var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
@@ -1398,14 +1399,19 @@ function aiMoneyAnswer(q, range){
     var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
     if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
       return pick([
-        "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) + " مصروفات من " + money(fin.sales) + " مبيعات.",
-        "طلع لك " + money(fin.profit) + " من " + money(fin.sales) + " مبيعات، والمصروفات كانت " + money(fin.expTotal) + ".",
-        money(fin.profit) + " هو الربح، والمبيعات " + money(fin.sales) + " والمصروفات " + money(fin.expTotal) + "."
+        "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) +
+          " مصروفات و" + money(fin.costTotal) + " تكلفة اشتراكات من " + money(fin.sales) + " مبيعات.",
+        "طلع لك " + money(fin.profit) + " من " + money(fin.sales) + " مبيعات، بعد المصروفات " +
+          money(fin.expTotal) + " وتكلفة الاشتراكات " + money(fin.costTotal) + ".",
+        money(fin.profit) + " هو الربح: مبيعات " + money(fin.sales) + "، مصروفات " +
+          money(fin.expTotal) + "، وتكلفة اشتراكات " + money(fin.costTotal) + "."
       ]);
     if(wantsExpNow && !wantsSalesNow)
       return pick([
-        "مصروفات " + finLabel + " " + money(fin.expTotal) + "، والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".",
-        "صرفت " + money(fin.expTotal) + " في " + finLabel + "، ودخل " + money(fin.sales) + "."
+        "مصروفات " + finLabel + " " + money(fin.expTotal) + "، وتكلفة اشتراكات " + money(fin.costTotal) +
+          "، والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".",
+        "صرفت " + money(fin.expTotal) + " في " + finLabel + "، وتكلفة الاشتراكات " +
+          money(fin.costTotal) + "، ودخل " + money(fin.sales) + "."
       ]);
     return pick([
       "مبيعات " + finLabel + " " + money(fin.sales) + "، اتدفع منها " + money(fin.paid) + " والباقي على العملاء " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + ".",
@@ -1558,8 +1564,10 @@ function aiOpenAnswer(q){
   if(/كسبان|خسران|ربحان|خسرت/.test(q)){
     var p = f.month.profit;
     return p >= 0
-      ? "كسبان " + money(p) + " الشهر ده، بعد " + money(f.month.sales) + " مبيعات و" + money(f.month.expenses) + " مصروفات."
-      : "خسران " + money(Math.abs(p)) + " الشهر ده، لأن المصروفات " + money(f.month.expenses) + " أكتر من المبيعات " + money(f.month.sales) + ".";
+      ? "كسبان " + money(p) + " الشهر ده، بعد " + money(f.month.sales) + " مبيعات و" +
+          money(f.month.expenses) + " مصروفات و" + money(f.month.cost || 0) + " تكلفة اشتراكات."
+      : "خسران " + money(Math.abs(p)) + " الشهر ده، لأن المصروفات " + money(f.month.expenses) +
+          " وتكلفة الاشتراكات " + money(f.month.cost || 0) + " أكتر من المبيعات " + money(f.month.sales) + ".";
   }
 
   /* نسبة التحصيل */
