@@ -1794,7 +1794,8 @@ function answerQuestion(raw){
       /* سؤال عن الرصيد بالضمير: بنجاوب من نفس مكان الرصيد على طول،
          عشان مسار المتابعة مبيخطفش السؤال. */
       if(/(كام|قد ايه|قدايه|اد ايه|مبلغ)/.test(q) &&
-         /(باقي|فاضل|متبقي|متبقى|عليه|عليها|دفع)/.test(q))
+         /(باقي|فاضل|متبقي|متبقى|عليه|عليها|دفع)/.test(q) &&
+         !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ|ساعه|ساعة)/.test(q))
         return customerDebtAnswer(pCust);
     }
   }
@@ -2013,10 +2014,12 @@ function answerQuestion(raw){
     /* «فاضل عليه كام» سؤال عن الفلوس مش عن مواعيد التجديد: الباقي
        بيجمع الاشتراكات والباقي من المبيعات. */
     if(/(فاضل|باقي|متبقي|متبقى|عليه|عليها|علية)/.test(q) &&
-       /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q)){
+       /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q) &&
+       !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ)/.test(q)){
       return customerDebtAnswer(cust);
     }
-    if(wantsWhen || expiryWords){
+    /* «باقي كام يوم لاشتراك محمود» سؤال عن الميعاد مش عن الفلوس */
+    if(wantsWhen || expiryWords || /(يوم|ايام|أيام)/.test(q)){
       if(!cSubs.length)
         return cust.name + " معندوش اشتراكات" + (platform ? " في " + platform.name : "") + " لسه.";
       return cSubs.map(function(s){
@@ -2076,4 +2079,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-         }
+           }
