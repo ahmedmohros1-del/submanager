@@ -1875,9 +1875,34 @@ function aiTryLocalAction(text){
   }
   return false;
 }
+/* رسالة فيها أكتر من شخص (رقمين موبايل): بنقسّمها على الأشخاص،
+   وكل واحد بياخد بطاقته. */
+function aiMultiAddRun(text){
+  var q = normalizeChatText(text);
+  var phones = (q.match(/01\d{9}/g) || []).filter(function(v, i, a){ return a.indexOf(v) === i; });
+  if(phones.length < 2) return false;
+  var positions = phones.map(function(ph){ return q.indexOf(ph); });
+  var made = 0;
+  for(var i = 0; i < phones.length; i++){
+    var segStart = i === 0 ? 0 : Math.max(0, q.lastIndexOf("و", positions[i] - 1));
+    var segEnd = i === phones.length - 1 ? q.length : positions[i + 1];
+    var seg = q.slice(segStart, segEnd);
+    var f = aiAddFields(seg);
+    if(f.amount == null && !f.amountConflict && f.paid != null) f.amount = f.paid;
+    if(f.name && f.service && f.amount){ aiEmitAddCard(f); made++; }
+  }
+  if(made >= 2) return true;
+  if(made === 1){
+    chatMessages.push({ who:"bot", text:"عملت بطاقة أول واحد. التاني محتاج تفاصيل أكتر، ابعتهالي لوحده." });
+    renderChatMessages();
+    return true;
+  }
+  return false;
+}
 function aiCompoundAddRun(text){
   var q = normalizeChatText(text);
   if(!q) return false;
+  if(aiMultiAddRun(text)) return true;
   var isAdd = /^(ضيف|ضيفلي|أضف|اضف|سجل)(\s|$)/.test(q) ||
     /(عايز|عاوز|محتاج|ممكن)\s+(اضيف|أضيف|اضف|أضف)/.test(q) ||
     /^(عميل|زبون)\s+(جديد|جديده)/.test(q) ||
@@ -2042,6 +2067,12 @@ function aiCompoundAddRun(text){
   if(!miss){
     aiPendingAdd = null;
     aiEmitAddCard(f);
+    /* مصروف في نفس الرسالة مع العميل: بطاقة مصروف كمان */
+    var em = q.match(/(?:مصاريف|مصروف)\s+([^0-9]{2,40})?(\d{2,6})/);
+    if(em && parseInt(em[2], 10) > 0){
+      aiEmitAction({ type:"add_expense", title:(em[1] || "مصروف").trim().slice(0, 40),
+        amount:parseInt(em[2], 10) });
+    }
     return true;
   }
   aiPendingAdd = { fields:f, asked:miss };
