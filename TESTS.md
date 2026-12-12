@@ -11,7 +11,7 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
 - `tests/tests/corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
 - `tests/tests/numrun.js` — 20 numeric questions on a seeded dataset; every number in every answer must equal
   a value computed from the seeded records, and a number that traces to nothing fails the case.
-- `tests/tests/dialtrain.js` — 36 multi-turn dialogues (113 turns) driven against the real app: each turn is
+- `tests/tests/dialtrain.js` — 60 multi-turn dialogues (170 turns) driven against the real app: each turn is
   judged as a person would (a card of the right type, a question, a number matching the store, or a sensible
   sentence), and cards are confirmed or cancelled mid-dialogue so later turns see the result.
 - `tests/tests/caserun.js` — the local training log: a clarify turn is recorded, a cancelled card is recorded
