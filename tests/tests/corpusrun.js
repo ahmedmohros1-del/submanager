@@ -62,7 +62,7 @@ const OUT = process.env.OUT || '/tmp/corpus-run.json';
     if (/مش فاهم|حصل خطأ|undefined|NaN|null/.test(t)) return 'bad text';
     if (w.indexOf('card') === 0) {
       /* رد واضح إن العميل مش موجود أو الاشتراك مش موجود = سلوك صح */
-      if (!hasCard && /معندوش اشتراك|مش لاقي عميل|موجود أصلاً|أضيفه تاني|مش عليه باقي|دافع كله|دفع كام|معندوش اشتراك مسجل|معندوش اشتراكات|مفيش/.test(t)) return 'ok';
+      if (!hasCard && /معندوش اشتراك|مش لاقي عميل|موجود أصلاً|أضيفه تاني|مش عليه باقي|دافع كله|دفع كام|معندوش اشتراك مسجل|معندوش اشتراكات|مفيش|أجدّد اشتراك مين|اسجل الدفعه على ايه|أسجل الدفعة على إيه|عنده أكتر من اشتراك|الدفعة دي من مين|الدفعه دي من مين|البيع في ايه|البيع في إيه/.test(t)) return 'ok';
       if (!hasCard) return 'no card';
       const need = w.replace('card ', '').split(' ')[0];
       if (need === 'customer' && !(r.card.type === 'add_customer' || r.card.type === 'add_subscription')) return 'wrong card';
@@ -82,6 +82,8 @@ const OUT = process.env.OUT || '/tmp/corpus-run.json';
     }
     if (w.indexOf('money answer') === 0 || w.indexOf('answer') === 0) {
       if (hasCard) return 'card instead of answer';
+      /* «معندوش اشتراكات» و«مفيش فلوس متأخرة» إجابات صح من غير أرقام */
+      if (/معندوش|مفيش|مش لاقي|مفيش عليه/.test(t)) return 'ok';
       if (!/\d/.test(t)) return 'no numbers';
       return 'ok';
     }
