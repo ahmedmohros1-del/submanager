@@ -1384,13 +1384,18 @@ function priceAnswer(q, customer, platform, account){
 function aiMoneyAnswer(q, range){
   if(!(typeof financeTotals === "function" &&
      hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح",
-       "صافي","ايراد","دخل","دخلت","كسبت"]))) return "";
+       "صافي","ايراد","دخل","دخلت","كسبت","اتحصل","محصل","تحصيل"]))) return "";
     /* «الشهر ده» في الفلوس معناها الشهر كله من أوله، مش من النهارده،
        عشان تتفق مع شاشة المالية. */
     var finRange;
     if(hasAny(q, ["الشهر اللي فات","الشهر الماضي","الشهر اللي فاتت"]))
       finRange = financeRange("last");
-    else if(hasAny(q, ["كل الفتره","كل الفترة","من الاول","من أول","طول الفتره"]))
+    /* «إجمالي» و«الكلي» و«كله» معناها كل الفترة، إلا لو السؤال حدد
+       النهارده أو الشهر — التحديد الصريح بيكسب. */
+    else if(hasAny(q, ["كل الفتره","كل الفترة","من الاول","من أول","طول الفتره",
+              "طول الفترة","اجمالي","إجمالي","الاجمالي","الإجمالي","الكلي","كلي",
+              "كله","كلها","total"]) &&
+             !hasAny(q, ["النهارده","النهاردة","امبارح","يوم","الشهر","شهر","الاسبوع","الأسبوع"]))
       finRange = financeRange("all");
     else if(hasAny(q, ["الشهر","شهر"]) &&
             !hasAny(q, ["النهارده","النهاردة","امبارح","يوم"]))
@@ -1414,6 +1419,16 @@ function aiMoneyAnswer(q, range){
     rememberCtx({ intent:"income", range:finRange });
     /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
     var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
+    /* «كام اتحصل» و«نسبة التحصيل»: المدفوع من نفس الأرقام، مش المبيعات. */
+    var wantsPaidNow = hasAny(q, ["اتحصل","محصل","تحصيل"]) ||
+      (hasAny(q, ["اتدفع","دفعوا"]) && /كام|قد ايه|قدايه|اد ايه|نسبه|نسبة/.test(q));
+    if(wantsPaidNow && !wantsProfitNow && !wantsExpNow && !wantsSalesNow)
+      return pick([
+        "اتحصل " + money(fin.paid) + " " + finLabel + " من " + money(fin.sales) +
+          " مبيعات، ولسه على العملاء " + money(fin.owed) + ".",
+        "اللي دخل فعلاً " + money(fin.paid) + " " + finLabel + "، والباقي على العملاء " +
+          money(fin.owed) + " من إجمالي " + money(fin.sales) + " مبيعات."
+      ]);
     if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
       return pick([
         "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) +
@@ -1453,6 +1468,23 @@ function aiOpenAnswer(q){
       (unit || "") + ".";
   }
 
+  /* أرصدة العملاء: الرصيد بيتقاس على كل السجلات (رصيد مش حركة شهر)،
+     إلا لو السؤال حدد فترة بنفسه. */
+  var debtRange = null;
+  if(/(الشهر ده|الشهر دا|الشهر الحالي)/.test(q)) debtRange = financeRange("month");
+  else if(/(الشهر اللي فات|الشهر الماضي)/.test(q)) debtRange = financeRange("last");
+  var debtMap = {}, debtTotal = 0;
+  rows.forEach(function(r){
+    if(debtRange && !(r.date && r.date >= debtRange.from && r.date <= debtRange.to)) return;
+    var o = Math.max(0, num(r.amount) - num(r.paid));
+    if(!r.customer || o <= 0) return;
+    debtMap[r.customer] = (debtMap[r.customer] || 0) + o;
+    debtTotal += o;
+  });
+  var debtors = Object.keys(debtMap).map(function(k){ return { name:k, owed:debtMap[k] }; })
+    .sort(function(a, b){ return b.owed - a.owed; });
+  var debtScope = debtRange ? (debtRange.label || "الفترة دي") : "على كل السجلات";
+
   /* أسئلة «لو» بتتحسب من الأرقام الحقيقية، مش بتعيد كلام الشهر */
   if(/(^|\s)لو(\s|$)/.test(q) || /^(اذا|إذا)\s/.test(q)){
     var pctM = q.match(/(\d+(?:\.\d+)?)\s*(?:%|٪|في\s*الميه|في\s*المية|بالميه|بالمية)/);
@@ -1467,47 +1499,40 @@ function aiOpenAnswer(q){
         (dSales >= 0 ? "زيادة " : "نقص ") + money(Math.abs(dSales)) + " في المبيعات، والمصروفات زي ما هي).";
     }
     var whoPaid = null;
-    f.topDebtors.forEach(function(d){ if(q.indexOf(d.name) >= 0) whoPaid = d; });
+    debtors.forEach(function(d){ if(q.indexOf(d.name) >= 0) whoPaid = d; });
     if(whoPaid && /(دفع|سدد|حول|سدّد)/.test(q)){
       return "لو " + whoPaid.name + " دفع " + money(whoPaid.owed) + " اللي عليه، يبقى اتحصل " +
-        money(f.month.paid + whoPaid.owed) + " من " + money(f.month.sales) +
+        money(f.salesAll.paid + whoPaid.owed) + " من " + money(f.salesAll.sales) +
         "، ومفيش عليه باقي.";
     }
   }
 
-  /* إجمالي الفلوس اللي لسه عند العملاء — من المبيعات */
-  if(/(عند العملاء|على العملاء|عليهم|مستحق|لسه عند|لسه على)/.test(q) &&
-     /(فلوس|جنيه|مبلغ|باقي|متبقي|متبقى)/.test(q) &&
-     !/(مين|اكتر|أكتر)/.test(q)){
-    var owedSum = 0, owedWho = [];
-    /* صفوف المبيعات فيها amount و paid، والباقي بيتحسب منهم —
-       r.owed مش موجود فيهم أصلاً، وكان بيرجّع صفر دايمًا. */
-    rows.forEach(function(r){
-      var owedRow = Math.max(0, num(r.amount) - num(r.paid));
-      if(owedRow > 0){ owedSum += owedRow; if(owedWho.indexOf(r.customer) < 0) owedWho.push(r.customer); }
-    });
-    if(!owedSum) return "مفيش فلوس متأخرة، كل اللي اتسجل اتدفع.";
-    return "لسه على العملاء " + money(owedSum) + "، موزعة على " +
-      owedWho.length + " عميل: " + owedWho.join("، ") + ".";
+  /* إجمالي الفلوس اللي لسه عند العملاء — من السجلات، والرصيد
+     الافتراضي على كل الفترة مش الشهر. */
+  if(/(عند العملاء|على العملاء|عليهم|مستحق|مستحقات|لسه عند|لسه عليهم|لسه عليا|لسه علي العملاء|ليا عند|ديون|مديون)/.test(q) &&
+     !/(مين|اكتر|أكتر|أكثر)/.test(q)){
+    if(!debtTotal) return "مفيش فلوس متأخرة، كل اللي اتسجل اتدفع.";
+    return "لسه على العملاء " + money(debtTotal) + " " + debtScope + "، موزعة على " +
+      debtors.length + " عميل: " + debtors.map(function(d){ return d.name; }).join("، ") + ".";
   }
 
   /* مين أكتر واحد عليه فلوس — من المبيعات مش من الاشتراكات */
   if(/(اكتر|أكتر|أكثر).*(عليه|عليهم|مديون|عميل)/.test(q)){
-    if(!f.topDebtors.length) return "مفيش حد عليه باقي دلوقتي، كل المبيعات المسجلة متسددة.";
-    var topD = f.topDebtors[0];
-    return topD.name + " عليه " + money(topD.owed) + "، وهو أكتر واحد." +
-      (f.topDebtors[1] ? " بعده " + f.topDebtors[1].name + " بـ " + money(f.topDebtors[1].owed) + "." : "");
+    if(!debtors.length) return "مفيش حد عليه باقي دلوقتي، كل المبيعات المسجلة متسددة.";
+    var topD = debtors[0];
+    return topD.name + " عليه " + money(topD.owed) + " " + debtScope + "، وهو أكتر واحد." +
+      (debtors[1] ? " بعده " + debtors[1].name + " بـ " + money(debtors[1].owed) + "." : "");
   }
   /* مين عليه فلوس (من غير «أكتر») — قايمة بالأسماء */
   if(/(مين|مين دول|اسماء|قايمة).*(عليه|عليهم|مديون)|عليه فلوس|عليهم فلوس|مديون/.test(q)){
-    if(!f.topDebtors.length) return "محدش عليه فلوس، كله متسدد.";
-    var debtList = f.topDebtors.slice(0, 6).map(function(d){
+    if(!debtors.length) return "محدش عليه فلوس، كله متسدد.";
+    var debtList = debtors.slice(0, 6).map(function(d){
       return d.name + " " + money(d.owed);
     });
-    var restCount = f.topDebtors.length - debtList.length;
-    return "عليهم فلوس: " + debtList.join("، ") +
+    var restCount = debtors.length - debtList.length;
+    return "عليهم فلوس " + debtScope + ": " + debtList.join("، ") +
       (restCount > 0 ? "، وفيه " + restCount + " كمان." : ".") +
-      " الإجمالي " + money(f.topDebtors.reduce(function(a, d){ return a + d.owed; }, 0)) + ".";
+      " الإجمالي " + money(debtTotal) + ".";
   }
 
   /* كام عميل بيدفع وكام لأ */
@@ -1988,4 +2013,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                     }
+         }
