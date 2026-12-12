@@ -1360,6 +1360,187 @@ function priceAnswer(q, customer, platform, account){
   }
   return "سعر إيه؟";
 }
+
+/* ---------- إجابات الأسئلة المفتوحة من الأرقام نفسها ----------
+   كل سؤال بياخد إجابة على قد اللي اتسأل، ومفيش جملة واحدة بترد
+   على كل حاجة. بترجع "" لو السؤال مش من النوع ده. */
+function aiMoneyAnswer(q, range){
+  if(!(typeof financeTotals === "function" &&
+     hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح",
+       "صافي","ايراد","دخل","دخلت","كسبت"]))) return "";
+    /* «الشهر ده» في الفلوس معناها الشهر كله من أوله، مش من النهارده،
+       عشان تتفق مع شاشة المالية. */
+    var finRange;
+    if(hasAny(q, ["الشهر اللي فات","الشهر الماضي","الشهر اللي فاتت"]))
+      finRange = financeRange("last");
+    else if(hasAny(q, ["كل الفتره","كل الفترة","من الاول","من أول","طول الفتره"]))
+      finRange = financeRange("all");
+    else if(hasAny(q, ["الشهر","شهر"]) &&
+            !hasAny(q, ["النهارده","النهاردة","امبارح","يوم"]))
+      finRange = financeRange("month");
+    else if(range && range.from)
+      finRange = { from:range.from, to:range.to, label:range.label || "" };
+    else
+      finRange = financeRange("month");
+    var fin = financeTotals(finRange);
+    var finLabel = finRange.label || "الفترة دي";
+    var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
+    var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
+    var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
+    rememberCtx({ intent:"income", range:finRange });
+    /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
+    var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
+    if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
+      return pick([
+        "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) + " مصروفات من " + money(fin.sales) + " مبيعات.",
+        "طلع لك " + money(fin.profit) + " من " + money(fin.sales) + " مبيعات، والمصروفات كانت " + money(fin.expTotal) + ".",
+        money(fin.profit) + " هو الربح، والمبيعات " + money(fin.sales) + " والمصروفات " + money(fin.expTotal) + "."
+      ]);
+    if(wantsExpNow && !wantsSalesNow)
+      return pick([
+        "مصروفات " + finLabel + " " + money(fin.expTotal) + "، والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".",
+        "صرفت " + money(fin.expTotal) + " في " + finLabel + "، ودخل " + money(fin.sales) + "."
+      ]);
+    return pick([
+      "مبيعات " + finLabel + " " + money(fin.sales) + "، اتدفع منها " + money(fin.paid) + " والباقي على العملاء " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + ".",
+      "بعتها بـ " + money(fin.sales) + " في " + finLabel + "، دخل منهم " + money(fin.paid) + " ولسه " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + "."
+    ]);
+}
+
+function aiSalesRowsAll(){
+  try{ return financeSalesRows(); }catch(e){ return []; }
+}
+function aiOpenAnswer(q){
+  var f = null;
+  try{ f = aiFinanceFacts(); }catch(e){ return ""; }
+  if(!f) return "";
+  var rows = aiSalesRowsAll();
+  function pct(a, b){ return b > 0 ? Math.round((a / b) * 100) : 0; }
+  function cmp(a, b, labelA, labelB, unit){
+    if(a === b) return "مبيعاتك " + labelA + " و" + labelB + " زي بعض: " + money(a) + ".";
+    var better = a > b;
+    return "مبيعات " + (better ? labelA : labelB) + " أعلى: " + money(Math.max(a, b)) +
+      " مقابل " + money(Math.min(a, b)) + "، يعني فرق " + money(Math.abs(a - b)) +
+      (unit || "") + ".";
+  }
+
+  /* إجمالي الفلوس اللي لسه عند العملاء — من المبيعات */
+  if(/(عند العملاء|على العملاء|عليهم|مستحق|لسه عند|لسه على)/.test(q) &&
+     /(فلوس|جنيه|مبلغ|باقي|متبقي|متبقى)/.test(q) &&
+     !/(مين|اكتر|أكتر)/.test(q)){
+    var owedSum = 0, owedWho = [];
+    rows.forEach(function(r){
+      if(r.owed > 0){ owedSum += r.owed; if(owedWho.indexOf(r.customer) < 0) owedWho.push(r.customer); }
+    });
+    if(!owedSum) return "مفيش فلوس متأخرة، كل اللي اتسجل اتدفع.";
+    return "لسه على العملاء " + money(owedSum) + "، موزعة على " +
+      owedWho.length + " عميل: " + owedWho.join("، ") + ".";
+  }
+
+  /* مين أكتر واحد عليه فلوس — من المبيعات مش من الاشتراكات */
+  if(/(اكتر|أكتر|أكثر).*(عليه|عليهم|مديون|عميل)/.test(q)){
+    if(!f.topDebtors.length) return "مفيش حد عليه باقي دلوقتي، كل المبيعات المسجلة متسددة.";
+    var topD = f.topDebtors[0];
+    return topD.name + " عليه " + money(topD.owed) + "، وهو أكتر واحد." +
+      (f.topDebtors[1] ? " بعده " + f.topDebtors[1].name + " بـ " + money(f.topDebtors[1].owed) + "." : "");
+  }
+  /* مين عليه فلوس (من غير «أكتر») — قايمة بالأسماء */
+  if(/(مين|مين دول|اسماء|قايمة).*(عليه|عليهم|مديون)|عليه فلوس|عليهم فلوس|مديون/.test(q)){
+    if(!f.topDebtors.length) return "محدش عليه فلوس، كله متسدد.";
+    var debtList = f.topDebtors.slice(0, 6).map(function(d){
+      return d.name + " " + money(d.owed);
+    });
+    var restCount = f.topDebtors.length - debtList.length;
+    return "عليهم فلوس: " + debtList.join("، ") +
+      (restCount > 0 ? "، وفيه " + restCount + " كمان." : ".") +
+      " الإجمالي " + money(f.topDebtors.reduce(function(a, d){ return a + d.owed; }, 0)) + ".";
+  }
+
+  /* كام عميل بيدفع وكام لأ */
+  if(/كام عميل.*(بيدفع|مدفع|دفع)|(بيدفع|مدفع).*كام عميل|كام واحد دفع/.test(q)){
+    var names = {}, paidNames = {};
+    rows.forEach(function(r){
+      if(!r.customer) return;
+      names[r.customer] = true;
+      if(r.paid > 0) paidNames[r.customer] = true;
+    });
+    var total = Object.keys(names).length;
+    var paidCount = Object.keys(paidNames).length;
+    if(!total) return "لسه مفيش مبيعات مسجلة بأسماء عملاء.";
+    return "من " + total + " عميل عليهم مبيعات، " + paidCount + " دفعوا، و" +
+      (total - paidCount) + " لسه مدفعوش حاجة.";
+  }
+
+  /* المتوسط */
+  if(/متوسط|المعدل|في المتوسط/.test(q)){
+    var byName = {};
+    rows.forEach(function(r){
+      if(!r.customer) return;
+      byName[r.customer] = byName[r.customer] || { paid:0, amount:0 };
+      byName[r.customer].paid += r.paid;
+      byName[r.customer].amount += r.amount;
+    });
+    var keys = Object.keys(byName);
+    if(!keys.length) return "لسه مفيش مبيعات مسجلة، فمفيش متوسط أحسبه.";
+    var sumPaid = 0, sumAmount = 0;
+    keys.forEach(function(k){ sumPaid += byName[k].paid; sumAmount += byName[k].amount; });
+    return "المتوسط اللي بيدفعه العميل " + money(Math.round(sumPaid / keys.length)) +
+      "، ومتوسط قيمة البيع نفسه " + money(Math.round(sumAmount / keys.length)) +
+      " على " + keys.length + " عميل.";
+  }
+
+  /* أكبر بند مصروفات */
+  if(/(اكتر|أكتر).*(صرفت|مصروف|بند)|صرفت اكتر|فين.*صرفت/.test(q)){
+    if(!f.topExpense) return "مفيش مصروفات مسجلة الشهر ده.";
+    return "أكتر حاجة صرفت فيها الشهر ده " + f.topExpense.name + " بـ " +
+      money(f.topExpense.amount) + "، من إجمالي " + money(f.month.expenses) + " مصروفات.";
+  }
+
+  /* مقارنة أسبوع أو شهر */
+  if(/الاسبوع|الأسبوع/.test(q) && /(احسن|أحسن|افضل|أفضل|ولا|مقارنه|مقارنة)/.test(q))
+    return cmp(f.thisWeek.sales, f.lastWeek.sales, "الأسبوع ده", "الأسبوع اللي فات");
+  if(/(الشهر ده|الشهر دا).*(احسن|أحسن|افضل|أفضل).*(اللي فات|الماضي)|(احسن|أحسن) من الشهر/.test(q)){
+    var diff = f.month.profit - f.lastMonth.profit;
+    if(f.month.profit === f.lastMonth.profit)
+      return "الربح زي الشهر اللي فات: " + money(f.month.profit) + ".";
+    return "الربح " + (diff > 0 ? "أعلى" : "أقل") + " من الشهر اللي فات بـ " +
+      money(Math.abs(diff)) + ": " + money(f.month.profit) + " مقابل " + money(f.lastMonth.profit) + ".";
+  }
+
+  /* مين بيدفع أكتر */
+  if(/بيدفع اكتر|بيدفع أكتر|اكتر واحد بيدفع|أكتر واحد بيدفع/.test(q)){
+    if(!f.topPayer) return "لسه مفيش حد دفع حاجة الشهر ده.";
+    return f.topPayer.name + " بيدفع أكتر: " + money(f.topPayer.paid) + " الشهر ده.";
+  }
+
+  /* أكتر خدمة بتبيعها */
+  if(/(اكتر|أكتر).*(خدمه|خدمة|باقه|باقة|بتبيع|منتج)/.test(q)){
+    var byService = {};
+    rows.forEach(function(r){
+      var k = r.service || "غير محدد";
+      byService[k] = (byService[k] || 0) + r.amount;
+    });
+    var sk = Object.keys(byService).sort(function(a,b){ return byService[b] - byService[a]; });
+    if(!sk.length) return "لسه مفيش مبيعات مسجلة عشان أعرف الأكثر.";
+    return "أكتر حاجة بتبيعها " + sk[0] + " بـ " + money(byService[sk[0]]) +
+      (sk[1] ? "، وبعدها " + sk[1] + " بـ " + money(byService[sk[1]]) : "") + ".";
+  }
+
+  /* كسبان ولا خسران */
+  if(/كسبان|خسران|ربحان|خسرت/.test(q)){
+    var p = f.month.profit;
+    return p >= 0
+      ? "كسبان " + money(p) + " الشهر ده، بعد " + money(f.month.sales) + " مبيعات و" + money(f.month.expenses) + " مصروفات."
+      : "خسران " + money(Math.abs(p)) + " الشهر ده، لأن المصروفات " + money(f.month.expenses) + " أكتر من المبيعات " + money(f.month.sales) + ".";
+  }
+
+  /* نسبة التحصيل */
+  if(/نسبه|نسبة/.test(q) && /تحصيل|دفع/.test(q)){
+    return "حصّلت " + pct(f.month.paid, f.month.sales) + "% من مبيعات الشهر: " +
+      money(f.month.paid) + " من " + money(f.month.sales) + ".";
+  }
+  return "";
+}
 function chatHelp(){
   /* مفيش «مش فاهم» كرد عام: بنقول اللي فهمناه ونسأل حاجة محددة. */
   var f = null;
@@ -1399,6 +1580,14 @@ function answerQuestion(raw){
   var range = parseChatDate(q);
   if(range && range.invalid)
     return "التاريخ ده مش مظبوط.";
+
+  /* الفلوس والأسئلة المفتوحة بتتجاوب قبل أي مسار تاني، عشان
+     «كام مصروفات النهارده» و«مين عليه فلوس» ميتجاوبوش من قوالب
+     الاشتراكات القديمة. */
+  var moneyAns = aiMoneyAnswer(q, range);
+  if(moneyAns) return moneyAns;
+  var openAnsEarly = aiOpenAnswer(q);
+  if(openAnsEarly) return openAnsEarly;
 
   var tokens = q.split(" ");
   var wantsCount = hasAny(q, ["كام","عدد","قد ايه"]);
@@ -1466,49 +1655,6 @@ function answerQuestion(raw){
     return "رقم مين؟";
   }
 
-  /* الفلوس: من نفس حساب شاشة المالية بالظبط (مبيعات − مصروفات = ربح) */
-  if(typeof financeTotals === "function" &&
-     hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح",
-       "صافي","ايراد","دخل","دخلت","كسبت"])){
-    /* «الشهر ده» في الفلوس معناها الشهر كله من أوله، مش من النهارده،
-       عشان تتفق مع شاشة المالية. */
-    var finRange;
-    if(hasAny(q, ["الشهر اللي فات","الشهر الماضي","الشهر اللي فاتت"]))
-      finRange = financeRange("last");
-    else if(hasAny(q, ["كل الفتره","كل الفترة","من الاول","من أول","طول الفتره"]))
-      finRange = financeRange("all");
-    else if(hasAny(q, ["الشهر","شهر"]) &&
-            !hasAny(q, ["النهارده","النهاردة","امبارح","يوم"]))
-      finRange = financeRange("month");
-    else if(range && range.from)
-      finRange = { from:range.from, to:range.to, label:range.label || "" };
-    else
-      finRange = financeRange("month");
-    var fin = financeTotals(finRange);
-    var finLabel = finRange.label || "الفترة دي";
-    var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
-    var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
-    var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
-    rememberCtx({ intent:"income", range:finRange });
-    /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
-    var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
-    if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
-      return pick([
-        "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) + " مصروفات من " + money(fin.sales) + " مبيعات.",
-        "طلع لك " + money(fin.profit) + " من " + money(fin.sales) + " مبيعات، والمصروفات كانت " + money(fin.expTotal) + ".",
-        money(fin.profit) + " هو الربح، والمبيعات " + money(fin.sales) + " والمصروفات " + money(fin.expTotal) + "."
-      ]);
-    if(wantsExpNow && !wantsSalesNow)
-      return pick([
-        "مصروفات " + finLabel + " " + money(fin.expTotal) + "، والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".",
-        "صرفت " + money(fin.expTotal) + " في " + finLabel + "، ودخل " + money(fin.sales) + "."
-      ]);
-    return pick([
-      "مبيعات " + finLabel + " " + money(fin.sales) + "، اتدفع منها " + money(fin.paid) + " والباقي على العملاء " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + ".",
-      "بعتها بـ " + money(fin.sales) + " في " + finLabel + "، دخل منهم " + money(fin.paid) + " ولسه " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + "."
-    ]);
-  }
-
   /* دخل / مبيعات */
   if(hasAny(q, ["دخل","دخلت","مبيعات","كسبت","مكسب","ايراد","ارباح","ربح",
       "جبت كام","عملت كام","جالي كام","قبضت","حصلت كام","هكسب","اكسب كام"])){
@@ -1516,6 +1662,7 @@ function answerQuestion(raw){
     rememberCtx({ intent:"income", range:iRange || null });
     return incomeAnswer(q, iRange || null);
   }
+
 
   /* اللي مدفعوش */
   if(unpaidWords){
@@ -1647,6 +1794,9 @@ function answerQuestion(raw){
   if(account) return accountInfoAnswer(account);
   if(platform) return onPlatformAnswer(platform);
 
-  /* مفيش رد عام زي «مش فاهم»: بنسأل سؤال محدد يوضّح المطلوب. */
+  /* أسئلة مفتوحة: بنحسبها من الأرقام ونرد عليها، ولو مش من النوع
+     ده بنسأل سؤال محدد بدل أي رد عام. */
+  var openAns = aiOpenAnswer(q);
+  if(openAns) return openAns;
   return chatHelp();
 }
