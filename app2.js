@@ -294,13 +294,28 @@ function buildAiDataSummary(question){
           s.end || "", num(s.price), num(s.cost), num(s.paid), remain, st,
           acc ? acc.name : "", shortNote(s.notes)] };
     });
-  tot.monthRemain = Math.max(0, tot.monthSales - tot.monthPaid);
-  tot.monthExpenses = (state.expenses || []).reduce(function(sum, e){
-    return e.date && e.date >= monthFirst && e.date <= monthLast
-      ? sum + num(e.amount != null ? e.amount :
-          (e.cost != null ? e.cost : e.price)) : sum;
-  }, 0);
-  tot.monthProfit = tot.monthSales - tot.monthCost - tot.monthExpenses;
+  /* الفلوس كلها من نفس الحساب اللي الشاشات بتستخدمه، عشان رقم
+     البوت ورقم شاشة المالية ميتعارضوش أبداً. */
+  var fin = null;
+  try{
+    fin = financeTotals({ from: monthFirst, to: monthLast, label: "الشهر ده" });
+  }catch(e){ fin = null; }
+  if(fin){
+    tot.monthSales = fin.sales;
+    tot.monthPaid = fin.paid;
+    tot.monthRemain = fin.owed;
+    tot.monthExpenses = fin.expTotal;
+    tot.monthProfit = fin.profit;
+  } else {
+    tot.monthRemain = Math.max(0, tot.monthSales - tot.monthPaid);
+    tot.monthExpenses = (state.expenses || []).reduce(function(sum, e){
+      return e.date && e.date >= monthFirst && e.date <= monthLast
+        ? sum + num(e.amount != null ? e.amount :
+            (e.cost != null ? e.cost : e.price)) : sum;
+    }, 0);
+    tot.monthProfit = tot.monthSales - tot.monthExpenses;
+  }
+  tot.monthOwed = tot.monthRemain;
   var expList = (state.expenses || []).map(function(e){
     return { date:e.date || "", row:[e.title || e.name || "", e.category || "", e.date || "",
       num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price)),
@@ -341,12 +356,18 @@ function buildAiDataSummary(question){
     expList.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; })
       .slice(0, 20).forEach(function(e){ expRows.push(e.row); });
   }
+  var saleList = (state.sales || []).slice().sort(function(a,b){
+    return (a.date || "") < (b.date || "") ? 1 : -1;
+  }).map(function(x){
+    return [x.customerName || "", x.service || "", x.date || "",
+      num(x.amount), num(x.paid)];
+  });
   var out = {
     t: today,
     cur: (state.settings && state.settings.currency) || "جنيه",
     tot: tot,
     n: { cust: custList.length, acc: accList.length, sub: subList.length,
-      hist: histList.length, exp: expList.length },
+      hist: histList.length, exp: expList.length, sale: saleList.length },
     plat: platList
   };
   /* الأجزاء الفاضية مبتتبعتش خالص عشان الطلب يفضل صغير. */
@@ -355,6 +376,7 @@ function buildAiDataSummary(question){
   if(subRows.length) out.sub = subRows;
   if(histRows.length) out.hist = histRows;
   if(expRows.length) out.exp = expRows;
+  if(saleList.length && (wants.money || matchedAny)) out.sale = saleList.slice(0, 30);
   return out;
 }
 /* آخر سؤال ورد قبله للسياق (عشان «وطب بكره؟» تتفهم) + السؤال الحالي،
@@ -421,6 +443,7 @@ function buildAiInstruction(modeOverride, question){
     "cancel_subscription{customer,platform} أو delete_subscription{customer,platform} أو " +
     "renew_subscription{customer,platform,months,days,end,price,paidFull,paidAmount} أو " +
     "record_payment{customer,platform,amount} أو " +
+    "add_sale{customer,service,amount,paidAmount,date} أو sale_payment{customer,service,amount} أو " +
     "add_platform{name,planName,price,cost,months,days,seats} أو edit_platform{platform,newName,active} أو " +
     "delete_platform{platform} أو add_plan{platform,name,price,cost,months,days,seats} أو " +
     "edit_plan{platform,plan,newName,price,cost,months,days,seats} أو delete_plan{platform,plan}. " +
@@ -436,6 +459,8 @@ function buildAiInstruction(modeOverride, question){
     "التواريخ بصيغة YYYY-MM-DD واحسب النسبي منها من t، والمدة months أو days. " +
     "لو معلومة أساسية ناقصة (اسم العميل أو المنصة أو مبلغ الدفع أو تاريخ انتهاء الحساب الرئيسي أو إيه اللي هيتعدّل بالظبط) " +
     "أو الهدف ملتبس بين أكتر من حد أو مش موجود، اسأل سؤال واحد قصير ومتطلعش ACTION ومتخمّنش. " +
+    "add_sale لتسجيل بيع جديد (الخدمة أو الباقة في service، والمبلغ في amount، والمدفوع في paidAmount، والتاريخ في date أو null يعني النهارده)، " +
+    "وsale_payment لتسجيل دفعة على بيع موجود. " +
     "الأسئلة والاستفسارات رد نصي عادي من غير ACTION أبداً، ومتقولش إنك نفّذت حاجة: التطبيق هيعرض على المستخدم تأكيد قبل التنفيذ.\n" +
     "البيانات اللي تحت متختارة على قد السؤال مش كل قاعدة البيانات: الإجماليات الكاملة في tot، " +
     "والأعداد الكاملة لكل حاجة في n (عملاء وحسابات واشتراكات وسجل ومصروفات)، " +
@@ -458,7 +483,8 @@ function buildAiInstruction(modeOverride, question){
     "tot={cust:كل العملاء،acc:كل الحسابات الرئيسية،subActive:اشتراكات شغالة،subExpired:منتهية،" +
     "subCancelled:ملغية،monthSales:مبيعات الشهر ده،monthPaid:المدفوع منها،monthRemain:متبقي الشهر،" +
     "monthCount:عدد اشتراكات وتجديدات الشهر،monthCost:تكاليف اشتراكات الشهر،" +
-    "monthExpenses:مصروفات الشهر،monthProfit:مكسب الشهر (مبيعات ناقص تكاليف ومصروفات)،" +
+    "monthExpenses:مصروفات الشهر،monthProfit:الربح (المبيعات ناقص المصروفات، نفس رقم شاشة المالية)،" +
+    "monthOwed:الباقي على العملاء في الفترة،" +
     "totalRemain:كل المتبقي على العملاء،" +
     "expiring7:اشتراكات بتخلص خلال 7 أيام،accExpiring7:حسابات رئيسية بتخلص خلال 7 أيام،freeSeats:كل الأماكن الفاضية}، " +
     "plat=المنصات وخططها [[منصة،نشطة 1 أو لا 0،[[خطة،مدة،سعر،تكلفة،أماكن]]]]، " +
@@ -467,6 +493,7 @@ function buildAiInstruction(modeOverride, question){
     "sub=الاشتراكات اللي ليهم علاقة بالسؤال [[عميل،منصة،خطة،بداية،انتهاء،سعر،تكلفة،مدفوع،متبقي،حالة،حساب رئيسي،ملاحظة]]، " +
     "hist=سجل الإنشاء والتجديد والدفع [[عميل،منصة،تاريخ،نوع،سعر،تكلفة،مدفوع]] (بيتبعت لأسئلة الفلوس والتجديد)، " +
     "exp=المصروفات المسجلة [[عنوان،تصنيف،تاريخ،مبلغ،ملاحظة]] ولو فاضية يبقى مفيش مصروفات مسجلة. " +
+    "sale=المبيعات المسجلة بإيده [[عميل،خدمة،تاريخ،مبلغ،مدفوع]] (مبيعات الاشتراكات في sub وhist)، " +
     "القيمة الفاضية أو null يعني مش مسجلة، مش يعني السجل مش موجود.\n" +
     JSON.stringify(buildAiDataSummary(question || aiQuestionText()))
   );
@@ -873,6 +900,7 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
+  add_sale:1, sale_payment:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 var AI_ACTION_ERROR_TEXT = "معلش، الرد جه بصيغة مش مفهومة ومقدرتش أنفّذ الأمر بأمان. " +
