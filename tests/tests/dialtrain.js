@@ -152,6 +152,43 @@ const DIALOGUES = [
     { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' },
     { q: 'وايه أكتر حاجة صرفت فيها', exp: 'text' }
   ] },
+  { id: 'T29', name: 'دفعة ملغية وبعدين تاني', turns: [
+    { q: 'خالد دفع ٣٠٠', exp: 'card', act: 'cancel' },
+    { q: 'وكمان كام عميل عندي', exp: 'num:customers' },
+    { q: 'وباقي عليه كام', exp: 'num:owedKhaled' },
+    { q: 'تمام سجّل الدفعة', exp: 'card', act: 'confirm' }
+  ] },
+  { id: 'T30', name: 'اسم دلع مش موجود', turns: [
+    { q: 'أبو حمزة عليه كام', exp: 'text' },
+    { q: 'قصدي خالد', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T31', name: 'يغيّر رأيه مرتين', turns: [
+    { q: 'سجل بيع لسارة شاهد ٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٣٥٠', exp: 'card', act: 'cancel' },
+    { q: 'خلاص سيبها', exp: 'text' },
+    { q: 'باقي على سارة كام', exp: 'text' }
+  ] },
+  { id: 'T32', name: 'تصحيح وسؤال في رسالة', turns: [
+    { q: 'سجل بيع لسارة شاهد ٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٣٥٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام إجمالي المبيعات', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T33', name: 'رجوع لموضوع قديم', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'نرجع لخالد: دفع كام', exp: 'text' }
+  ] },
+  { id: 'T34', name: 'تلات نوايا في جملة', turns: [
+    { q: 'سجل مصروف نت ٦٠ وقولي كام مكسبي النهارده', exp: 'text' },
+    { q: 'وكام مصروفاتي بعد اللي سجلته', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T35', name: 'حذف عميل وبعدين عدد', turns: [
+    { q: 'امسح خالد', exp: 'card', act: 'cancel' },
+    { q: 'كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T36', name: 'كلام كتير وآخره سؤال', turns: [
+    { q: 'بص يا سيدي أنا النهارده صرفت كتير وحاسس إني مش عارف أوصل لحاجة ومش فاضي أقعد أحسب، المهم قولي كام مكسبي النهارده', exp: 'num:profitToday' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
