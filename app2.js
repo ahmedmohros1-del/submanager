@@ -2037,9 +2037,60 @@ function aiEmitAction(act){
   processBotReply(msg, "[[ACTION]]" + JSON.stringify(act) + "[[/ACTION]]");
   renderChatMessages();
 }
+/* الرد القصير على سؤال: بنشيل آخر رقم من كلامه القديم ونحط الجديد،
+   أو بنضيف الرد على نفس الجملة لو مفيش رقم. */
+function aiMergeAskAnswer(prev, answer){
+  prev = String(prev || "").trim();
+  answer = String(answer || "").trim();
+  if(!prev || !answer) return prev || answer;
+  var aNum = answer.match(/(\d{2,6})/);
+  if(aNum){
+    var hadNum = /\d{2,6}/.test(prev);
+    if(hadNum) return prev.replace(/(\d{2,6})(?![\s\S]*\d{2,6})/, aNum[1]);
+    return prev + " " + aNum[1];
+  }
+  return prev + " " + answer;
+}
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* تصحيح بطاقة اتلغت: «لا خليها ٤٥٠» يرجّع نفس البطاقة بالمبلغ الجديد */
+  var corr = q.match(/^(?:لا|لأ|لاء)?\s*(?:خليها|خليه|خليهم|خلي|خليها)\s*(\d{2,6})$/);
+  if(corr){
+    var lastCancelled = null;
+    for(var li = chatMessages.length - 1; li >= 0; li--){
+      var lm = chatMessages[li];
+      if(lm && lm.action && lm.actionState === "cancelled" && lm.rawAction){ lastCancelled = lm; break; }
+    }
+    if(lastCancelled){
+      var fixed = JSON.parse(JSON.stringify(lastCancelled.rawAction));
+      var nv = parseInt(corr[1], 10);
+      if(fixed.amount != null) fixed.amount = nv;
+      else if(fixed.price != null) fixed.price = nv;
+      else fixed.amount = nv;
+      if(fixed.paidAmount != null && num(fixed.paidAmount) > nv) fixed.paidAmount = nv;
+      var cm2 = { who:"bot", text:"" };
+      chatMessages.push(cm2);
+      processBotReply(cm2, "[[ACTION]]" + JSON.stringify(fixed) + "[[/ACTION]]");
+      renderChatMessages();
+      return true;
+    }
+  }
+  /* «طب سجلها دلوقتي» بعد ما بطاقة اتلغت: نرجّع نفس البطاقة للتأكيد */
+  if(/^(طب\s+)?(سجلها|سجلها دلوقتي|نفذها|نفّذها|اعملها|رجّعها|ارجعها)(\s|$)/.test(q)){
+    var cn = null;
+    for(var ci = chatMessages.length - 1; ci >= 0; ci--){
+      var cm = chatMessages[ci];
+      if(cm && cm.action && cm.actionState === "cancelled" && cm.rawAction){ cn = cm; break; }
+    }
+    if(cn){
+      var pm = { who:"bot", text:"" };
+      chatMessages.push(pm);
+      processBotReply(pm, "[[ACTION]]" + JSON.stringify(cn.rawAction) + "[[/ACTION]]");
+      renderChatMessages();
+      return true;
+    }
+  }
   /* «لو» سؤال افتراضي، و«كام/مين/ايه» أسئلة: مكانها الإجابة مش الأمر */
   if(/^(لو|اذا|إذا)(\s|$)/.test(q)) return false;
   if(/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)) return false;
@@ -2598,6 +2649,21 @@ function sendChat(text){
     aiSayBot(chatGreetingReply(qNorm), "greeting");
     if(input) input.focus();
     return;
+  }
+  /* رد قصير على سؤال البوت: بنكمّل نفس الأمر. مفيش داعي نبدأ من الأول
+     ولا نعرض قائمة المساعدة على «لا خليها ٤٥٠» أو «مده شهر». */
+  if(typeof chatAsk !== "undefined" && chatAsk && text.split(/\s+/).length <= 5 &&
+     !/^(تمام|ماشي|خلاص|لا|لأ|ايوه|أيوه|اه|شكرا|شكراً|الغيه|ألغيه|بلاش|سيبه)$/.test(qNorm) &&
+     /\d|شهر|شهور|سنه|سنة|اسبوع|أسبوع|يوم|ساعه|ساعة/.test(qNorm)){
+    var mergedAsk = aiMergeAskAnswer(chatAsk.userText, text);
+    var askSaved = chatAsk;
+    chatAsk = null;
+    if(mergedAsk !== askSaved.userText &&
+       (aiTryLocalAction(mergedAsk) || aiCompoundAddRun(mergedAsk))){
+      if(input) input.focus();
+      return;
+    }
+    chatAsk = askSaved;
   }
   var hasKeyNow = !!(aiKey() || groqKey());
   var midPending = (typeof aiPendingAdd !== "undefined" && !!aiPendingAdd) ||
