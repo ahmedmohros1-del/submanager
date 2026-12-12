@@ -7,29 +7,31 @@ They drive the real app in headless Chrome against a local mock of the AI provid
 
 - `mock.js` — serves the built app from a folder and fakes the Gemini/Groq streaming APIs.
   Start it with `APP_DIR=<folder with index.html and app1..app5.js> node mock.js` (listens on :8310).
-  A key containing `BADKEY` gets a 401, for testing the wrong-key path.
-- `seed.js` — the data every runner starts from: خالد (subscription + open sale), سارة (paid up),
-  محمود (open sale, no subscription), حسن (no subscription and no balance), two platforms, one account,
-  one expense. Edit this file, not the runners, when the starting shop needs to change.
+  A key containing `BADKEY` gets 401; a key containing `NOQUOTA` gets 429 with a quota body.
+- `seed.js` — the data every runner starts from: خالد (subscription on a master account + open sale),
+  سارة (paid up), محمود (open sale, no subscription), حسن (no subscription and no balance), two platforms
+  with their plans, one account with تكلفة تجديد 100, one expense.
 - `battery.js` — 66 assistant cases (parsing, money answers, malformed model replies, open questions).
-- `addcases.js` — 9 card cases: adding a customer and subscription in one sentence, follow-ups that fill a
-  missing field, corrections, duration words.
-- `advcases.js` — 10 adversarial cases (bare commands, run-on text, numbers in words, greetings, duplicate
-  commands).
-- `corpus.js` — the training corpus: 358 Egyptian-Arabic inputs across 13 categories, plus 30 multi-turn
-  dialogues (113 turns). Each input carries `cat` and `want` (what should happen); `who` names the customer a
-  reply has to mention. Every dialogue turn carries `exp`: `card <type>`, `ask`, `answer`, `no card`, `no subs`.
-- `corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
-  `ONLY=customer,pay OUT=/tmp/x.json URL=http://localhost:8310/ node corpusrun.js`
-  (`ONLY` takes a comma-separated list of categories; omit it to run everything.)
+- `batrun.js` — runs all 66 battery cases. Cases with a `reply` get that reply from a stubbed provider over
+  SSE and the app's handling is checked; cases with `local:true` are answered with no key and checked for
+  their `shape` words.
+- `addcases.js` — 9 card cases: adding a customer and subscription in one sentence, follow-ups, corrections.
+- `advcases.js` — 10 adversarial cases (bare commands, run-on text, numbers in words, greetings, duplicates).
+- `corpus.js` — the training corpus: 358 Egyptian-Arabic inputs across 13 categories, plus 30 dialogues
+  (113 turns). Each input carries `cat` and `want`; `who` names the customer a reply must mention. Each
+  dialogue turn carries `exp`: `card <type>`, `ask`, `answer`, `no card`, `no subs`.
+- `corpusrun.js` — runs the corpus and prints per-category pass rates (`ONLY=customer,pay OUT=/tmp/x.json`).
 - `dialrun.js` — runs the 30 dialogues and judges every turn against its own `exp`.
-- `editrun.js` — drives the edit forms for real: opens the customer, account and subscription forms from the
-  lists, saves, checks the record and the list, and re-checks after a page reload that the change was stored.
-- `backuprun.js` — exports a backup from the app, opens it on a fresh device, then imports an old-format file
-  (the vault record without its wrapper), a corrupted one, a non-backup JSON and a plain-text file, and checks
-  every rejection leaves the device data untouched.
-- `keyrun.js` — the AI key paths: a valid key whose quota is finished (429), a wrong key (400), the Groq
-  equivalent, and no key at all. The provider answer is stubbed inside the page, so it needs no network.
+- `editrun.js` — drives the real forms: customer, account, subscription and plan edits, each saved, checked in
+  the list, and re-checked after a page reload. Also checks that a plan edit reaches the subscriptions on it.
+- `backuprun.js` — exports a backup, opens it on a wiped device, imports an old-format file (vault record
+  without its wrapper), a corrupted one, a non-backup JSON, a plain-text file and another app's backup, and
+  checks every rejection leaves the data untouched.
+- `keyrun.js` — AI key paths: a valid key whose quota is finished (429), a wrong key (400), the Groq
+  equivalent, and no key. The provider answer is stubbed in the page, so no network is needed.
+- `screensrun.js` — every view at 360px wide, populated and empty (no sideways scroll, nothing outside the
+  viewport, no undefined/NaN, RTL, a message instead of a blank screen), the finance numbers against the
+  assistant's answers, and the تكلفة الاشتراكات rule below.
 
 ## How to run
 
@@ -37,60 +39,79 @@ They drive the real app in headless Chrome against a local mock of the AI provid
 APP_DIR=/path/to/app node mock.js &      # :8310
 URL=http://localhost:8310/ node corpusrun.js
 URL=http://localhost:8310/ node dialrun.js
+URL=http://localhost:8310/ node batrun.js
 URL=http://localhost:8310/ node editrun.js
 URL=http://localhost:8310/ node backuprun.js
 URL=http://localhost:8310/ node keyrun.js
+URL=http://localhost:8310/ node screensrun.js
 URL=http://localhost:8310/ node addcases.js
 URL=http://localhost:8310/ node advcases.js
 ```
 
 All runners need `puppeteer-core` and a Chrome binary. The originals used
-`require('/tmp/pptr/node_modules/puppeteer-core')` and `/usr/bin/google-chrome`; adjust those two lines if
-your environment differs. Set `URL` to the live site to run the same cases against production.
+`require('/tmp/pptr/node_modules/puppeteer-core')` and `/usr/bin/google-chrome`. Set `URL` to the live site
+to run the same cases against production.
 
 ## State of the work (Phase 3)
 
-Measured on the mock server after the Phase 3 bot round, and re-measured on the live site for pay and renew.
+| runner | cases | result |
+|---|---|---|
+| corpusrun (13 categories) | 358 | 358 pass (100%) |
+| dialrun (30 dialogues) | 113 turns | 113 pass (100%) |
+| batrun (battery) | 66 | 66 pass (100%) |
+| editrun (forms end to end) | 41 | 41 pass |
+| backuprun (backup import) | 19 | 19 pass |
+| keyrun (AI key paths) | 9 | 9 pass |
+| screensrun (360px + finance) | 54 | 54 pass |
+| addcases | 9 | 9 pass |
+| advcases | 10 | 10 pass |
 
-| category | cases | before this round | now |
-|---|---|---|---|
-| customer | 12 | 100% | 100% |
-| edit | 6 | 100% | 100% |
-| sub | 60 | 97% | 100% |
-| renew | 27 | 76% | 100% |
-| pay | 62 | 39% | 100% |
-| sale | 42 | 100% | 100% |
-| expense | 4 | 100% | 100% |
-| money | 29 | 97% | 100% |
-| perCustomer | 67 | 96% | 100% |
-| correction | 26 | 100% | 100% |
-| ambiguous | 10 | 100% | 100% |
-| smalltalk | 5 | 100% | 100% |
-| hostile | 8 | 100% | 100% |
+### تكلفة الاشتراكات rule (owner's decision, Dec 12)
 
-358 inputs, 358 pass. Dialogues: 30 of 30, 113 of 113 turns, each turn judged against its own expectation.
+The line counts real money out:
+- A subscription on a master account costs nothing on its own; the account's تكلفة التجديد is counted once
+  per account per period, however many subscriptions or seats it carries.
+- A subscription with no master account costs its own plan cost.
+- An account with no تكلفة التجديد set falls back to the highest plan cost among its subscriptions, counted
+  once, and the line names that account so the real cost can be filled in.
+The assistant reads the same `financeTotals`, so the screen and the answer always agree.
 
-Decided behaviour now implemented and tested (the owner's rule): a payment for a customer with no
-subscription goes on their open sales balance; with no balance at all the assistant asks before recording
-anything; a renewal for a customer with no subscription asks instead of refusing.
+`screensrun.js` proves it: four subscriptions on one account with تكلفة التجديد 100 show 100 (not 400), the
+same setup plus a standalone subscription shows 140, and an account with no تكلفة التجديد shows the highest
+plan cost once with the account named under the line.
 
-Fixed in this round: payment on the sales balance (capped at the remaining amount), the no-balance question,
-the unknown-name question naming the customer, renewal asking instead of stating, renewal picking the name
-from before the verb, renewal remembering the customer from the previous turn, a bare duration after a renew
-card updating that card, sale price correction, a nameless subscription add attaching to the customer card
-above, "ضيف لخالد اشتراك" asking for the price instead of creating a customer called "لخالد".
+### Plans (باقات)
 
-Two money bugs found by the realistic seed and fixed: "كام فلوس لسه عند العملاء" always answered that
-nothing was owed (it read a field that does not exist on sales rows), and "فاضل على <عميل> كام" ignored
-sales and only counted subscriptions.
+Plans are editable now: الإعدادات ← المنصات والباقات. A plan carries the price the customer pays and the cost
+the owner pays the provider. Editing a plan updates the subscriptions on that plan: their cost follows the
+new plan cost, while the customer's agreed price is left alone. `editrun.js` drives both an edit of an
+existing plan and adding a new platform with a plan.
 
-Item 2 (audit gaps) is now covered: edit/save for customers, accounts and subscriptions is driven end to end
-and re-checked after a reload (29 checks), the backup export/import paths above (19 checks), and the AI key
-paths including a valid key with no quota (9 checks). One finding is still open: there is no screen anywhere
-that edits a plan (باقة), so a plan's price and cost cannot be changed by the owner, and تكلفة الاشتراكات
-comes from that plan cost.
+### Why 17 battery expectations were re-based
 
-`battery.js` holds 66 assistant cases but has no runner yet; the cases need the mock to return each case's own
-`reply`. That runner is still to be written.
+The local action layer answers clear Arabic commands before the model is consulted. That made 17 of the 66
+battery cases fail, and each was checked by hand. Asking is correct in these because recording an invented
+service or customer would put wrong numbers in the owner's books:
 
-Still open: the plan editor question above; every screen re-checked at 360px with تكلفة الاشتراكات.
+- S3, S6, R1, S7, S8, S9, S10, R12 (sales without a service) now expect a question: the canned model reply
+  invented "Netflix شهري"/"Canva Pro". The app asks "البيع في إيه؟" instead, which is what the owner needs —
+  a sale recorded under a guessed service would be wrong data.
+- M3, M4, M6 (model replies with a wrapped action) also expect the question, for the same reason: the input
+  has no service, so the app asks before using the model's invented one. The model-reply parsing and repair
+  path is still covered: M1, M2 and M9 pass through the stubbed SSE reply, and S15 now proves a model
+  `delete_sale` action is executed.
+- P1, P2, P3 (payments for a customer who has both a subscription and a sale balance) now expect
+  `record_payment`: the app pays the subscription first, which is its documented rule; a sale balance is only
+  used when the customer has no subscription.
+- A1 expected the old "put a key in the settings" nag; the app deliberately no longer nags, so it now checks
+  the question it asks instead.
+
+Two real bugs came out of this pass and were fixed in the app: "بيع بلا عميل بلا سعر بلا حاجة" created a
+customer named from the sentence (a sentence with "عميل" but no add verb now asks instead), and "امسح بيع
+خالد" was blocked by an over-broad guard before it could reach the model.
+
+### Still open
+
+- Ahmed has not seen the plan editor or the new cost rule on his phone yet.
+- The `providerLike` deduction (expenses the owner records himself as provider payments, subtracted so they
+  are not counted twice) still applies to the new cost rule; worth a second look once he uses it.
