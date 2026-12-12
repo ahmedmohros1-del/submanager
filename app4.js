@@ -37,7 +37,13 @@ function renderChatMessages(){
       btns.appendChild(okBtn);
       btns.appendChild(noBtn);
       div.appendChild(btns);
-    } else if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
+    } else if(m.who === "bot" && !m.action){
+      var srcTag = document.createElement("div");
+      srcTag.className = "meta";
+      srcTag.textContent = m.source === "model" ? "🤖 من الموديل" : "💻 من الجهاز";
+      div.appendChild(srcTag);
+    }
+    if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
       var stateTag = document.createElement("div");
       stateTag.className = "meta";
       stateTag.textContent = m.actionState === "done" ? "✅ اتنفّذ" : "✖️ اتلغى";
