@@ -56,9 +56,8 @@ function groqSmartModel(){
   return m || GROQ_SMART_MODEL;
 }
 function groqModel(){ return aiMode() === "smart" ? groqSmartModel() : groqFastModel(); }
-function aiMode(){
-  return state && state.settings && state.settings.aiMode === "smart" ? "smart" : "fast";
-}
+/* مسار واحد بس: مفيش وضع «ذكي» تاني، كل حاجة بتمشي على النموذج السريع. */
+function aiMode(){ return "fast"; }
 function aiFastModel(){
   var m = state && state.settings ? String(state.settings.aiModel || "").trim() : "";
   m = m.replace(/^models\//, "");
@@ -74,28 +73,8 @@ function aiModel(){
   if(aiModelOverride[mode]) return aiModelOverride[mode];
   return mode === "smart" ? aiSmartModel() : aiFastModel();
 }
-function updateChatModeUI(){
-  var mode = aiMode();
-  $all(".chat-mode-btn").forEach(function(b){
-    var on = b.getAttribute("data-mode") === mode;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", on ? "true" : "false");
-  });
-}
-function setAiMode(mode){
-  if(!state || (mode !== "fast" && mode !== "smart")) return;
-  var prev = state.settings.aiMode;
-  if(prev === mode){ updateChatModeUI(); return; }
-  state.settings.aiMode = mode;
-  updateChatModeUI();
-  persist().catch(function(){
-    if(state && state.settings.aiMode === mode){
-      state.settings.aiMode = prev;
-      updateChatModeUI();
-    }
-    toast("حصلت مشكلة أثناء الحفظ، حاول تاني");
-  });
-}
+function updateChatModeUI(){ /* اتشال: مفيش أزرار وضع خلاص */ }
+function setAiMode(){ /* اتشال: مفيش تبديل وضع خلاص */ }
 /* لقطة الطلب: المزوّد والمفاتيح والنماذج والوضع والتعليمات والسياق
    بيتثبتوا لحظة السؤال، فتبديل الإعدادات أو حذف مفتاح أثناء الانتظار
    ميغيّرش إعادة المحاولة ولا الاحتياطي. والمهلة للطلب كله بإعاداته
@@ -111,13 +90,11 @@ function makeAiSnapshot(){
     geminiKey: aiKey(),
     geminiFastModel: aiFastModel(),
     geminiSmartModel: aiSmartModel(),
-    geminiModel: aiModelOverride[mode] ||
-      (mode === "smart" ? aiSmartModel() : aiFastModel()),
+    geminiModel: aiModelOverride[mode] || aiFastModel(),
     groqKey: groqKey(),
     groqFastModel: groqFastModel(),
     groqSmartModel: groqSmartModel(),
-    groqModel: groqModelOverride[mode] ||
-      (mode === "smart" ? groqSmartModel() : groqFastModel()),
+    groqModel: groqModelOverride[mode] || groqFastModel(),
     question: state ? aiQuestionText() : "",
     instruction: state ? buildAiInstruction(mode, aiQuestionText()) : "",
     turns: state ? buildAiTurns() : []
@@ -132,7 +109,7 @@ function aiStaleError(){
 /* المفاتيح وأسماء النماذج مفيهاش مسافات أصلاً، فأي مسافة أو سطر
    جديد جاي من النسخ بيتمسح بدل ما يبوّظ المفتاح بصمت. */
 function cleanAiToken(v){ return String(v == null ? "" : v).replace(/\s+/g, ""); }
-function saveAiSettings(provider, keyValue, modelValue, groqKeyValue, groqFastValue, groqSmartValue, smartModelValue){
+function saveAiSettings(provider, keyValue, modelValue, groqKeyValue, groqFastValue){
   if(!state) return;
   state.settings.aiProvider = provider === "groq" ? "groq" : "gemini";
   /* من هنا ورايح الاختيار صريح من المستخدم، فمبنغيّروش لوحده. */
@@ -142,9 +119,9 @@ function saveAiSettings(provider, keyValue, modelValue, groqKeyValue, groqFastVa
   var gk = cleanAiToken(groqKeyValue);
   if(gk) state.settings.groqApiKey = gk;
   state.settings.aiModel = cleanAiToken(modelValue).replace(/^models\//, "") || AI_FAST_MODEL;
-  state.settings.aiSmartModel = cleanAiToken(smartModelValue).replace(/^models\//, "") || AI_SMART_MODEL;
+  /* اسم النموذج الذكي اتشال من الإعدادات نهائياً. */
   state.settings.groqFastModel = cleanAiToken(groqFastValue) || GROQ_FAST_MODEL;
-  state.settings.groqSmartModel = cleanAiToken(groqSmartValue) || GROQ_SMART_MODEL;
+  state.settings.groqSmartModel = GROQ_FAST_MODEL;
   aiModelOverride = { fast:"", smart:"" }; aiThinkingUnsupported = {};
   groqReasoningUnsupported = {}; groqModelOverride = { fast:"", smart:"" };
   updateChatModeUI();
@@ -425,7 +402,7 @@ function buildAiTurns(){
 /* تعليمات البوت كاملة واحدة للمزوّدين: البيانات كاملة، منع جملة
    الترحيب، أوامر [[ACTION]]، والأسئلة العامة بره التطبيق. */
 function buildAiInstruction(modeOverride, question){
-  var smart = (modeOverride || aiMode()) === "smart";
+  var smart = false;
   return (
     "أنت مساعد عام ذكي، وكمان خبير في بيانات اشتراكات المستخدم اللي تحت. رد قصير بالمصري، " +
     (smart ?
@@ -531,7 +508,7 @@ function buildGeminiRequest(modelOverride, includeThinking, snap){
      وحد الرد أعلى من الميزانية عشان التفكير مياكلش الرد نفسه.
      لو الواجهة رفضت إعداد التفكير لنموذج معين، askGemini بيعيد
      المحاولة من غيره مرة واحدة وبيفتكر الرفض للنموذج ده بس. */
-  var model = modelOverride || snap.geminiModel;
+  var model = modelOverride || snap.geminiFastModel;
   var generationConfig = { temperature:0.2,
     maxOutputTokens: smart ? 2048 : 1024 };
   if(includeThinking !== false && !aiThinkingUnsupported[model])
@@ -579,7 +556,7 @@ function geminiErrorText(status){
 function buildGroqRequest(includeReasoning, snap, modelOverride){
   snap = snap || makeAiSnapshot();
   var smart = snap.mode === "smart";
-  var model = modelOverride || snap.groqModel;
+  var model = modelOverride || snap.groqFastModel;
   var messages = [{ role:"system", content:snap.instruction }];
   snap.turns.forEach(function(t){
     messages.push({ role:t.role === "model" ? "assistant" : "user", content:t.text });
