@@ -1652,6 +1652,19 @@ function answerQuestion(raw){
   if(range && range.invalid)
     return "التاريخ ده مش مظبوط.";
 
+  /* «اشتركوا امتي» و«بدايات الاشتراكات»: تواريخ البداية من السجلات نفسها */
+  if(/(اشترك|اشتركو|اشتركوا|بدا|بدأ|بدايه|بداية|بدايات|بدأت)/.test(q) &&
+     /(امتي|امتى|تاريخ|تواريخ|وقت|امته)/.test(q)){
+    var subsNow = (state.subscriptions || []).filter(function(x){ return x.status !== "cancelled"; });
+    if(!subsNow.length) return "مفيش اشتراكات مسجلة عندك دلوقتي.";
+    var startLines = subsNow.slice(0, 8).map(function(x){
+      var c = (state.customers || []).filter(function(y){ return y.id === x.customerId; })[0];
+      return "• " + ((c && c.name) || "عميل") + " — " + (subPlatformName(x) || "اشتراك") +
+        " — بدأ " + fmtDate(x.start) + (x.end ? " وبيخلص " + fmtDate(x.end) : "");
+    });
+    return "الاشتراكات المسجلة (" + subsNow.length + "):\n" + startLines.join("\n");
+  }
+
   /* «مين هيخلص قريب» بنفس قاعدة التنبيه اللي على الرئيسية (5 أيام)،
      عشان الشاشة والبوت يقولوا نفس الكلام. */
   if(/(هيخلص|هتخلص|يخلص|ينتهي|تنتهي|خلصان)/.test(q) &&
@@ -1913,4 +1926,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-         }
+}
