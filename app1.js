@@ -214,9 +214,9 @@ function seedState(){
   return {
     version:1,
     settings:{ currency:"جنيه", countryCode:"20", autoLockMinutes:5,
-      aiApiKey:"", aiModel:"gemini-3.5-flash-lite", aiSmartModel:"gemini-3.8-flash", aiMode:"fast",
+      aiApiKey:"", aiModel:"gemini-3.5-flash-lite",
       aiProvider:"gemini", groqApiKey:"",
-      groqFastModel:"qwen/qwen3.8-27b", groqSmartModel:"openai/gpt-oss-120b" },
+      groqFastModel:"qwen/qwen3.8-27b" },
     platforms:[
       plat("Netflix","فيديو","🎬","#e50914"),
       plat("Spotify","موسيقى","🎵","#1db954"),
@@ -251,16 +251,13 @@ function normalizeState(){
      في الإعدادات (حتى لو هو نموذج الذكي) بيتحفظ زي ما هو بعد القفل. */
   st.aiModel = (!savedModel || savedModel === "gemini-2.5-flash")
     ? "gemini-3.5-flash-lite" : savedModel;
-  st.aiSmartModel = cleanAiToken(st.aiSmartModel).replace(/^models\//, "") ||
     "gemini-3.8-flash";
-  if(st.aiMode !== "smart") st.aiMode = "fast";
   if(st.aiProvider !== "groq") st.aiProvider = "gemini";
   if(typeof st.aiProviderPicked !== "boolean") st.aiProviderPicked = false;
   if(typeof st.groqApiKey !== "string") st.groqApiKey = "";
   var savedGroqFastModel = cleanAiToken(st.groqFastModel);
   st.groqFastModel = !savedGroqFastModel
     ? "qwen/qwen3.8-27b" : savedGroqFastModel;
-  st.groqSmartModel = cleanAiToken(st.groqSmartModel) || "openai/gpt-oss-120b";
   function objs(list){
     return (Array.isArray(list) ? list : []).filter(function(x){
       return x && typeof x === "object" && !Array.isArray(x);
@@ -1363,7 +1360,16 @@ function priceAnswer(q, customer, platform, account){
   }
   return "سعر إيه؟";
 }
-function chatHelp(){ return "مش فاهم السؤال."; }
+function chatHelp(){
+  /* مفيش «مش فاهم» كرد عام: بنقول اللي فهمناه ونسأل حاجة محددة. */
+  var f = null;
+  try{ f = aiFinanceFacts(); }catch(e){ f = null; }
+  var tail = f
+    ? "الشهر ده مبيعاتك " + money(f.month.sales) + " ومصروفاتك " + money(f.month.expenses) + "."
+    : "";
+  return "فهمت إنك بتسأل عن شغلك. تحب أقولك أرقام الشهر ولا تفاصيل عميل معين؟" +
+    (tail ? "\n" + tail : "");
+}
 function expirySubsFor(range, platform, account){
   return state.subscriptions.filter(function(s){
     return s.status !== "cancelled" && inChatRange(s.end, range) &&
@@ -1484,15 +1490,23 @@ function answerQuestion(raw){
     var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
     var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
     rememberCtx({ intent:"income", range:finRange });
+    /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
+    var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
     if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
-      return "المبيعات " + money(fin.sales) + " − المصروفات " + money(fin.expTotal) +
-        " = الربح " + money(fin.profit) + " (" + finLabel + ").";
+      return pick([
+        "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) + " مصروفات من " + money(fin.sales) + " مبيعات.",
+        "طلع لك " + money(fin.profit) + " من " + money(fin.sales) + " مبيعات، والمصروفات كانت " + money(fin.expTotal) + ".",
+        money(fin.profit) + " هو الربح، والمبيعات " + money(fin.sales) + " والمصروفات " + money(fin.expTotal) + "."
+      ]);
     if(wantsExpNow && !wantsSalesNow)
-      return "مصروفات " + finLabel + ": " + money(fin.expTotal) +
-        ". والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".";
-    return "مبيعات " + finLabel + ": " + money(fin.sales) +
-      "، اتدفع منها " + money(fin.paid) + "، والباقي على العملاء " + money(fin.owed) +
-      ". والمصروفات " + money(fin.expTotal) + "، فالربح " + money(fin.profit) + ".";
+      return pick([
+        "مصروفات " + finLabel + " " + money(fin.expTotal) + "، والمبيعات " + money(fin.sales) + "، فالربح " + money(fin.profit) + ".",
+        "صرفت " + money(fin.expTotal) + " في " + finLabel + "، ودخل " + money(fin.sales) + "."
+      ]);
+    return pick([
+      "مبيعات " + finLabel + " " + money(fin.sales) + "، اتدفع منها " + money(fin.paid) + " والباقي على العملاء " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + ".",
+      "بعتها بـ " + money(fin.sales) + " في " + finLabel + "، دخل منهم " + money(fin.paid) + " ولسه " + money(fin.owed) + "، والمصروفات " + money(fin.expTotal) + "."
+    ]);
   }
 
   /* دخل / مبيعات */
