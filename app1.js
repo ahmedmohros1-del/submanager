@@ -1664,9 +1664,13 @@ function isChatGreeting(q){
 function chatGreetingReply(q){
   var intent = /(اخبار|الاخبار)/.test(q) ? "news"
     : /(عامل ايه|ازيك)/.test(q) ? "how" : "hello";
-  /* سطر مستعمل مبيتعرضش تاني في أي تحية، أي كانت نيتها:
-     نبدأ بردود النية نفسها وبعدين باقي القائمة. */
-  var list = GREETING_REPLIES_BY_INTENT[intent].concat(GREETING_REPLIES);
+  /* كل نية بتاخد من سطورها الأربعة بس، وبعد ما تخلص بتروح لسطور
+     النوايا التانية (مش ترجع من الأول)، وسطر مستعمل مبيتعرضش تاني. */
+  var list = GREETING_REPLIES_BY_INTENT[intent].slice();
+  ["how", "news", "hello"].forEach(function(k){
+    if(k === intent) return;
+    list = list.concat(GREETING_REPLIES_BY_INTENT[k]);
+  });
   var seen = {}, uniq = [];
   for(var i = 0; i < list.length; i++){
     if(seen[list[i]]) continue;
@@ -1973,4 +1977,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-       }
+}
