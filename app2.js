@@ -16,20 +16,18 @@ function clearChat(){
    ونفتكره طول الجلسة عشان منضيّعش وقت في محاولة فاشلة كل سؤال.
    ولو الواجهة رفضت إعداد التفكير بنفتكر ده برضه ومنبعتوش تاني. */
 var AI_FAST_MODEL = "gemini-3.5-flash-lite";
-var AI_SMART_MODEL = "gemini-3.8-flash";
-var AI_FALLBACK_MODEL = AI_SMART_MODEL;
+var AI_FALLBACK_MODEL = AI_FAST_MODEL;
 var GROQ_FAST_MODEL = "qwen/qwen3.8-27b";
 var GROQ_FAST_FALLBACK_MODEL = "openai/gpt-oss-20b";
-var GROQ_SMART_MODEL = "openai/gpt-oss-120b";
 var GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 /* بديل النموذج عند 404 بيتحفظ لكل وضع لوحده، عشان وضع ميبوّظش التاني.
    ورفض إعداد التفكير بيتحفظ لكل نموذج لوحده زي Groq، عشان نموذج
    ميدعموش ميعطّلش التفكير عن باقي النماذج طول الجلسة. */
-var aiModelOverride = { fast:"", smart:"" }, aiThinkingUnsupported = {};
+var aiModelOverride = "", aiThinkingUnsupported = {};
 /* ولو Groq رفضت إعداد التفكير (400) بنفتكر ده للنموذج نفسه بس
    ومنبعتوش ليه تاني، من غير ما نعطّله لباقي النماذج. */
 var groqReasoningUnsupported = {};
-var groqModelOverride = { fast:"", smart:"" };
+var groqModelOverride = "";
 function aiKey(){ return state && state.settings ? String(state.settings.aiApiKey || "").replace(/\s+/g, "") : ""; }
 function aiProvider(){
   var st = (state && state.settings) ? state.settings : {};
@@ -51,11 +49,7 @@ function groqFastModel(){
   var m = state && state.settings ? String(state.settings.groqFastModel || "").trim() : "";
   return m || GROQ_FAST_MODEL;
 }
-function groqSmartModel(){
-  var m = state && state.settings ? String(state.settings.groqSmartModel || "").trim() : "";
-  return m || GROQ_SMART_MODEL;
-}
-function groqModel(){ return aiMode() === "smart" ? groqSmartModel() : groqFastModel(); }
+function groqModel(){ return groqModelOverride || groqFastModel(); }
 /* مسار واحد بس: مفيش وضع «ذكي» تاني، كل حاجة بتمشي على النموذج السريع. */
 function aiMode(){ return "fast"; }
 function aiFastModel(){
@@ -63,15 +57,8 @@ function aiFastModel(){
   m = m.replace(/^models\//, "");
   return m || AI_FAST_MODEL;
 }
-function aiSmartModel(){
-  var m = state && state.settings ? String(state.settings.aiSmartModel || "").trim() : "";
-  m = m.replace(/^models\//, "");
-  return m || AI_SMART_MODEL;
-}
 function aiModel(){
-  var mode = aiMode();
-  if(aiModelOverride[mode]) return aiModelOverride[mode];
-  return mode === "smart" ? aiSmartModel() : aiFastModel();
+  return aiModelOverride || aiFastModel();
 }
 function updateChatModeUI(){ /* اتشال: مفيش أزرار وضع خلاص */ }
 function setAiMode(){ /* اتشال: مفيش تبديل وضع خلاص */ }
@@ -84,17 +71,15 @@ function makeAiSnapshot(){
   var mode = aiMode();
   return {
     generation: chatGeneration,
-    deadline: Date.now() + (mode === "smart" ? 45000 : 30000),
+    deadline: Date.now() + 30000,
     mode: mode,
     provider: aiProvider(),
     geminiKey: aiKey(),
     geminiFastModel: aiFastModel(),
-    geminiSmartModel: aiSmartModel(),
-    geminiModel: aiModelOverride[mode] || aiFastModel(),
+    geminiModel: aiModelOverride || aiFastModel(),
     groqKey: groqKey(),
     groqFastModel: groqFastModel(),
-    groqSmartModel: groqSmartModel(),
-    groqModel: groqModelOverride[mode] || groqFastModel(),
+    groqModel: groqModelOverride || groqFastModel(),
     question: state ? aiQuestionText() : "",
     instruction: state ? buildAiInstruction(mode, aiQuestionText()) : "",
     turns: state ? buildAiTurns() : []
@@ -121,9 +106,8 @@ function saveAiSettings(provider, keyValue, modelValue, groqKeyValue, groqFastVa
   state.settings.aiModel = cleanAiToken(modelValue).replace(/^models\//, "") || AI_FAST_MODEL;
   /* اسم النموذج الذكي اتشال من الإعدادات نهائياً. */
   state.settings.groqFastModel = cleanAiToken(groqFastValue) || GROQ_FAST_MODEL;
-  state.settings.groqSmartModel = GROQ_FAST_MODEL;
-  aiModelOverride = { fast:"", smart:"" }; aiThinkingUnsupported = {};
-  groqReasoningUnsupported = {}; groqModelOverride = { fast:"", smart:"" };
+  aiModelOverride = ""; aiThinkingUnsupported = {};
+  groqReasoningUnsupported = {}; groqModelOverride = "";
   updateChatModeUI();
   return saveAndRender("اتحفظ ✅");
 }
@@ -346,9 +330,12 @@ function buildAiDataSummary(question){
     return [x.customerName || "", x.service || "", x.date || "",
       num(x.amount), num(x.paid)];
   });
+  var facts = null;
+  try{ facts = aiFinanceFacts(); }catch(e){ facts = null; }
   var out = {
     t: today,
     cur: (state.settings && state.settings.currency) || "جنيه",
+    facts: facts,
     tot: tot,
     n: { cust: custList.length, acc: accList.length, sub: subList.length,
       hist: histList.length, exp: expList.length, sale: saleList.length },
@@ -402,17 +389,18 @@ function buildAiTurns(){
 /* تعليمات البوت كاملة واحدة للمزوّدين: البيانات كاملة، منع جملة
    الترحيب، أوامر [[ACTION]]، والأسئلة العامة بره التطبيق. */
 function buildAiInstruction(modeOverride, question){
-  var smart = false;
   return (
     "أنت مساعد عام ذكي، وكمان خبير في بيانات اشتراكات المستخدم اللي تحت. رد قصير بالمصري، " +
-    (smart ?
-      "وفي الوضع الذكي ردّك مركّز وقصير: ابدأ بالخلاصة أو الإجابة نفسها في أول سطر، " +
-      "من غير مقدمات ولا تمهيد ولا إطالة ولا شرح زيادة، واكتفي بأهم النقط بس " +
-      "إلا لو طلب تفصيل صراحة أو كتابة نص. " : "") +
+    "ابدأ بالخلاصة أو الإجابة نفسها في أول سطر، من غير مقدمات ولا تمهيد. " +
     "من غير مقدمات ولا خاتمة ولا ترحيب ولا عرض مساعدة: ممنوع تقول «أقدر أساعدك بإيه في الاشتراكات؟» أو أي جملة شبهها، " +
     "ولو الرسالة تحية بس رد «أهلاً» بس من غير أي كلام بعدها. " +
     "جاوب على السؤال مباشرة على قد السؤال: سطر واحد أو قائمة مختصرة، " +
     "إلا لو طلب كتابة نص أو رسالة فاكتب النص المطلوب نفسه جاهز للنسخ. نص عادي من غير ماركداون. " +
+    "الرد بكلامك أنت من الأرقام اللي تحت، مش جملة محفوظة: متستخدمش نفس الصياغة كل مرة، " +
+    "وابدأ من الإجابة نفسها. أي سؤال عن شغله (مين أكتر واحد عليه فلوس، الأسبوع ده أحسن ولا اللي فات، " +
+    "أكتر حاجة صرفت فيها، الشهر ده أحسن من اللي فات، مين بيدفع أكتر) احسبه من facts ورد عليه في جملة أو اتنين. " +
+    "ولو ناقصك حاجة عشان تجاوب، اسأل سؤال واحد طبيعي بكلامك يوضّح اللي فهمته، " +
+    "وممنوع تماماً تقول «مش فاهم» أو «قوله بصيغة أبسط» أو أي جملة عامة زي دي. " +
     "حلّل بعمق قبل ما ترد، واربط الأرقام ببعضها لما ينفع: الانتهاءات القريبة مع باقي الفلوس " +
     "والأماكن الفاضية والمكسب، ولو فيه خطوة عملية واحدة واضحة تنفع دلوقتي اقترحها في سطر أخير قصير. " +
     "الرد يفضل قصير بالمصري ويبدأ بالخلاصة، والتحليل العميق يبان في دقة الرد مش في طوله.\n" +
@@ -479,6 +467,7 @@ function buildAiInstruction(modeOverride, question){
     "للإجماليات استخدم tot الجاهزة بدل ما تعدّ بنفسك.\n" +
     "شرح البيانات JSON: t=النهارده، cur=العملة، " +
     "n=الأعداد الكاملة (cust=كل العملاء،acc=كل الحسابات،sub=كل الاشتراكات،hist=كل سطور السجل،exp=كل المصروفات)، " +
+    "facts=أرقام محسوبة جاهزة للأسئلة المفتوحة (الشهر ده واللي فات والأسبوع ده واللي فات، وأكتر ناس عليهم فلوس، وأكتر واحد بيدفع، وأكبر بند مصروفات)، " +
     "tot={cust:كل العملاء،acc:كل الحسابات الرئيسية،subActive:اشتراكات شغالة،subExpired:منتهية،" +
     "subCancelled:ملغية،monthSales:مبيعات الشهر ده،monthPaid:المدفوع منها،monthRemain:متبقي الشهر،" +
     "monthCount:عدد اشتراكات وتجديدات الشهر،monthCost:تكاليف اشتراكات الشهر،" +
@@ -499,7 +488,6 @@ function buildAiInstruction(modeOverride, question){
 }
 function buildGeminiRequest(modelOverride, includeThinking, snap){
   snap = snap || makeAiSnapshot();
-  var smart = snap.mode === "smart";
   var instruction = snap.instruction;
   var turns = snap.turns.map(function(t){
     return { role:t.role, parts:[{ text:t.text }] };
@@ -510,16 +498,16 @@ function buildGeminiRequest(modelOverride, includeThinking, snap){
      المحاولة من غيره مرة واحدة وبيفتكر الرفض للنموذج ده بس. */
   var model = modelOverride || snap.geminiFastModel;
   var generationConfig = { temperature:0.2,
-    maxOutputTokens: smart ? 2048 : 1024 };
+    maxOutputTokens: 1024 };
   if(includeThinking !== false && !aiThinkingUnsupported[model])
     generationConfig.thinkingConfig =
-      { thinkingBudget: smart ? 1024 : 256 };
+      { thinkingBudget: 256 };
   return {
     provider: "gemini",
     apiKey: snap.geminiKey,
     model: model,
     deadline: snap.deadline,
-    timeoutMs: smart ? 45000 : 30000,
+    timeoutMs: 30000,
     url: "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(model) + ":generateContent",
     options: {
@@ -555,7 +543,6 @@ function geminiErrorText(status){
    مرة واحدة وبيفتكر الرفض للنموذج ده بس. */
 function buildGroqRequest(includeReasoning, snap, modelOverride){
   snap = snap || makeAiSnapshot();
-  var smart = snap.mode === "smart";
   var model = modelOverride || snap.groqFastModel;
   var messages = [{ role:"system", content:snap.instruction }];
   snap.turns.forEach(function(t){
@@ -565,10 +552,10 @@ function buildGroqRequest(includeReasoning, snap, modelOverride){
     model: model,
     messages: messages,
     temperature: 0.2,
-    max_tokens: smart ? 1000 : 800
+    max_tokens: 800
   };
   var reasoningEffort = /qwen/i.test(model) ? "low"
-    : (/gpt-oss/i.test(model) ? (smart ? "medium" : "low") : "");
+    : (/gpt-oss/i.test(model) ? "low" : "");
   var reasoning = includeReasoning !== false &&
     !groqReasoningUnsupported[model] && !!reasoningEffort;
   if(reasoning){
@@ -582,7 +569,7 @@ function buildGroqRequest(includeReasoning, snap, modelOverride){
     reasoning: reasoning,
     reasoningEffort: reasoning ? reasoningEffort : "",
     deadline: snap.deadline,
-    timeoutMs: smart ? 45000 : 30000,
+    timeoutMs: 30000,
     url: GROQ_URL,
     options: {
       method: "POST",
@@ -902,17 +889,61 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_sale:1, sale_payment:1, add_expense:1, delete_sale:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
-var AI_ACTION_ERROR_TEXT = "معلش، الرد جه بصيغة مش مفهومة ومقدرتش أنفّذ الأمر بأمان. " +
-  "قوله تاني بصيغة أبسط، مثلاً: «ضيف عميل اسمه …» أو «جدد اشتراك … شهر».";
-var AI_ACTION_RETRY_NOTE = "ردك اللي فات فيه كتلة [[ACTION]] مش صالحة. " +
-  "رد تاني بالأمر بس: كتلة [[ACTION]]{JSON}[[/ACTION]] واحدة على الأقل، " +
-  "JSON صحيح ومقفول، وtype واحد من الأنواع المعروفة. " +
-  "لو مش متأكد من البيانات اسأل سؤال واحد قصير من غير أي [[ACTION]].";
+/* لو التصحيح فشل كمان، بنسأل سؤال محدد على قد اللي فهمناه،
+   مش «الرد مش مفهوم». */
+function aiClarifyText(raw){
+  var t = normalizeChatText(raw || "");
+  if(/بيع|sale/.test(t))
+    return "عايز أسجل بيع — قولي الخدمة أو الباقة وكام المبلغ وكام اتدفع منه؟";
+  if(/مصروف|expense/.test(t))
+    return "عايز أسجل مصروف — قولي اسمه وكام المبلغ؟";
+  if(/دفع|payment/.test(t))
+    return "عايز أسجل دفعة — على أنهي بيع، وكام المبلغ؟";
+  if(/عميل|customer/.test(t))
+    return "عايز أضيف عميل — قولي اسمه ورقم الواتساب.";
+  return "قولي الأمر بصيغة أوضح: مين العميل، وإيه الخدمة، وكام المبلغ؟";
+}
+var AI_ACTION_RETRY_NOTE = "ردك اللي فات مفيهوش أمر صالح. أعد الإرسال الآن بالأمر بس، " +
+  "بالشكل ده بالظبط: [[ACTION]]{\"type\":\"add_sale\",\"service\":\"Netflix شهري\",\"customer\":\"خالد\",\"amount\":500,\"paidAmount\":200,\"date\":null}[[/ACTION]] " +
+  "من غير ``` ولا أي كلام قبله أو بعده، وJSON صحيح ومقفول، وtype من الأنواع المعروفة. " +
+  "لو البيانات ناقصة اسأل سؤال واحد قصير من غير أي [[ACTION]].";
 /* "" يعني الرد سليم؛ أي قيمة تانية معناها إن الأمر محتاج إعادة صياغة. */
+/* النموذج ساعات بيرد JSON من غير العلامات أو جوّه ```json. بنعتبر ده
+   أمر محتاج تصحيح، مش رد نصي. */
+function aiBareActionJson(text){
+  var s = String(text || "");
+  var i = s.indexOf("{");
+  while(i >= 0 && i < s.length){
+    var depth = 0, j = i, inStr = false, esc = false;
+    for(; j < s.length; j++){
+      var ch = s.charAt(j);
+      if(esc){ esc = false; continue; }
+      if(ch === "\\"){ esc = true; continue; }
+      if(ch === '"'){ inStr = !inStr; continue; }
+      if(inStr) continue;
+      if(ch === "{") depth++;
+      else if(ch === "}"){ depth--; if(depth === 0) break; }
+    }
+    if(depth !== 0) return false;
+    var piece = s.slice(i, j + 1);
+    try{
+      var obj = JSON.parse(piece);
+      if(obj && typeof obj === "object" && !Array.isArray(obj)){
+        var t = String(obj.type || "").trim().toLowerCase();
+        if(AI_ACTION_TYPES[t]) return true;
+      }
+    }catch(e){}
+    i = s.indexOf("{", j + 1);
+  }
+  return false;
+}
 function actionReplyProblem(raw){
   var text = String(raw || "");
   var lower = text.toLowerCase();
-  if(lower.indexOf("[[action]]") < 0 && lower.indexOf("[[/action]]") < 0) return "";
+  if(lower.indexOf("[[action]]") < 0 && lower.indexOf("[[/action]]") < 0){
+    /* مفيش علامات: لو فيه JSON بشكل أمر يبقى النموذج نسي الغلاف. */
+    return aiBareActionJson(text) ? "unwrapped" : "";
+  }
   var blocks = parseChatActionBlocks(text);
   if(!blocks.length) return "no_blocks";
   for(var i = 0; i < blocks.length; i++){
@@ -955,7 +986,7 @@ function deliverAiReply(o){
     return;
   }
   if(o.correctiveTried || Date.now() >= snap.deadline){
-    placeholder.text = AI_ACTION_ERROR_TEXT;
+    placeholder.text = aiClarifyText(o.raw);
     done();
     finishAiReply(placeholder, snap);
     return;
@@ -968,12 +999,12 @@ function deliverAiReply(o){
     if(text2.trim() && !actionReplyProblem(text2))
       processBotReply(placeholder, text2);
     else
-      placeholder.text = AI_ACTION_ERROR_TEXT;
+      placeholder.text = aiClarifyText(text2 || o.raw);
     done();
     finishAiReply(placeholder, snap);
   }).catch(function(){
     if(!aiSnapshotCurrent(snap)){ done(); return; }
-    placeholder.text = AI_ACTION_ERROR_TEXT;
+    placeholder.text = aiClarifyText(o.raw);
     done();
     finishAiReply(placeholder, snap);
   });
@@ -1067,13 +1098,13 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
       /* النموذج مش موجود؟ نعيد مرة واحدة بالنموذج التاني (سريع↔ذكي)،
          ولو نجح نفتكره للوضع ده طول الجلسة عشان منضيّعش وقت كل سؤال. */
       if(result.status === 404 && !triedFallbackModel){
-        var otherModel = req.model === snap.geminiSmartModel
-          ? snap.geminiFastModel : snap.geminiSmartModel;
+        var otherModel = req.model === snap.geminiFastModel
+          ? AI_FAST_MODEL : snap.geminiFastModel;
         if(otherModel !== req.model){
           triedFallbackModel = true;
           return attempt(otherModel, includeThinking).then(function(retryResult){
             if(retryResult.status >= 200 && retryResult.status < 300)
-              aiModelOverride[snap.mode] = otherModel;
+              aiModelOverride = otherModel;
             return retryResult;
           });
         }
@@ -1195,14 +1226,13 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
          (السريع يرجع لـ openai/gpt-oss-20b، والذكي يرجع للسريع)،
          ولو نجح نفتكره للوضع ده طول الجلسة زي Gemini بالظبط. */
       if(result.status === 404 && !triedModelFallback){
-        var fallbackModel = snap.mode === "smart" ? snap.groqFastModel
-          : (req.model === GROQ_FAST_MODEL ? GROQ_FAST_FALLBACK_MODEL
-             : GROQ_FAST_MODEL);
+        var fallbackModel = (req.model === GROQ_FAST_MODEL
+          ? GROQ_FAST_FALLBACK_MODEL : GROQ_FAST_MODEL);
         if(fallbackModel && fallbackModel !== req.model){
           triedModelFallback = true;
           return attempt(true, fallbackModel).then(function(retryResult){
             if(retryResult.status >= 200 && retryResult.status < 300)
-              groqModelOverride[snap.mode] = fallbackModel;
+              groqModelOverride = fallbackModel;
             return retryResult;
           });
         }
