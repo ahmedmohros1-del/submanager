@@ -6,82 +6,73 @@ They drive the real app in headless Chrome against a local mock of the AI provid
 ## What each file is
 
 - `mock.js` — serves the built app from a folder and fakes the Gemini/Groq streaming APIs.
-  Start it with `APP_DIR=<folder with index.html and app1..app5.js> node tests/mock.js` (listens on :8310).
+  Start it with `APP_DIR=<folder with index.html and app1..app5.js> node mock.js` (listens on :8310).
   A key containing `BADKEY` gets a 401, for testing the wrong-key path.
+- `seed.js` — the data every runner starts from: خالد (subscription + open sale), سارة (paid up),
+  محمود (open sale, no subscription), حسن (no subscription and no balance), two platforms, one account,
+  one expense. Edit this file, not the runners, when the starting shop needs to change.
 - `battery.js` — 66 assistant cases (parsing, money answers, malformed model replies, open questions).
-  Run by `corpusrun`-style harness or the older `runbat.js`; asserts via `expect`/`shape` fields.
 - `addcases.js` — 9 card cases: adding a customer and subscription in one sentence, follow-ups that fill a
-  missing field, corrections, duration words. Run: `URL=http://localhost:8310/ node tests/addcases.js`.
+  missing field, corrections, duration words.
 - `advcases.js` — 10 adversarial cases (bare commands, run-on text, numbers in words, greetings, duplicate
-  commands). Run: `URL=http://localhost:8310/ node tests/advcases.js`.
-- `corpus.js` — the training corpus: 351 Egyptian-Arabic inputs across 13 categories plus 30 multi-turn
-  dialogues (113 turns). Each input carries `cat` and `want` (what should happen).
+  commands).
+- `corpus.js` — the training corpus: 358 Egyptian-Arabic inputs across 13 categories, plus 30 multi-turn
+  dialogues (113 turns). Each input carries `cat` and `want` (what should happen); `who` names the customer a
+  reply has to mention. Every dialogue turn carries `exp`: `card <type>`, `ask`, `answer`, `no card`, `no subs`.
 - `corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
-  `ONLY=customer,pay OUT=/tmp/x.json URL=http://localhost:8310/ node tests/corpusrun.js`
+  `ONLY=customer,pay OUT=/tmp/x.json URL=http://localhost:8310/ node corpusrun.js`
   (`ONLY` takes a comma-separated list of categories; omit it to run everything.)
+- `dialrun.js` — runs the 30 dialogues and judges every turn against its own `exp`.
 
 ## How to run
 
 ```
-APP_DIR=/path/to/app node tests/mock.js &      # :8310
-URL=http://localhost:8310/ node tests/corpusrun.js
-URL=http://localhost:8310/ node tests/addcases.js
-URL=http://localhost:8310/ node tests/advcases.js
+APP_DIR=/path/to/app node mock.js &      # :8310
+URL=http://localhost:8310/ node corpusrun.js
+URL=http://localhost:8310/ node dialrun.js
+URL=http://localhost:8310/ node addcases.js
+URL=http://localhost:8310/ node advcases.js
 ```
 
 All runners need `puppeteer-core` and a Chrome binary. The originals used
 `require('/tmp/pptr/node_modules/puppeteer-core')` and `/usr/bin/google-chrome`; adjust those two lines if
 your environment differs. Set `URL` to the live site to run the same cases against production.
 
-## State of the work (end of Phase 2)
+## State of the work (Phase 3)
 
-Corpus pass rates on the build now live at https://ahmedmohros1-del.github.io/submanager/
-(cache `submanager-088286`). "Before" is the same corpus on the build from the start of Phase 2.
+Measured on the mock server after the Phase 3 bot round, and re-measured on the live site for pay and renew.
 
-| category | cases | before | after |
+| category | cases | before this round | now |
 |---|---|---|---|
-| customer | 12 | 17% | 100% |
-| edit | 6 | 0% | 100% |
-| sub | 60 | 97% | 97% |
-| renew | 25 | 0% | 100% |
-| pay | 57 | 9% | 100% |
-| sale | 42 | 0% | 100% |
-| expense | 4 | 0% | 100% |
-| money | 29 | (not measured) | 100% |
-| perCustomer | 67 | (not measured) | 100% |
-| correction | 26 | (not measured) | 100% |
-| ambiguous | 10 | (not measured) | 100% |
-| smalltalk | 5 | (not measured) | 100% |
-| hostile | 8 | (not measured) | 100% |
+| customer | 12 | 100% | 100% |
+| edit | 6 | 100% | 100% |
+| sub | 60 | 97% | 100% |
+| renew | 27 | 76% | 100% |
+| pay | 62 | 39% | 100% |
+| sale | 42 | 100% | 100% |
+| expense | 4 | 100% | 100% |
+| money | 29 | 97% | 100% |
+| perCustomer | 67 | 96% | 100% |
+| correction | 26 | 100% | 100% |
+| ambiguous | 10 | 100% | 100% |
+| smalltalk | 5 | 100% | 100% |
+| hostile | 8 | 100% | 100% |
 
-351 inputs, 349 pass. Dialogues: 30 of 30 run with no dead turn and no failure phrase, but the dialogue
-verdict only proves every turn got a real reply, not that each turn did the right thing.
+358 inputs, 358 pass. Dialogues: 30 of 30, 113 of 113 turns, each turn judged against its own expectation.
 
-### Cases that are expected to ask, not act
+Decided behaviour now implemented and tested (the owner's rule): a payment for a customer with no
+subscription goes on their open sales balance; with no balance at all the assistant asks before recording
+anything; a renewal for a customer with no subscription asks instead of refusing.
 
-These are correct behaviour and the runner now accepts them. Do not "fix" the app to make them produce a
-card:
+Fixed in this round: payment on the sales balance (capped at the remaining amount), the no-balance question,
+the unknown-name question naming the customer, renewal asking instead of stating, renewal picking the name
+from before the verb, renewal remembering the customer from the previous turn, a bare duration after a renew
+card updating that card, sale price correction, a nameless subscription add attaching to the customer card
+above, "ضيف لخالد اشتراك" asking for the price instead of creating a customer called "لخالد".
 
-- a payment naming a customer who is not in the customer list -> "الدفعة دي من مين؟ اكتب اسم العميل."
-- a payment for a customer with no subscription and no outstanding sales -> "أسجل الدفعة على إيه؟"
-  (if they do have an outstanding sales balance, the payment is applied to it as a sale payment)
-- a renewal for a customer with no subscription -> "أجدّد اشتراك مين؟" / "معندوش اشتراك أجدّده."
-- a sale with a customer and an amount but no service -> "البيع في إيه؟"
-- adding a customer with no phone -> the card is created without a number
+Two money bugs found by the realistic seed and fixed: "كام فلوس لسه عند العملاء" always answered that
+nothing was owed (it read a field that does not exist on sales rows), and "فاضل على <عميل> كام" ignored
+sales and only counted subscriptions.
 
-### What the corpus broke and was fixed
-
-Word numbers (مية/ألفين), dual durations (شهرين/سنتين/ونص), stop-word matching against normalized Arabic
-(ملاحظه/متاخر/الرييسي), existing customers being duplicated, bare commands and bare service words, the same
-command twice, missing local add/edit/renew/cancel/payment/sale/expense, question words swallowed by the add
-flow ("كام عميل بيدفع" became a customer card), "لو" hypotheticals hijacked by the action path, and
-تكلفة الاشتراكات having no answer.
-
-### Still open for the next agent
-
-1. Two `sub` cases still fail; run `ONLY=sub node tests/tests/corpusrun.js` to see them.
-2. The dialogue verdict needs per-turn expectations instead of "every turn replied".
-3. The local (no-key) path handles only the first of two intents in one message.
-4. Phase 3 of the audit has not started: edit/save flows on customers, accounts and plans driven end to end;
-   importing an old-format and a corrupted backup; a valid key with no quota; and re-checking every screen
-   with the new تكلفة الاشتراكات line at 360px, empty and populated.
+Still open: edit/save flows on customers, accounts and plans driven end to end; old-format and corrupted
+backup import; a valid API key with no quota left; every screen re-checked at 360px with تكلفة الاشتراكات.
