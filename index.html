@@ -289,18 +289,34 @@ function refreshLatestVersion(){
         if(!m) return;
         var changed = window.APP_LATEST.cache !== m[1];
         window.APP_LATEST.cache = m[1];
+        readRunningCache();
         if(changed && typeof currentView !== "undefined" && currentView === "settings") render();
       })
       .catch(function(){});
   }catch(e){}
 }
+/* النسخة اللي شغالة على الجهاز: من رسالة الـ service worker، ولو لسه
+   ماردّش بنقراها من الكاش نفسه (اسم الكاش هو اسم البناء). */
+function readRunningCache(){
+  try{
+    if(!window.caches || !caches.keys) return;
+    caches.keys().then(function(keys){
+      var names = keys.filter(function(k){ return /^submanager-/.test(k); }).sort();
+      if(!names.length) return;
+      var newest = names[names.length - 1];
+      if(window.APP_RUNNING_CACHE === newest) return;
+      window.APP_RUNNING_CACHE = newest;
+      if(typeof currentView !== "undefined" && currentView === "settings") render();
+    }).catch(function(){});
+  }catch(e){}
+}
 function swStatusText(){
-  var run = (window.APP_VERSION && window.APP_VERSION.cache) || "—";
+  var run = (window.APP_VERSION && window.APP_VERSION.cache) || window.APP_RUNNING_CACHE || "—";
   var latest = (window.APP_LATEST && window.APP_LATEST.cache) || "—";
-  if(run === "—") return "حالة التحديث: بنتأكد من النسخة…";
   if(latest === "—") return "حالة التحديث: بنتأكد من أحدث نسخة…";
+  if(run === "—") return "أحدث نسخة منشورة: " + latest + " — لسه بتأكد من اللي على الجهاز.";
   if(run === latest) return "✅ النسخة اللي شغالة هي أحدث نسخة (" + latest + ").";
-  return "⬆️ فيه تحديث أحدث (" + latest + ") — اقفل التطبيق وافتحه تاني.";
+  return "⬆️ فيه تحديث أحدث (" + latest + ") — اللي على الجهاز " + run + "، اقفل التطبيق وافتحه تاني.";
 }
 function appVersionText(){
   if(!window.APP_VERSION || window.APP_VERSION.cache === "—")
