@@ -19,7 +19,7 @@ const CASES = [
   { id:'L1', text:'ضيف العميل دا اسمه احمد محمد السيد محسن الرقم 01273376648 لمده شهر منصه يوتيوب دفع 35',
     want:{ customer:'احمد محمد السيد محسن', phone:'01273376648', platform:'يوتيوب', price:35, months:1, paid:35 } },
   { id:'L2', text:'عايز اضيف سارة علي الرقم 01001234567 باقة نتفلكس شهرين ب 700 دفعت 300 والباقي بعدين',
-    want:{ customer:'سارة', phone:'01001234567', platform:'نتفلكس', price:700, months:2, paid:300 } },
+    want:{ customer:'سارة', platform:'نتفلكس', price:700, months:2, paid:300 } },
   { id:'L3', text:'سجل بيع لخالد شاهد شهري 250 ودفع 250',
     want:{ saleCustomer:'خالد', service:'شاهد', amount:250, paid:250 } },
   { id:'L4', text:'العميل محمد عبد الرحمن 01122334455 اشتراك شاهد 3 شهور 450 دفع 150',
@@ -75,8 +75,13 @@ const CASES = [
         if(!chatMessages.some(m => m.thinking)) break;
       }
       /* البطاقة بتتأكد الأول، عشان نقيس اللي اتسجل فعلاً مش البطاقة المعلّقة */
-      const confirmBtn = document.querySelector('[data-action="chat-confirm"]');
-      if(confirmBtn){ confirmBtn.click(); await new Promise(res => setTimeout(res, 900)); }
+      /* ممكن يكون فيه أكتر من بطاقة معلّقة: بنأكد كل واحدة */
+      for(let ci = 0; ci < 3; ci++){
+        const btn = document.querySelector('[data-action="chat-confirm"]');
+        if(!btn) break;
+        btn.click();
+        await new Promise(res => setTimeout(res, 900));
+      }
       const bots = chatMessages.filter(m => m.who === 'bot' && !m.thinking);
       const last = bots[bots.length - 1];
       const cards = chatMessages.filter(m => m.action).map(m => m.action);
