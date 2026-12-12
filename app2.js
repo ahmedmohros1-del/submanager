@@ -229,7 +229,14 @@ function buildAiDataSummary(question){
     if(aiRowMatch(q, c.name)){ matchedCustIds[c.id] = 1; matchedAny = true; }
   });
   var custList = state.customers.map(function(c){
-    return { id:c.id, row:[c.name || "", c.phone || "", shortNote(c.notes)] };
+    /* إجمالي الباقي على العميل محسوب من اشتراكاته، عشان أسئلة
+       «عليه كام؟» تتفهم من الداتا نفسها مش من تخمين. */
+    var owed = state.subscriptions.reduce(function(sum, s){
+      if(s.customerId !== c.id || s.status === "cancelled") return sum;
+      return sum + Math.max(0, num(s.price) - num(s.paid));
+    }, 0);
+    return { id:c.id, owed:owed,
+      row:[c.name || "", c.phone || "", shortNote(c.notes), owed] };
   });
   var platList = state.platforms.map(function(p){
     var plans = (p.plans || []).map(function(pl){
@@ -384,22 +391,33 @@ function buildAiDataSummary(question){
    نفس السياق بيروح للمزوّدين، كل واحد بصيغته. */
 function buildAiTurns(){
   var turns = [];
+  /* بطاقات التنفيذ بتتحوّل لسطر قصير في السياق، عشان «وخلّيها ٢٠٠»
+     أو «نفس العميل» يلاقي اللي قبله حتى لو كان أمر اتنفّذ. */
+  function push(role, text){
+    text = String(text || "").trim();
+    if(!text) return;
+    if(turns.length && turns[turns.length-1].role === role)
+      turns[turns.length-1].text += "\n" + text;
+    else
+      turns.push({ role:role, text:text });
+  }
   chatMessages.forEach(function(m){
     if(m.thinking) return;
-    if(m.action) return;
-    var role = m.who === "user" ? "user" : "model";
-    if(!turns.length && role === "model") return;
-    if(turns.length && turns[turns.length-1].role === role)
-      turns[turns.length-1].text += "\n" + m.text;
-    else
-      turns.push({ role:role, text:m.text });
+    if(m.action){
+      var lines = String(m.preparedSummary || m.text || "").split("\n");
+      var head = lines.slice(0, 3).join(" · ");
+      var done = m.actionState === "done";
+      push("model", (done ? "(اتنفّذ: " : "(بطاقة: ") + head.slice(0, 140) + ")");
+      return;
+    }
+    push(m.who === "user" ? "user" : "model", m.text);
   });
-  /* آخر دورين بس (سؤال ورد) عشان الطلب يفضل صغير والرد يبقى أسرع؛
-     الردود القديمة كانت بتكبر الطلب من غير فايدة. */
-  turns = turns.slice(-4);
+  /* آخر تلات تبادلات بس، والقديم مقصوص، عشان الطلب يفضل صغير. */
+  turns = turns.slice(-6);
   while(turns.length && turns[0].role === "model") turns.shift();
   turns.forEach(function(turn, i){
-    var cap = (i === turns.length - 1) ? 300 : 220;
+    var last = i === turns.length - 1;
+    var cap = last ? 400 : (i >= turns.length - 3 ? 320 : 200);
     if(turn.text.length > cap) turn.text = turn.text.slice(0, cap) + "…";
   });
   return turns;
@@ -433,6 +451,9 @@ function buildAiInstruction(modeOverride, question){
     "رد بكتلة منفصلة لكل أمر بالترتيب اللي طلبه، لحد 5 أوامر في الرسالة الواحدة، وكل كتلة فيها أمر واحد بس. " +
     "مثال: لو طلب إضافة عميل واشتراكه مع بعض، رد بكتلة add_customer الأول وبعدها كتلة add_subscription لنفس العميل. " +
     "ومتكررش نفس الأمر مرتين، ومتضيفش أي أمر إضافي من عندك مطلبوش صراحة: لو قال ضيف عميل بس، ده add_customer لوحده من غير اشتراك. " +
+    "ولو الرسالة فيها خطوتين في جملة واحدة (زي «سجل بيع لخالد ٥٠٠ ودفع ٢٠٠») طلّع كتلتين بالترتيب: " +
+    "add_sale بالمبلغ الكامل 500 وpaidAmount 200 — مش sale_payment منفصلة — إلا لو طلب الدفعة على بيع قديم صراحة. " +
+    "ولو قال «ودفع 200» بعد ما سجلت بيع قبلها في نفس المحادثة، استخدم sale_payment على نفس البيع. " +
     "والـJSON فيه type واحد من: " +
     "add_customer{name,phone,force} أو edit_customer{customer,newName,phone,notes} أو delete_customer{customer} أو " +
     "add_account{platform,name,end,seats,renewalCost,email,force} أو " +
@@ -444,6 +465,7 @@ function buildAiInstruction(modeOverride, question){
     "renew_subscription{customer,platform,months,days,end,price,paidFull,paidAmount} أو " +
     "record_payment{customer,platform,amount} أو " +
     "add_sale{customer,service,amount,paidAmount,date} أو sale_payment{customer,service,amount} أو " +
+    "add_expense{title,category,amount,date} أو " +
     "add_platform{name,planName,price,cost,months,days,seats} أو edit_platform{platform,newName,active} أو " +
     "delete_platform{platform} أو add_plan{platform,name,price,cost,months,days,seats} أو " +
     "edit_plan{platform,plan,newName,price,cost,months,days,seats} أو delete_plan{platform,plan}. " +
@@ -460,7 +482,7 @@ function buildAiInstruction(modeOverride, question){
     "لو معلومة أساسية ناقصة (اسم العميل أو المنصة أو مبلغ الدفع أو تاريخ انتهاء الحساب الرئيسي أو إيه اللي هيتعدّل بالظبط) " +
     "أو الهدف ملتبس بين أكتر من حد أو مش موجود، اسأل سؤال واحد قصير ومتطلعش ACTION ومتخمّنش. " +
     "add_sale لتسجيل بيع جديد (الخدمة أو الباقة في service، والمبلغ في amount، والمدفوع في paidAmount، والتاريخ في date أو null يعني النهارده)، " +
-    "وsale_payment لتسجيل دفعة على بيع موجود. " +
+    "وsale_payment لتسجيل دفعة على بيع موجود، وadd_expense لتسجيل مصروف (العنوان في title، والتصنيف في category أو null). " +
     "الأسئلة والاستفسارات رد نصي عادي من غير ACTION أبداً، ومتقولش إنك نفّذت حاجة: التطبيق هيعرض على المستخدم تأكيد قبل التنفيذ.\n" +
     "البيانات اللي تحت متختارة على قد السؤال مش كل قاعدة البيانات: الإجماليات الكاملة في tot، " +
     "والأعداد الكاملة لكل حاجة في n (عملاء وحسابات واشتراكات وسجل ومصروفات)، " +
@@ -488,7 +510,7 @@ function buildAiInstruction(modeOverride, question){
     "totalRemain:كل المتبقي على العملاء،" +
     "expiring7:اشتراكات بتخلص خلال 7 أيام،accExpiring7:حسابات رئيسية بتخلص خلال 7 أيام،freeSeats:كل الأماكن الفاضية}، " +
     "plat=المنصات وخططها [[منصة،نشطة 1 أو لا 0،[[خطة،مدة،سعر،تكلفة،أماكن]]]]، " +
-    "cust=العملاء اللي ليهم علاقة بالسؤال [[اسم،واتساب،ملاحظة]] (ولو مش موجودة يبقى السؤال مش عن عميل معين)، " +
+    "cust=العملاء اللي ليهم علاقة بالسؤال [[اسم،واتساب،ملاحظة،الباقي عليه بالجنيه]] (ولو مش موجودة يبقى السؤال مش عن عميل معين)، " +
     "acc=الحسابات الرئيسية اللي ليهم علاقة بالسؤال [[منصة،اسم،بريد،انتهاء،أماكن،مشغول،فاضي،تكلفة تجديد،حالة،ملاحظة]]، " +
     "sub=الاشتراكات اللي ليهم علاقة بالسؤال [[عميل،منصة،خطة،بداية،انتهاء،سعر،تكلفة،مدفوع،متبقي،حالة،حساب رئيسي،ملاحظة]]، " +
     "hist=سجل الإنشاء والتجديد والدفع [[عميل،منصة،تاريخ،نوع،سعر،تكلفة،مدفوع]] (بيتبعت لأسئلة الفلوس والتجديد)، " +
@@ -900,7 +922,7 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
-  add_sale:1, sale_payment:1,
+  add_sale:1, sale_payment:1, add_expense:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 var AI_ACTION_ERROR_TEXT = "معلش، الرد جه بصيغة مش مفهومة ومقدرتش أنفّذ الأمر بأمان. " +
