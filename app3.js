@@ -458,6 +458,29 @@ function prepareChatAction(a){
         "\nالمبلغ: " + money(delSale.amount) +
         "\nالتاريخ: " + fmtDate(delSale.date) };
   }
+  if(type === "delete_expense"){
+    var delExpTitle = normalizeChatText(actionText(a.title));
+    if(!delExpTitle) return actionQuestion("المصروف اللي أمسحه اسمه إيه؟");
+    var expHits = (state.expenses || []).filter(function(e){
+      var t = normalizeChatText(e.title || "");
+      var c = normalizeChatText(e.category || "");
+      return t === delExpTitle || c === delExpTitle ||
+        t.indexOf(delExpTitle) >= 0 || delExpTitle.indexOf(t) >= 0;
+    });
+    if(!expHits.length) return actionQuestion("مفيش مصروف بالاسم ده. اسمه إيه بالظبط؟");
+    if(expHits.length > 1){
+      /* أكتر من مصروف بنفس الاسم: بنمسح الأحدث وبنقول ده في البطاقة */
+      expHits = expHits.slice().sort(function(x, y){ return (y.date || "") < (x.date || "") ? -1 : 1; });
+    }
+    var delExp = expHits[0];
+    return { ok:true, action:{ type:"delete_expense", expenseId:delExp.id,
+        title:delExp.title, amount:num(delExp.amount), date:delExp.date,
+        prevAmount:num(delExp.amount) },
+      summary:"أمسح المصروف ده؟\n" + (delExp.title || "") +
+        (delExp.category ? " (" + delExp.category + ")" : "") +
+        "\nالمبلغ: " + money(delExp.amount) + "\nالتاريخ: " + fmtDate(delExp.date) +
+        (expHits.length > 1 ? "\n⚠️ فيه " + expHits.length + " مصروف بنفس الاسم، هيمسح الأحدث." : "") };
+  }
   if(type === "add_expense"){
     var expTitle = actionText(a.title, 120);
     if(!expTitle) return actionQuestion("المصروف ده اسمه إيه؟");
@@ -1247,6 +1270,14 @@ function executeChatAction(action){
     state.sales = state.sales.filter(function(x){ return x.id !== action.saleId; });
     return "اتمسح البيع ✅";
   }
+  if(action.type === "delete_expense"){
+    var goneExp = (state.expenses || []).filter(function(e){ return e.id === action.expenseId; })[0];
+    if(!goneExp) throw new Error("المصروف ده مش موجود دلوقتي، اطلب الحذف تاني.");
+    if(num(goneExp.amount) !== num(action.prevAmount))
+      throw new Error("المصروف ده اتغيّر من ساعة ما البطاقة ظهرت، فمنفّذتش حاجة. اطلب الحذف تاني.");
+    state.expenses = state.expenses.filter(function(e){ return e.id !== action.expenseId; });
+    return "اتمسح مصروف " + (goneExp.title || "") + " ✅";
+  }
   if(action.type === "add_expense"){
     if(!state.expenses) state.expenses = [];
     state.expenses.push({
@@ -1764,7 +1795,7 @@ function chatActionProducerKeys(raw){
   } else if(type === "delete_sale"){
     pushEntityKey(keys, actionEntityKey("sale",
       actionText(raw.service) + "|" + actionText(raw.customer)));
-  } else if(type === "add_expense"){
+  } else if(type === "delete_expense" || type === "add_expense"){
     pushEntityKey(keys, actionEntityKey("expense", actionText(raw.title)));
   } else if(type === "add_sale"){
     pushEntityKey(keys, actionEntityKey("sale",
@@ -1973,4 +2004,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-}
+        }
