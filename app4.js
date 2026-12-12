@@ -37,6 +37,11 @@ function renderChatMessages(){
       btns.appendChild(okBtn);
       btns.appendChild(noBtn);
       div.appendChild(btns);
+    } else if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
+      var stateTag = document.createElement("div");
+      stateTag.className = "meta";
+      stateTag.textContent = m.actionState === "done" ? "✅ اتنفّذ" : "✖️ اتلغى";
+      div.appendChild(stateTag);
     }
     box.appendChild(div);
   });
