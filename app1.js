@@ -1595,13 +1595,9 @@ function aiOpenAnswer(q){
   return "";
 }
 function chatHelp(){
-  /* مفيش «مش فاهم» كرد عام: بنقول اللي فهمناه ونسأل حاجة محددة. */
-  var f = null;
-  try{ f = aiFinanceFacts(); }catch(e){ f = null; }
-  var tail = f
-    ? "الشهر ده مبيعاتك " + money(f.month.sales) + " ومصروفاتك " + money(f.month.expenses) + "."
-    : "";
-  return rotateReply(HELP_REPLIES) + (tail ? "\n" + tail : "");
+  /* رد مساعدة بس، من غير ما نلزق أرقام الشهر على تحية أو كلام عام.
+     الأرقام بتتقال لما أحمد يسأل عنها. */
+  return rotateReply(HELP_REPLIES, "help");
 }
 function expirySubsFor(range, platform, account){
   return state.subscriptions.filter(function(s){
@@ -1617,22 +1613,57 @@ function wholeMonthRange(q, range){
   }
   return range;
 }
-var GREETING_REPLIES = [
-  "أهلاً بيك 👋 أخبار الشغل إيه النهاردة؟",
-  "أهلاً 🙌 تحب نبص على حاجة في الشغل ولا تمام كده؟",
-  "أهلاً بيك 👋 فيه عميل جديد ولا اشتراك محتاج تجديد؟",
-  "أهلاً 🙌 قولي عملت إيه النهاردة وأنا أشوف الأرقام معاك."
-];
+var GREETING_REPLIES_BY_INTENT = {
+  how: [
+    "أنا تمام يا أحمد 🙌 إنت عامل إيه؟",
+    "الحمد لله، كله ماشي. إنت أخبارك إيه؟",
+    "تمام التمام 😄 قولي يومك ماشي إزاي؟",
+    "أنا كويس، مستنيك تقولي نعمل إيه النهاردة."
+  ],
+  news: [
+    "الأخبار حلوة يا أحمد 🙌 إنت إيه الأخبار عندك؟",
+    "كله تمام من ناحيتي، إنت أخبارك إيه؟",
+    "مفيش جديد يقلق، قولي إنت أخبارك إيه؟",
+    "الأخبار زي الفل 😄 تحب نبص على حاجة في الشغل؟"
+  ],
+  hello: [
+    "أهلاً بيك يا أحمد 👋 منوّر.",
+    "أهلاً أهلاً 🙌 قولي أقدر أعملك إيه؟",
+    "منوّر يا أحمد 👋 تحب نبدأ بإيه؟",
+    "أهلاً بيك 🙌 أنا جاهز، قولي."
+  ]
+};
+var GREETING_REPLIES = GREETING_REPLIES_BY_INTENT.how
+  .concat(GREETING_REPLIES_BY_INTENT.news, GREETING_REPLIES_BY_INTENT.hello);
 var HELP_REPLIES = [
   "أقدر أسجّل بيع أو مصروف، أضيف عميل واشتراك، أقولك مين هيخلص قريب، وأحسب الربح. تحب نبدأ بإيه؟",
   "معاك في الحسابات: مبيعات ومصاريف واشتراكات وتجديدات. تحب أشوفلك أرقام الشهر ولا عميل معين؟",
-  "بقدر أجاوبك على أي سؤال في شغلك وأسجّل الحركات بكلامك. تحب نجرب حاجة دلوقتي؟"
+  "بقدر أجاوبك على أي سؤال في شغلك وأسجّل الحركات بكلامك. تحب نجرب حاجة دلوقتي؟",
+  "أقدر أقولك مين مدفعش، ومين اشتراكه قرب يخلص، وأجهّزلك أوامر ببطاقة تأكيد قبل أي تنفيذ. تحب إيه الأول؟",
+  "معاك في العملاء والحسابات الرئيسية والأماكن الفاضية والتجديدات. قولي محتاج إيه بالظبط.",
+  "أقدر أتابعلك الانتهاءات والباقي على العملاء وأسجّل الدفعات. تحب نبص على إيه؟",
+  "بقدر أضيف عميل أو اشتراك أو مصروف بكلامك، وكل أمر بيظهرلك ببطاقة تأكيد تدوسها بنفسك. جرّب تقولي أمر.",
+  "أنا موجود عشان أريّحك من الحسابات اليدوية: أرقام، انتهاءات، مدفوعات، وتقارير. تحب نبدأ منين؟"
 ];
 var replyTurn = 0;
-function rotateReply(list){
-  var pick = list[replyTurn % list.length];
+var replyUsed = {};
+function rotateReply(list, key){
+  key = key || (list === HELP_REPLIES ? "help" : "greeting");
+  var used = replyUsed[key] || (replyUsed[key] = []);
+  if(used.length >= list.length) used = replyUsed[key] = used.slice(-1);
+  var i = replyTurn % list.length;
+  while(used.indexOf(i) >= 0) i = (i + 1) % list.length;
+  used.push(i);
   replyTurn++;
-  return pick;
+  return list[i];
+}
+function isChatGreeting(q){
+  return /^(السلام عليكم|سلام عليكم|اهلا|هلا|مرحبا|هاي|هالو|hello|hi|hey|صباح الخير|مساء الخير|ازيك|عامل ايه|اخبارك|ايه الاخبار|اخبار ايه|اخبارك ايه|عامل ايه النهارده|ازي حضرتك|يا هلا|منور|نورت)(\s+(يا\s+)?(صاحبي|احمد|صديقي|معلم))?$/.test(q);
+}
+function chatGreetingReply(q){
+  var intent = /(اخبار|الاخبار)/.test(q) ? "news"
+    : /(عامل ايه|ازيك)/.test(q) ? "how" : "hello";
+  return rotateReply(GREETING_REPLIES_BY_INTENT[intent], "greeting-" + intent);
 }
 function answerQuestion(raw){
   if(!state) return "افتح التطبيق بكلمة المرور الأول.";
@@ -1640,8 +1671,7 @@ function answerQuestion(raw){
   if(!q) return chatHelp();
   /* تحية: دي آخر احتياطي بس (مفيش مفتاح أو المزوّد فشل). الرد بيتغير كل
      مرة وبيسأل سؤال، عشان ما يبقاش نفس الجملة كل مرة. */
-  if(hasAny(q, ["ازيك","اهلا","السلام عليكم","صباح الخير","مساء الخير","هاي","مرحبا","هلا","هالو","hello","hi"]) && q.length < 30)
-    return rotateReply(GREETING_REPLIES);
+  if(isChatGreeting(q)) return chatGreetingReply(q);
   if(hasAny(q, ["تقدر تعمل ايه","بتعمل ايه","مساعده","ساعدني","ازاي استخدمك","تعرف تعمل ايه"]))
     return chatHelp();
 
@@ -1739,7 +1769,7 @@ function answerQuestion(raw){
       return "دول " + chatCtx.subIds.length + " اشتراك.";
   }
 
-  if(hasAny(q, ["ملخص","الوضع ايه","اخبار الشغل","عامل ايه في الشغل","ايه الاخبار"])){
+  if(hasAny(q, ["ملخص","الوضع ايه","اخبار الشغل","عامل ايه في الشغل"])){
     var sRange = defaultChatRange("قريب");
     rememberCtx({ intent:"expiry", range:sRange, platformName:null, accountId:null,
       subIds:expirySubsFor(sRange, null, null).map(function(s){ return s.id; }) });
@@ -1926,4 +1956,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+                             }
