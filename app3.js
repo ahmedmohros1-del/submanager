@@ -428,6 +428,66 @@ function prepareChatAction(a){
         " — الباقي: " + money(Math.max(0, totalDue - rPaidAmount)) };
   }
 
+  if(type === "add_sale"){
+    var saleService = actionText(a.service, 120);
+    if(!saleService) return actionQuestion("البيع ده لخدمة أو باقة إيه؟");
+    var saleAmount = actionNum(a.amount);
+    if(saleAmount == null || saleAmount <= 0) return actionQuestion("البيع بمبلغ كام؟");
+    var salePaid = actionNum(a.paidAmount);
+    if(salePaid == null || salePaid < 0) salePaid = 0;
+    if(salePaid > saleAmount) salePaid = saleAmount;
+    var saleDate = todayStr();
+    if(actionText(a.date)){
+      saleDate = validDateStr(a.date);
+      if(!saleDate) return actionQuestion("تاريخ البيع مش مفهوم، اكتبه زي 2026-12-12.");
+    }
+    var saleCust = actionText(a.customer, 120);
+    var saleRemain = Math.max(0, saleAmount - salePaid);
+    return { ok:true,
+      action:{ type:type, service:saleService, customerName:saleCust,
+        amount:saleAmount, paid:salePaid, date:saleDate },
+      summary:"أسجّل بيع؟\nالخدمة: " + saleService +
+        (saleCust ? "\nالعميل: " + saleCust : "") +
+        "\nالمبلغ: " + money(saleAmount) +
+        "\nالمدفوع: " + money(salePaid) +
+        (saleRemain > 0 ? "\nالباقي: " + money(saleRemain) : "\nمتسدد بالكامل") +
+        "\nالتاريخ: " + fmtDate(saleDate) };
+  }
+  if(type === "sale_payment"){
+    var spService = actionText(a.service, 120);
+    var spCust = actionText(a.customer, 120);
+    var spAmount = actionNum(a.amount);
+    if(spAmount == null || spAmount <= 0) return actionQuestion("الدفع بكام؟");
+    var openSales = (state.sales || []).filter(function(x){
+      var owed = Math.max(0, num(x.amount) - num(x.paid));
+      if(owed <= 0) return false;
+      if(spService && normalizeChatText(x.service || "").indexOf(normalizeChatText(spService)) < 0 &&
+         normalizeChatText(spService).indexOf(normalizeChatText(x.service || "")) < 0) return false;
+      if(spCust && normalizeChatText(x.customerName || "") !== normalizeChatText(spCust)) return false;
+      return true;
+    });
+    if(!openSales.length)
+      return actionQuestion("مفيش بيع مسجل بالوصف ده عليه باقي، قولي اسم العميل أو الخدمة زي ما هما مسجلين.");
+    if(openSales.length > 1)
+      return actionQuestion("فيه أكتر من بيع عليه باقي، الدفعة دي لأنهي واحد؟ " +
+        openSales.slice(0, 3).map(function(x){
+          return (x.service || "") + (x.customerName ? " لـ " + x.customerName : "") +
+            " (باقي " + money(num(x.amount) - num(x.paid)) + ")";
+        }).join(" ولا ") + "؟");
+    var spSale = openSales[0];
+    var spRemain = Math.max(0, num(spSale.amount) - num(spSale.paid));
+    var spApplied = Math.min(spAmount, spRemain);
+    return { ok:true,
+      action:{ type:type, saleId:spSale.id, service:spSale.service || "",
+        customerName:spSale.customerName || "", amount:spApplied,
+        prevAmount:num(spSale.amount), prevPaid:num(spSale.paid) },
+      summary:"أسجّل دفع على البيع؟\nالخدمة: " + (spSale.service || "") +
+        (spSale.customerName ? "\nالعميل: " + spSale.customerName : "") +
+        "\nالمبلغ: " + money(spApplied) +
+        (spAmount > spRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
+        "\nالباقي قبل: " + money(spRemain) +
+        " — وبعد: " + money(spRemain - spApplied) };
+  }
   if(type === "record_payment"){
     var pm = matchCustomerForAction(actionText(a.customer));
     if(pm.question) return actionQuestion(pm.question);
@@ -1125,6 +1185,34 @@ function executeChatAction(action){
     return "اتجدّد اشتراك " + action.customerName + " في " + action.platformName +
       " ✅ هيخلص " + fmtDate(sub.end);
   }
+  if(action.type === "add_sale"){
+    if(!state.sales) state.sales = [];
+    state.sales.push({
+      id: uid(), date: action.date, customerName: action.customerName || "",
+      service: action.service, amount: num(action.amount),
+      paid: Math.min(num(action.paid), num(action.amount)),
+      notes: "", createdAt: new Date().toISOString()
+    });
+    return "اتسجل بيع " + action.service + " بمبلغ " + money(action.amount) + " ✅" +
+      (num(action.amount) - num(action.paid) > 0
+        ? " والباقي " + money(num(action.amount) - num(action.paid)) + "."
+        : " ومتسدد بالكامل.");
+  }
+  if(action.type === "sale_payment"){
+    var paySale = (state.sales || []).filter(function(x){ return x.id === action.saleId; })[0];
+    if(!paySale) throw new Error("البيع ده مش موجود دلوقتي، فمنفّذتش حاجة.");
+    if(num(paySale.amount) !== num(action.prevAmount) ||
+       num(paySale.paid) !== num(action.prevPaid))
+      throw new Error("البيع ده اتغيّر من ساعة ما البطاقة ظهرت، فمنفّذتش حاجة. اطلب الدفع تاني.");
+    var payRemain = Math.max(0, num(paySale.amount) - num(paySale.paid));
+    if(payRemain <= 0) throw new Error("البيع ده متسدد بالكامل، مفيش باقي.");
+    var payApplied = Math.min(num(action.amount), payRemain);
+    paySale.paid = num(paySale.paid) + payApplied;
+    return "اتسجّل دفع " + money(payApplied) + " ✅" +
+      (payRemain - payApplied > 0
+        ? " ولسه باقي " + money(payRemain - payApplied) + "."
+        : " وكده البيع دفع كله ✅");
+  }
   if(action.type === "record_payment"){
     var pSub = findSub(action.subId);
     if(!pSub) throw new Error("الاشتراك ده مش موجود دلوقتي، فمنفّذتش حاجة.");
@@ -1602,6 +1690,12 @@ function chatActionProducerKeys(raw){
     pushEntityKey(keys, actionEntityKey("plan", raw.newName));
     pushEntityKey(keys, actionEntityKey("plan",
       actionText(raw.platform) + "|" + actionText(raw.newName)));
+  } else if(type === "add_sale"){
+    pushEntityKey(keys, actionEntityKey("sale",
+      actionText(raw.service) + "|" + actionText(raw.customer)));
+  } else if(type === "sale_payment"){
+    pushEntityKey(keys, actionEntityKey("sale",
+      actionText(raw.service) + "|" + actionText(raw.customer)));
   } else if(type === "add_subscription" ||
             type === "edit_subscription" ||
             type === "cancel_subscription" ||
