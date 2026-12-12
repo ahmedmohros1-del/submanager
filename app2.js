@@ -638,6 +638,7 @@ function buildAiInstruction(modeOverride, question){
     "حسابات عامة، أو أي موضوع تاني — جاوبها من معرفتك العامة باختصار، " +
     "ومترفضش بحجة إنها بره التطبيق ومتقولش فيها «غير موجودة». " +
     "ولو سؤال عام محتاج معلومة حديثة متعرفهاش (أسعار أو أخبار أو أحداث جديدة)، قول بصراحة إنك مش متأكد أو معندكش المعلومة الحديثة دي، ومتخترعش.\n" +
+    aiLearnPrompt() +
     (kind === "command" ? AI_ACTION_RULES : "") +
     /* الأمر اللي لسه مفتوح لازم يبان للموديل حتى لو الرد قصير
        («عميل جديد») اتصنّف محادثة عادية. */
@@ -1671,7 +1672,8 @@ var AI_SERVICE_WORDS = [
   ["نتفليكس","نتفلكس","netflix"], "Netflix",
   ["يوتيوب","youtube","يويتوب"], "YouTube",
   ["شاهد","shahid"], "شاهد",
-  ["انغامي","أنغامي","anghami"], "أنغامي",
+  ["انغامي","أنغامي","anghami","انجوي"], "Anghami",
+  ["تود","todd","tod"], "TOD",
   ["تليجرام","telegram"], "تليجرام"
 ];
 function aiKnownServiceNames(){
@@ -1681,7 +1683,84 @@ function aiKnownServiceNames(){
     names = names.concat(AI_SERVICE_WORDS[i]);
   return names;
 }
+/* ---------- قاموس التعلّم ----------
+   بياخد اللي أحمد بيكتبه فعلاً ويربطه بالاسم القياسي، وبيتقرأ قبل
+   القوائم المدمجة عشان المرة الجاية ميسألش تاني. */
+function aiLearnServices(){
+  try{
+    if(!state.learn) state.learn = { services:{}, customers:{}, corrections:[] };
+    if(!state.learn.services) state.learn.services = {};
+    return state.learn.services;
+  }catch(e){ return {}; }
+}
+function aiLearnService(alias, canonical){
+  try{
+    var a = String(alias || "").trim(), c = String(canonical || "").trim();
+    if(!a || !c) return;
+    var n = normalizeChatText(a);
+    if(!n || n === normalizeChatText(c)) return;
+    if(n.length > 24) return;
+    var dict = aiLearnServices();
+    dict[n] = c;
+    /* سقف ٤٠ أسماء، الأقدم بيتشال */
+    var keys = Object.keys(dict);
+    if(keys.length > 40) delete dict[keys[0]];
+    if(typeof persist === "function") persist();
+  }catch(e){}
+}
+function aiLearnCustomer(said, cust){
+  try{
+    if(!cust || !cust.id) return;
+    var n = normalizeChatText(said || "");
+    if(!n || n === normalizeChatText(cust.name)) return;
+    if(!state.learn) state.learn = { services:{}, customers:{}, corrections:[] };
+    if(!state.learn.customers) state.learn.customers = {};
+    state.learn.customers[n] = cust.id;
+    if(typeof persist === "function") persist();
+  }catch(e){}
+}
+function aiLearnCorrection(said, meant){
+  try{
+    var a = String(said || "").trim(), b = String(meant || "").trim();
+    if(!a || !b || a === b) return;
+    if(!state.learn) state.learn = { services:{}, customers:{}, corrections:[] };
+    if(!Array.isArray(state.learn.corrections)) state.learn.corrections = [];
+    state.learn.corrections.push({ said:a.slice(0,80), meant:b.slice(0,80), at:new Date().toISOString() });
+    if(state.learn.corrections.length > 200) state.learn.corrections = state.learn.corrections.slice(-200);
+    if(typeof persist === "function") persist();
+  }catch(e){}
+}
+/* السطر اللي بيتحط في البرومبت: مختصر ومحدود */
+function aiLearnPrompt(){
+  try{
+    var bits = [];
+    var dict = aiLearnServices();
+    var keys = Object.keys(dict).slice(-40);
+    if(keys.length)
+      bits.push("أسماء الخدمات عند أحمد: " + keys.map(function(k){ return k + " = " + dict[k]; }).join("، "));
+    var custs = (state.customers || []).slice(0, 30).map(function(c){ return c.name; });
+    if(custs.length) bits.push("أسماء العملاء: " + custs.join("، "));
+    var nick = Object.keys(state.learn && state.learn.customers ? state.learn.customers : {}).slice(-20);
+    if(nick.length){
+      var pairs = [];
+      nick.forEach(function(k){
+        var c = findCustomer(state.learn.customers[k]);
+        if(c) pairs.push(k + " = " + c.name);
+      });
+      if(pairs.length) bits.push("أسماء العملاء زي ما أحمد بيكتبها: " + pairs.join("، "));
+    }
+    return bits.length ? "\n" + bits.join("\n") + "\n" : "";
+  }catch(e){ return ""; }
+}
 function aiMatchService(q){
+  /* قاموس أحمد الأول: اللي اتعلّم قبل كده بيكسب */
+  try{
+    var dict = aiLearnServices();
+    var dkeys = Object.keys(dict).sort(function(a, b){ return b.length - a.length; });
+    for(var di = 0; di < dkeys.length; di++){
+      if(dkeys[di] && q.indexOf(dkeys[di]) >= 0) return dict[dkeys[di]];
+    }
+  }catch(e){}
   var names = aiKnownServiceNames();
   for(var i = 0; i < names.length; i++){
     var n = normalizeChatText(names[i]);
@@ -1772,7 +1851,17 @@ function aiAddFields(text){
   if(!f.months && !f.days && /من النهارده لشهر|لمدة شهر|مده شهر|مدة شهر/.test(q))
     f.months = 1;
   var svc = aiMatchService(q);
-  if(svc) f.service = svc;
+  if(svc){
+    f.service = svc;
+    /* تعلّم: أي كلمة كتبها أحمد وطلعت الخدمة دي بتتسجل باسمها القياسي */
+    try{
+      q.split(/\s+/).forEach(function(w){
+        if(!w || w.length > 24) return;
+        var canon = aiMatchService(w);
+        if(canon && canon === svc) aiLearnService(w, svc);
+      });
+    }catch(e){}
+  }
   /* الاسم: التوكنز اللي فاضلة بعد شيل الأفعال والحشو والأرقام.
      مفيش \b هنا لأنها مش شغالة مع العربي. */
   var STOP = {};
@@ -2315,6 +2404,16 @@ function aiCompoundAddRun(text){
       aiPendingAdd.mode = "customer";
     var got = aiAddFields(q);
     Object.keys(got).forEach(function(k){ f[k] = got[k]; });
+    /* خدمة مش معروفة: لو سألناه عن نوع الاشتراك ورد بكلمة قصيرة،
+       ناخدها كاسم الخدمة ونتعلمها بدل ما نسأله تاني. */
+    if(!f.service && /نوع الاشتراك/.test(String(aiPendingAdd.asked || ""))){
+      var words = String(text || "").trim().split(/\s+/).filter(Boolean);
+      if(words.length && words.length <= 3 && !/^(مش|لا|معرفش|مش عارف)$/.test(words[0])){
+        var svcName = words.join(" ").slice(0, 24);
+        f.service = svcName;
+        aiLearnService(svcName, svcName);
+      }
+    }
     /* عميل بس: الاسم والرقم كفاية، والبطاقة تطلع من غير اشتراك */
     if(aiPendingAdd.mode === "customer" && !f.service){
       if(!f.name){
@@ -2506,4 +2605,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+     }
