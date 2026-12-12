@@ -1,0 +1,209 @@
+/* ---------- المالية: المبيعات والمصروفات والربح ----------
+   الأرقام التلاتة بتتحسب من مكان واحد (financeTotals) عشان
+   المبيعات ناقص المصروفات يساوي الربح في كل شاشة بنفس الفترة. */
+var financePeriod = "month";
+
+function financeRange(key){
+  var today = todayStr();
+  if(key === "last"){
+    var firstThis = today.slice(0, 8) + "01";
+    var d = parseDate(firstThis);
+    var prevFirst = dateStr(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+    var prevEnd = addDays(firstThis, -1);
+    return { from: prevFirst, to: prevEnd, label: "الشهر اللي فات" };
+  }
+  if(key === "all") return { from: "", to: "", label: "كل الفترة" };
+  return { from: today.slice(0, 8) + "01", to: endOfMonthStr(today), label: "الشهر ده" };
+}
+function findSale(id){
+  return (state.sales || []).filter(function(x){ return x.id === id; })[0] || null;
+}
+function expenseAmount(e){
+  return num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price));
+}
+/* كل سطر بيع: اللي اتسجل بإيده + اللي جاي من الاشتراكات والتجديدات
+   (نفس سجل الاشتراك، من غير سطور الدفع عشان متتحسبش مرتين). */
+function financeSalesRows(){
+  var rows = [];
+  (state.sales || []).forEach(function(s){
+    rows.push({ kind:"manual", id:s.id, date:s.date || "",
+      customer:s.customerName || "", service:s.service || "",
+      amount:num(s.amount), paid:num(s.paid), notes:s.notes || "" });
+  });
+  state.subscriptions.forEach(function(s){
+    var cust = findCustomer(s.customerId);
+    var name = cust ? cust.name : (s.customerName || "");
+    var plat = subPlatformName(s);
+    var hist = (s.history || []);
+    if(!hist.length){
+      if(s.start)
+        rows.push({ kind:"sub", id:s.id, date:s.start, customer:name,
+          service:plat, amount:num(s.price), paid:num(s.paid), notes:"" });
+      return;
+    }
+    hist.forEach(function(h, i){
+      if(String(h.type || "") === "دفع") return;
+      rows.push({ kind:"sub", id:s.id + "-" + i, date:h.date || "",
+        customer:name, service:plat + (h.type ? " · " + h.type : ""),
+        amount:num(h.price), paid:num(h.paid), notes:"" });
+    });
+  });
+  return rows.sort(function(a, b){
+    if(a.date === b.date) return 0;
+    return a.date < b.date ? 1 : -1;
+  });
+}
+function financeTotals(range){
+  range = range || financeRange(financePeriod);
+  var rows = financeSalesRows().filter(function(r){
+    if(!range.from) return true;
+    return r.date && r.date >= range.from && r.date <= range.to;
+  });
+  var sales = 0, paid = 0;
+  rows.forEach(function(r){ sales += r.amount; paid += r.paid; });
+  var expenses = (state.expenses || []).filter(function(e){
+    if(!range.from) return true;
+    return e.date && e.date >= range.from && e.date <= range.to;
+  }).slice().sort(function(a, b){
+    if(a.date === b.date) return 0;
+    return a.date < b.date ? 1 : -1;
+  });
+  var expTotal = expenses.reduce(function(sum, e){ return sum + expenseAmount(e); }, 0);
+  return { range: range, rows: rows, sales: sales, paid: paid,
+    owed: Math.max(0, sales - paid), expenses: expenses,
+    expTotal: expTotal, profit: sales - expTotal };
+}
+function financePeriodBar(){
+  var opts = [["month", "الشهر ده"], ["last", "الشهر اللي فات"], ["all", "كل الفترة"]];
+  return '<div class="chat-mode" role="group" aria-label="الفترة" style="margin:0 0 12px">' +
+    opts.map(function(o){
+      return '<button type="button" class="chat-mode-btn' +
+        (financePeriod === o[0] ? " active" : "") + '" data-action="finance-period" data-period="' +
+        o[0] + '">' + o[1] + "</button>";
+    }).join("") + "</div>";
+}
+function financeSaleRow(r){
+  var owed = Math.max(0, r.amount - r.paid);
+  var manual = r.kind === "manual";
+  return '<div class="card">' +
+    '<div class="entity-head"><div class="entity-text">' +
+      '<div class="title-line">' + esc(r.service || "بيع") + "</div>" +
+      '<div class="meta">' + esc(r.customer || "من غير عميل") + " • " + esc(fmtDate(r.date)) +
+        (manual ? "" : " • من الاشتراك") + "</div>" +
+    "</div>" +
+    '<div class="b" style="white-space:nowrap">' + esc(money(r.amount)) + "</div></div>" +
+    '<div class="meta">مدفوع ' + esc(money(r.paid)) +
+      (owed > 0 ? ' • <span style="color:var(--red);font-weight:700">الباقي ' + esc(money(owed)) + "</span>" : " • متسدد بالكامل") +
+    "</div>" +
+    (r.notes ? '<div class="meta">📝 ' + esc(r.notes) + "</div>" : "") +
+    (manual ? '<div class="actions">' +
+      (owed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(r.id) + '">تسجيل دفع</button>' : "") +
+      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(r.id) + '">حذف</button>' +
+      "</div>" : "") +
+  "</div>";
+}
+function financeExpenseRow(e){
+  return '<div class="card">' +
+    '<div class="entity-head"><div class="entity-text">' +
+      '<div class="title-line">' + esc(e.title || e.name || "مصروف") + "</div>" +
+      '<div class="meta">' + esc(fmtDate(e.date)) + (e.category ? " • " + esc(e.category) : "") + "</div>" +
+    "</div>" +
+    '<div class="b" style="white-space:nowrap">' + esc(money(expenseAmount(e))) + "</div></div>" +
+    (e.notes ? '<div class="meta">📝 ' + esc(e.notes) + "</div>" : "") +
+    '<div class="actions"><button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '">حذف</button></div>' +
+  "</div>";
+}
+function viewFinance(){
+  var t = financeTotals();
+  var html = financePeriodBar();
+  html += '<div class="card">' +
+    '<div class="title-line" style="margin-bottom:10px">💰 الربح — ' + esc(t.range.label) + "</div>" +
+    '<div class="counts" style="margin:0">' +
+      '<div class="count-box"><div class="num">' + esc(money(t.sales)) + '</div><div class="lbl">المبيعات</div></div>' +
+      '<div class="count-box"><div class="num">' + esc(money(t.expTotal)) + '</div><div class="lbl">المصروفات</div></div>' +
+      '<div class="count-box"><div class="num" style="color:' + (t.profit < 0 ? "var(--red)" : "var(--brand)") + '">' +
+        esc(money(t.profit)) + '</div><div class="lbl">الربح</div></div>' +
+    "</div>" +
+    '<p class="meta" style="margin:10px 0 0">المبيعات ' + esc(money(t.sales)) + " − المصروفات " +
+      esc(money(t.expTotal)) + " = الربح " + esc(money(t.profit)) + "</p>" +
+  "</div>";
+
+  html += '<div class="section-head"><h2>المبيعات (' + t.rows.length + ')</h2>' +
+    '<button class="btn btn-sm btn-primary" type="button" data-action="add-sale">＋ بيع</button></div>';
+  if(!t.rows.length){
+    html += '<div class="empty"><div style="font-size:34px;line-height:1.2">💵</div>' +
+      '<p>مفيش مبيعات في الفترة دي.</p>' +
+      '<button class="btn btn-primary btn-big" type="button" data-action="add-sale">＋ سجّل بيع</button></div>';
+  } else {
+    html += '<div class="card"><div class="meta">إجمالي المبيعات ' + esc(money(t.sales)) +
+      " • المدفوع " + esc(money(t.paid)) + " • الباقي " + esc(money(t.owed)) + "</div></div>";
+    html += t.rows.map(financeSaleRow).join("");
+  }
+
+  html += '<div class="section-head"><h2>المصروفات (' + t.expenses.length + ')</h2>' +
+    '<button class="btn btn-sm btn-primary" type="button" data-action="add-expense">＋ مصروف</button></div>';
+  if(!t.expenses.length){
+    html += '<div class="empty"><p>مفيش مصروفات في الفترة دي.</p>' +
+      '<button class="btn btn-primary btn-big" type="button" data-action="add-expense">＋ سجّل مصروف</button></div>';
+  } else {
+    html += '<div class="card"><div class="meta">إجمالي المصروفات ' + esc(money(t.expTotal)) + "</div></div>";
+    html += t.expenses.map(financeExpenseRow).join("");
+  }
+  return html;
+}
+function customerDatalist(){
+  return '<datalist id="custNames">' + state.customers.map(function(c){
+    return '<option value="' + esc(c.name) + '"></option>';
+  }).join("") + "</datalist>";
+}
+function saleForm(){
+  openModal("بيع جديد",
+    '<form data-form="sale">' +
+      '<div class="field"><label for="saService">الخدمة أو الباقة</label>' +
+        '<input id="saService" name="service" type="text" list="platList" required placeholder="مثال: Netflix شهري"></div>' +
+      platformSuggestions() +
+      '<div class="field"><label for="saCustomer">العميل (اختياري)</label>' +
+        '<input id="saCustomer" name="customerName" type="text" list="custNames" placeholder="اسم العميل"></div>' +
+      customerDatalist() +
+      '<div class="grid2">' +
+        '<div class="field"><label for="saAmount">المبلغ</label>' +
+          '<input id="saAmount" name="amount" type="number" min="0" step="any" required inputmode="decimal"></div>' +
+        '<div class="field"><label for="saPaid">المدفوع</label>' +
+          '<input id="saPaid" name="paid" type="number" min="0" step="any" inputmode="decimal" value="0"></div>' +
+      "</div>" +
+      '<div class="field"><label for="saDate">التاريخ</label>' +
+        '<input id="saDate" name="date" type="date" value="' + esc(todayStr()) + '"></div>' +
+      '<div class="field"><label for="saNotes">ملاحظة (اختياري)</label>' +
+        '<textarea id="saNotes" name="notes"></textarea></div>' +
+      '<button class="btn btn-primary btn-big" type="submit">سجّل البيع</button>' +
+    "</form>");
+}
+function salePaymentForm(sale){
+  var owed = Math.max(0, num(sale.amount) - num(sale.paid));
+  openModal("تسجيل دفع",
+    '<p class="meta">' + esc(sale.service) + (sale.customerName ? " — " + esc(sale.customerName) : "") +
+      " • الباقي " + esc(money(owed)) + "</p>" +
+    '<form data-form="sale-payment" data-id="' + esc(sale.id) + '">' +
+      '<div class="field"><label for="spAmount">المبلغ المدفوع</label>' +
+        '<input id="spAmount" name="amount" type="number" min="0" step="any" inputmode="decimal" required value="' + esc(owed) + '"></div>' +
+      '<button class="btn btn-primary btn-big" type="submit">سجّل الدفع</button>' +
+    "</form>");
+}
+function expenseForm(){
+  openModal("مصروف جديد",
+    '<form data-form="expense">' +
+      '<div class="field"><label for="exTitle">اسم المصروف</label>' +
+        '<input id="exTitle" name="title" type="text" required placeholder="مثال: إعلانات فيسبوك"></div>' +
+      '<div class="grid2">' +
+        '<div class="field"><label for="exAmount">المبلغ</label>' +
+          '<input id="exAmount" name="amount" type="number" min="0" step="any" required inputmode="decimal"></div>' +
+        '<div class="field"><label for="exDate">التاريخ</label>' +
+          '<input id="exDate" name="date" type="date" value="' + esc(todayStr()) + '"></div>' +
+      "</div>" +
+      '<div class="field"><label for="exCategory">التصنيف (اختياري)</label>' +
+        '<input id="exCategory" name="category" type="text" placeholder="تسويق، مواصلات…"></div>' +
+      '<div class="field"><label for="exNotes">ملاحظة (اختياري)</label>' +
+        '<textarea id="exNotes" name="notes"></textarea></div>' +
+      '<button class="btn btn-primary btn-big" type="submit">سجّل المصروف</button>' +
+    "</form>");
+                                                     }
