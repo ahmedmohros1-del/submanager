@@ -1739,9 +1739,18 @@ function answerQuestion(raw){
   var matched = customersInQuestion(q);
   /* ضمير بيرجع لآخر عميل اتكلمنا عنه: «فاضل عليه كام» بعد سؤال عن
      خالد سؤال عن خالد، مش عن مواعيد التجديد ومش اسم جديد. */
-  if(!matched.length && chatCtx && chatCtx.customerId &&
+  if(!matched.length &&
      /(^|\s)(منه|منها|منهم|عنه|عنها|عليه|عليها|ليه|ليها)(\s|$)/.test(q)){
-    var pCust = findCustomer(chatCtx.customerId);
+    var pCust = (chatCtx && chatCtx.customerId) ? findCustomer(chatCtx.customerId) : null;
+    /* مفيش سياق محفوظ؟ آخر عميل اتذكر في الكلام اللي فات */
+    if(!pCust && typeof chatMessages !== "undefined"){
+      for(var mi = chatMessages.length - 1; mi >= 0 && !pCust; mi--){
+        var mm2 = chatMessages[mi];
+        if(!mm2 || mm2.thinking) continue;
+        var foundC = customersInQuestion(normalizeChatText(mm2.text || ""));
+        if(foundC && foundC.length === 1) pCust = foundC[0];
+      }
+    }
     if(pCust) matched = [pCust];
   }
   var range = parseChatDate(q);
@@ -2034,4 +2043,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                   }
+   }
