@@ -189,6 +189,41 @@ const DIALOGUES = [
   { id: 'T36', name: 'كلام كتير وآخره سؤال', turns: [
     { q: 'بص يا سيدي أنا النهارده صرفت كتير وحاسس إني مش عارف أوصل لحاجة ومش فاضي أقعد أحسب، المهم قولي كام مكسبي النهارده', exp: 'num:profitToday' }
   ] },
+  { id: 'T37', name: 'اسم دلع بيتعلمه', turns: [
+    { q: 'أبو حمزة عليه كام', exp: 'text' },
+    { q: 'قصدي خالد، وخلي بالك أبو حمزة = خالد', exp: 'text' },
+    { q: 'طيب أبو حمزة عليه كام', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T38', name: 'تلات نوايا في رسالة', turns: [
+    { q: 'سجل مصروف نت ٦٠ وضيف بيع لخالد شاهد ٥٠٠ وقولي كام مكسبي النهارده', exp: 'text' },
+    { q: 'طب نفّذ اللي قلت عليه', exp: 'text' }
+  ] },
+  { id: 'T39', name: 'دفعة متكررة', turns: [
+    { q: 'خالد دفع ٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'خالد دفع ٤٠٠ تاني', exp: 'card', act: 'cancel' },
+    { q: 'كام باقي على خالد دلوقتي', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T40', name: 'سؤال وبطاقة معلّقة', turns: [
+    { q: 'ضيف بيع شاهد ٣٠٠ لسارة', exp: 'card' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T41', name: 'تاريخ في الأمر', turns: [
+    { q: 'سجل بيع لخالد شاهد ٤٠٠ الشهر اللي فات', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعات الشهر اللي فات', exp: 'num:salesLast' }
+  ] },
+  { id: 'T42', name: 'سؤال افتراضي', turns: [
+    { q: 'مين مدفعش ولو دفع كله هيبقى معايا كام', exp: 'text' },
+    { q: 'يعني عليه كام', exp: 'text' }
+  ] },
+  { id: 'T43', name: 'مصروف بكلام عادي', turns: [
+    { q: 'النهارده صرفت ١٠٠ على نت', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T44', name: 'باقي أيام', turns: [
+    { q: 'باقي كام يوم لاشتراك محمود', exp: 'num:daysLeftMahmoud' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
@@ -270,6 +305,10 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       owedMahmoud: owedOf('محمود'),
       totalOwed: rows.reduce((s, r) => s + Math.max(0, r.a - r.p), 0),
       salesToday: today.a, salesMonth: month.a,
+      salesLast: (function(){ const pf = addMonths(mf, -1), pl = addDays(mf, -1);
+        return rows.filter(r => r.date >= pf && r.date <= pl).reduce((s, r) => s + r.a, 0); })(),
+      daysLeftMahmoud: (function(){ const s0 = state.subscriptions.filter(x => x.customerId === 'c3')[0];
+        return s0 ? Math.max(0, Math.round((parseDate(s0.end) - parseDate(t)) / 86400000)) : 0; })(),
       profitToday: today.a - expT - cost, profitMonth: month.a - expM - cost,
       expensesToday: expT, expensesMonth: expM
     };
