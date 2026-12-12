@@ -246,6 +246,53 @@ function viewCustomers(){
   return html;
 }
 
+/* ---------- المنصات والباقات ----------
+   الباقة هي اللي فيها السعر اللي بيتقال للعميل والتكلفة اللي بتتدفع
+   للمزوّد. من غير شاشة هنا، الباقة بتتعمل لوحدها ومينفعش تتعدل. */
+function planRowsHtml(){
+  var plats = state.platforms || [];
+  if(!plats.length)
+    return '<p class="meta">مفيش منصات مسجلة لسه. ضيف منصة وباقتها الأول.</p>';
+  return plats.map(function(pl){
+    var rows = (pl.plans || []).map(function(pn){
+      return '<div class="entity-head" style="padding:8px 0;border-top:1px solid var(--line)">' +
+        '<div class="entity-text"><strong>' + esc(pn.name || "باقة") + '</strong>' +
+        '<div class="meta">السعر ' + money(num(pn.price)) +
+        ' • التكلفة ' + money(num(pn.cost)) + '</div></div>' +
+        '<button class="btn btn-sm" type="button" data-action="edit-plan" data-id="' +
+        esc(pn.id || "") + '" data-platform="' + esc(pl.id) + '">تعديل</button></div>';
+    }).join("") || '<p class="meta">مفيش باقات لسه.</p>';
+    return '<div style="margin-bottom:14px">' +
+      '<div class="entity-head"><div class="entity-text"><strong>' + esc(pl.name) + '</strong></div>' +
+      '<button class="btn btn-sm" type="button" data-action="add-plan" data-platform="' +
+      esc(pl.id) + '">＋ باقة</button></div>' + rows + '</div>';
+  }).join("");
+}
+function planForm(platformId, planId){
+  var plat = platformId ? findPlatform(platformId) : null;
+  var plan = null;
+  if(plat && planId)
+    (plat.plans || []).forEach(function(x){ if(x.id === planId) plan = x; });
+  var isEdit = !!plan;
+  openModal(isEdit ? "تعديل الباقة" : "منصة أو باقة جديدة",
+    '<form data-form="plan" data-platform-id="' + esc(plat ? plat.id : "") +
+      '" data-plan-id="' + esc(plan ? plan.id : "") + '">' +
+    '<div class="field"><label for="plPlatform">المنصة</label>' +
+      '<input id="plPlatform" name="platform" type="text" required list="platList" value="' +
+      esc(plat ? plat.name : "") + '" placeholder="مثال: Netflix"></div>' +
+    '<div class="field"><label for="plName">اسم الباقة</label>' +
+      '<input id="plName" name="planName" type="text" required value="' +
+      esc(plan ? plan.name : "شهري") + '" placeholder="شهري، ٣ شهور، سنة"></div>' +
+    '<div class="field"><label for="plPrice">السعر للعميل</label>' +
+      '<input id="plPrice" name="price" type="number" min="0" step="any" required value="' +
+      esc(plan ? num(plan.price) : "") + '"></div>' +
+    '<div class="field"><label for="plCost">تكلفتك انت (بتدفعها للمزوّد)</label>' +
+      '<input id="plCost" name="cost" type="number" min="0" step="any" value="' +
+      esc(plan ? num(plan.cost) : "") + '"></div>' +
+    '<p class="meta">تعديل التكلفة بيحدّث تكلفة الاشتراكات المسجلة على نفس الباقة. سعر العميل المسجل مبيتغيّرش لوحده.</p>' +
+    '<button class="btn btn-primary btn-big" type="submit">' + (isEdit ? "حفظ" : "ضيف الباقة") + '</button>' +
+    "</form>");
+}
 function viewSettings(){
   var s = state.settings;
   var lockValues = [0,1,2,5,10,15,30];
@@ -264,6 +311,12 @@ function viewSettings(){
       '<input id="setCountry" name="countryCode" type="tel" dir="ltr" value="'+esc(s.countryCode||"20")+'"></div>'+
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>'+
     "</form></div>"+
+
+  '<div class="card"><div class="title-line" style="margin-bottom:10px">📦 المنصات والباقات</div>'+
+    '<p class="meta">السعر اللي بتقوله للعميل، والتكلفة اللي بتدفعها انت للمزوّد.</p>'+
+    planRowsHtml()+
+    '<button class="btn btn-block" type="button" data-action="add-plan" style="margin-top:6px">＋ منصة أو باقة جديدة</button>'+
+  "</div>"+
 
   '<div class="card"><div class="title-line" style="margin-bottom:14px">🤖 البوت الذكي</div>'+
     '<form data-form="ai-settings">'+
@@ -592,6 +645,8 @@ document.addEventListener("click", function(ev){
         endIn.value = addMonths(startIn.value, parseInt(el.getAttribute("data-months"),10) || 1);
       break;
     }
+    case "add-plan": planForm(el.getAttribute("data-platform"), null); break;
+    case "edit-plan": planForm(el.getAttribute("data-platform"), el.getAttribute("data-id")); break;
     case "add-account": accountForm(null); break;
     case "edit-account": accountForm(findAccount(id)); break;
     case "delete-account": {
@@ -718,7 +773,7 @@ document.addEventListener("submit", function(ev){
   function busy(on){ if(submitBtn) submitBtn.disabled = on; }
   /* منع التنفيذ المزدوج في كل النماذج: ضغطة تانية أو Enter أثناء
      الحفظ مبيعملوش نسخة تانية ولا تجديد مضاعف. */
-  var guarded = ["setup","unlock","account","customer","sub","renew",
+  var guarded = ["setup","unlock","account","customer","sub","renew","plan",
     "settings","ai-settings","change-password","sale","expense","sale-payment"].indexOf(kind) >= 0;
   if(guarded){
     if(form.dataset.submitting === "1") return;
@@ -799,6 +854,60 @@ document.addEventListener("submit", function(ev){
       save("اتضاف الحساب ✅ هيخلص " + fmtDate(data.end),
         function(){ goto("accounts"); });
     }
+    return;
+  }
+  if(kind === "plan"){
+    var planPlatformId = form.getAttribute("data-platform-id") || "";
+    var planIdAttr = form.getAttribute("data-plan-id") || "";
+    var typedPlatform = String(fd.get("platform")||"").trim();
+    var planName = String(fd.get("planName")||"").trim();
+    var planPrice = num(fd.get("price"));
+    var planCost = num(fd.get("cost"));
+    if(!typedPlatform || !planName){
+      release(); toast("اكتب اسم المنصة واسم الباقة"); return;
+    }
+    if(planPrice < 0 || planCost < 0){
+      release(); toast("السعر والتكلفة مينفعش يكونوا سالبين"); return;
+    }
+    var platRec = planPlatformId ? findPlatform(planPlatformId) : null;
+    /* تعديل اسم المنصة بيعدّل نفس المنصة، مش بيعمل منصة جديدة.
+       إنما باقة جديدة مكتوب لها منصة تانية = منصة جديدة. */
+    if(platRec && !planIdAttr &&
+       normalizeChatText(platRec.name) !== normalizeChatText(typedPlatform))
+      platRec = null;
+    if(platRec && normalizeChatText(platRec.name) !== normalizeChatText(typedPlatform)){
+      platRec.name = canonicalPlatformName(typedPlatform);
+      state.subscriptions.forEach(function(s){
+        if(s.platformId === platRec.id) s.platformName = platRec.name;
+      });
+    }
+    if(!platRec) platRec = ensurePlatform(typedPlatform);
+    var planRec = null;
+    if(planIdAttr)
+      (platRec.plans || []).forEach(function(x){ if(x.id === planIdAttr) planRec = x; });
+    if(!planRec)
+      (platRec.plans || []).forEach(function(x){
+        if(!planRec && normalizeChatText(x.name) === normalizeChatText(planName)) planRec = x;
+      });
+    if(!planRec){
+      planRec = { id:uid(), name:planName, durValue:1, durUnit:"months",
+        price:planPrice, cost:planCost, seats:null };
+      if(!Array.isArray(platRec.plans)) platRec.plans = [];
+      platRec.plans.push(planRec);
+    } else {
+      planRec.name = planName;
+      planRec.price = planPrice;
+      planRec.cost = planCost;
+    }
+    /* الاشتراكات اللي على الباقة دي: التكلفة تتحدّث، وسعر العميل يفضل زي ما هو */
+    var costTouched = 0;
+    state.subscriptions.forEach(function(s){
+      if(s.platformId === platRec.id && s.planId === planRec.id){
+        if(num(s.cost) !== planCost) costTouched++;
+        s.cost = planCost;
+      }
+    });
+    save("اتحفظت الباقة ✅" + (costTouched ? " و" + costTouched + " اشتراك اتحدّثت تكلفته" : ""));
     return;
   }
   if(kind === "customer"){
