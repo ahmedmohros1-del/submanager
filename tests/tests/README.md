@@ -23,6 +23,13 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   `ONLY=customer,pay OUT=/tmp/x.json URL=http://localhost:8310/ node corpusrun.js`
   (`ONLY` takes a comma-separated list of categories; omit it to run everything.)
 - `dialrun.js` — runs the 30 dialogues and judges every turn against its own `exp`.
+- `editrun.js` — drives the edit forms for real: opens the customer, account and subscription forms from the
+  lists, saves, checks the record and the list, and re-checks after a page reload that the change was stored.
+- `backuprun.js` — exports a backup from the app, opens it on a fresh device, then imports an old-format file
+  (the vault record without its wrapper), a corrupted one, a non-backup JSON and a plain-text file, and checks
+  every rejection leaves the device data untouched.
+- `keyrun.js` — the AI key paths: a valid key whose quota is finished (429), a wrong key (400), the Groq
+  equivalent, and no key at all. The provider answer is stubbed inside the page, so it needs no network.
 
 ## How to run
 
@@ -30,6 +37,9 @@ They drive the real app in headless Chrome against a local mock of the AI provid
 APP_DIR=/path/to/app node mock.js &      # :8310
 URL=http://localhost:8310/ node corpusrun.js
 URL=http://localhost:8310/ node dialrun.js
+URL=http://localhost:8310/ node editrun.js
+URL=http://localhost:8310/ node backuprun.js
+URL=http://localhost:8310/ node keyrun.js
 URL=http://localhost:8310/ node addcases.js
 URL=http://localhost:8310/ node advcases.js
 ```
@@ -74,5 +84,13 @@ Two money bugs found by the realistic seed and fixed: "كام فلوس لسه ع
 nothing was owed (it read a field that does not exist on sales rows), and "فاضل على <عميل> كام" ignored
 sales and only counted subscriptions.
 
-Still open: edit/save flows on customers, accounts and plans driven end to end; old-format and corrupted
-backup import; a valid API key with no quota left; every screen re-checked at 360px with تكلفة الاشتراكات.
+Item 2 (audit gaps) is now covered: edit/save for customers, accounts and subscriptions is driven end to end
+and re-checked after a reload (29 checks), the backup export/import paths above (19 checks), and the AI key
+paths including a valid key with no quota (9 checks). One finding is still open: there is no screen anywhere
+that edits a plan (باقة), so a plan's price and cost cannot be changed by the owner, and تكلفة الاشتراكات
+comes from that plan cost.
+
+`battery.js` holds 66 assistant cases but has no runner yet; the cases need the mock to return each case's own
+`reply`. That runner is still to be written.
+
+Still open: the plan editor question above; every screen re-checked at 360px with تكلفة الاشتراكات.
