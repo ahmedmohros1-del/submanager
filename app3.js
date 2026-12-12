@@ -428,6 +428,34 @@ function prepareChatAction(a){
         " — الباقي: " + money(Math.max(0, totalDue - rPaidAmount)) };
   }
 
+  if(type === "delete_sale"){
+    var delService = actionText(a.service, 120);
+    var delCust = actionText(a.customer, 120);
+    var delCands = (state.sales || []).filter(function(x){
+      if(delService){
+        var ns = normalizeChatText(delService), xs = normalizeChatText(x.service || "");
+        if(xs.indexOf(ns) < 0 && ns.indexOf(xs) < 0) return false;
+      }
+      if(delCust && normalizeChatText(x.customerName || "") !== normalizeChatText(delCust)) return false;
+      return true;
+    });
+    if(!delCands.length)
+      return actionQuestion("مفيش بيع مسجل بالوصف ده. تحب أقولك آخر المبيعات المسجلة؟");
+    if(delCands.length > 1)
+      return actionQuestion("فيه أكتر من بيع بالوصف ده، أنهي واحد أمسحه؟ " +
+        delCands.slice(0, 3).map(function(x){
+          return (x.service || "") + (x.customerName ? " لـ " + x.customerName : "") +
+            " (" + money(x.amount) + " يوم " + fmtDate(x.date) + ")";
+        }).join(" ولا ") + "؟");
+    var delSale = delCands[0];
+    return { ok:true, danger:true, confirmLabel:"امسح",
+      action:{ type:type, saleId:delSale.id, prevAmount:num(delSale.amount),
+        prevPaid:num(delSale.paid) },
+      summary:"أمسح البيع ده؟\nالخدمة: " + (delSale.service || "") +
+        (delSale.customerName ? "\nالعميل: " + delSale.customerName : "") +
+        "\nالمبلغ: " + money(delSale.amount) +
+        "\nالتاريخ: " + fmtDate(delSale.date) };
+  }
   if(type === "add_expense"){
     var expTitle = actionText(a.title, 120);
     if(!expTitle) return actionQuestion("المصروف ده اسمه إيه؟");
@@ -436,7 +464,9 @@ function prepareChatAction(a){
     var expDate = todayStr();
     if(actionText(a.date)){
       expDate = validDateStr(a.date);
-      if(!expDate) return actionQuestion("تاريخ المصروف مش مفهوم، اكتبه زي 2026-12-12.");
+      if(!expDate) return actionQuestion("تاريخ المصروف مش مفهوم، اكتبه زي 2026-12-12؟");
+      if(expDate > todayStr())
+        return actionQuestion("تاريخ المصروف في المستقبل، أصرفه النهارده ولا في يوم فات؟");
     }
     var expCat = actionText(a.category, 60);
     return { ok:true,
@@ -458,7 +488,9 @@ function prepareChatAction(a){
     var saleDate = todayStr();
     if(actionText(a.date)){
       saleDate = validDateStr(a.date);
-      if(!saleDate) return actionQuestion("تاريخ البيع مش مفهوم، اكتبه زي 2026-12-12.");
+      if(!saleDate) return actionQuestion("تاريخ البيع مش مفهوم، اكتبه زي 2026-12-12؟");
+      if(saleDate > todayStr())
+        return actionQuestion("التاريخ ده لسه في المستقبل، البيع اتسجل النهارده ولا في يوم فات؟");
     }
     var saleCust = actionText(a.customer, 120);
     var saleRemain = Math.max(0, saleAmount - salePaid);
@@ -486,7 +518,7 @@ function prepareChatAction(a){
       return true;
     });
     if(!openSales.length)
-      return actionQuestion("مفيش بيع مسجل بالوصف ده عليه باقي، قولي اسم العميل أو الخدمة زي ما هما مسجلين.");
+      return actionQuestion("مفيش بيع مسجل بالوصف ده عليه باقي. تحب أدوّر باسم العميل زي ما هو مكتوب عندك؟");
     if(openSales.length > 1)
       return actionQuestion("فيه أكتر من بيع عليه باقي، الدفعة دي لأنهي واحد؟ " +
         openSales.slice(0, 3).map(function(x){
@@ -1204,6 +1236,15 @@ function executeChatAction(action){
     return "اتجدّد اشتراك " + action.customerName + " في " + action.platformName +
       " ✅ هيخلص " + fmtDate(sub.end);
   }
+  if(action.type === "delete_sale"){
+    var goneSale = (state.sales || []).filter(function(x){ return x.id === action.saleId; })[0];
+    if(!goneSale) throw new Error("البيع ده مش موجود دلوقتي، فمنفّذتش حاجة.");
+    if(num(goneSale.amount) !== num(action.prevAmount) ||
+       num(goneSale.paid) !== num(action.prevPaid))
+      throw new Error("البيع ده اتغيّر من ساعة ما البطاقة ظهرت، فمنفّذتش حاجة. اطلب الحذف تاني.");
+    state.sales = state.sales.filter(function(x){ return x.id !== action.saleId; });
+    return "اتمسح البيع ✅";
+  }
   if(action.type === "add_expense"){
     if(!state.expenses) state.expenses = [];
     state.expenses.push({
@@ -1717,6 +1758,9 @@ function chatActionProducerKeys(raw){
     pushEntityKey(keys, actionEntityKey("plan", raw.newName));
     pushEntityKey(keys, actionEntityKey("plan",
       actionText(raw.platform) + "|" + actionText(raw.newName)));
+  } else if(type === "delete_sale"){
+    pushEntityKey(keys, actionEntityKey("sale",
+      actionText(raw.service) + "|" + actionText(raw.customer)));
   } else if(type === "add_expense"){
     pushEntityKey(keys, actionEntityKey("expense", actionText(raw.title)));
   } else if(type === "add_sale"){
