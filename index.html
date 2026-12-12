@@ -211,6 +211,14 @@
     opacity:0;pointer-events:none;transition:opacity .25s}
   #toast.show{opacity:1}
 </style>
+<style>
+#updateBar{position:fixed;top:0;right:0;left:0;z-index:9999;display:flex;gap:10px;
+  align-items:center;justify-content:center;padding:10px 14px;font-size:14px;
+  background:#0e7a5f;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+#updateBar.hidden{display:none}
+#updateBar button{background:#fff;color:#0e7a5f;border:0;border-radius:8px;
+  padding:6px 12px;font-size:14px;font-weight:600}
+</style>
 </head>
 <body>
 <div id="auth"></div>
@@ -249,6 +257,11 @@
   </div>
 </div>
 
+<div id="updateBar" class="hidden" role="status">
+  <span>فيه نسخة جديدة من التطبيق</span>
+  <button type="button" id="updateBtn">اقفل وافتح التطبيق</button>
+</div>
+
 <div id="modalRoot"></div>
 <div id="toast" role="status"></div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden" />
@@ -259,10 +272,70 @@
 <script src="app4.js"></script>
 <script src="app5.js"></script>
 <script>
+/* نسخة التطبيق: بنسأل الـ service worker نفسه، عشان اللي يظهر في
+   الإعدادات هو البناء اللي شغال فعلاً على الجهاز مش حاجة مكتوبة بليد. */
+window.APP_VERSION = { cache:"—", date:"—" };
+function appVersionText(){
+  if(!window.APP_VERSION || window.APP_VERSION.cache === "—")
+    return "نسخة التطبيق: —";
+  return "نسخة التطبيق: " + window.APP_VERSION.cache + " — " + window.APP_VERSION.date;
+}
 if("serviceWorker" in navigator){
-  window.addEventListener("load", function(){
-    navigator.serviceWorker.register("sw.js").catch(function(){});
+  var swReg = null, lastUpdateCheck = 0, reloading = false;
+  var hadController = !!navigator.serviceWorker.controller;
+
+  navigator.serviceWorker.addEventListener("message", function(e){
+    if(e.data && e.data.type === "version"){
+      window.APP_VERSION = { cache:e.data.cache, date:e.data.date };
+      if(typeof currentView !== "undefined" && currentView === "settings") render();
+    }
   });
+  function askVersion(){
+    var c = navigator.serviceWorker.controller;
+    if(c) c.postMessage({ type:"version" });
+  }
+  function showUpdateBar(){
+    var bar = document.getElementById("updateBar");
+    if(bar) bar.classList.remove("hidden");
+  }
+  function watchWorker(worker){
+    if(!worker) return;
+    worker.addEventListener("statechange", function(){
+      if(worker.state === "installed" && navigator.serviceWorker.controller) showUpdateBar();
+    });
+  }
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("sw.js").then(function(reg){
+      swReg = reg;
+      askVersion();
+      if(reg.waiting && navigator.serviceWorker.controller) showUpdateBar();
+      watchWorker(reg.installing);
+      reg.addEventListener("updatefound", function(){ watchWorker(reg.installing); });
+    }).catch(function(){});
+  });
+  /* لما نسخة جديدة تاخد السيطرة، بنعرض الشريط بس. مبنعملش reload
+     لوحدنا عشان ما نضيّعش عليه اللي بيكتبه. */
+  navigator.serviceWorker.addEventListener("controllerchange", function(){
+    if(!hadController) return;
+    askVersion();
+    showUpdateBar();
+  });
+  function checkUpdate(){
+    if(!swReg) return;
+    var now = Date.now();
+    if(now - lastUpdateCheck < 60000) return;
+    lastUpdateCheck = now;
+    try{ swReg.update(); }catch(e){}
+  }
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) checkUpdate(); });
+  window.addEventListener("focus", checkUpdate);
+  document.addEventListener("click", function(ev){
+    var el = ev.target && ev.target.closest ? ev.target.closest("#updateBtn") : null;
+    if(!el) return;
+    ev.preventDefault();
+    if(swReg && swReg.waiting) swReg.waiting.postMessage({ type:"skip-waiting" });
+    else location.reload();
+  }, true);
 }
 </script>
 </body>
