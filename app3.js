@@ -1673,6 +1673,7 @@ function cancelChatAction(actionId){
   if(!msg || msg.actionState !== "pending") return;
   msg.actionState = "cancelled";
   msg.text += "\nاتلغى — مفيش حاجة اتغيرت.";
+  if(typeof caseLogCancel === "function") caseLogCancel(msg);
   blockChatDependents(actionId);
   renderChatMessages();
 }
