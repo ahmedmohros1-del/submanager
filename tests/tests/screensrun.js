@@ -122,6 +122,57 @@ const VIEWS = ['home','accounts','customers','finance','settings'];
   check('assistant subscription-cost answer matches the screen',
     nums(a3).map(Number).indexOf(sCost) >= 0, sCost + ' | ' + a3.replace(/\n/g, ' ').slice(0, 100));
 
+  /* ---------- قاعدة تكلفة الاشتراكات: فلوس خارجة حقيقية ---------- */
+  async function costScenario(acctCost, subsCount, withStandalone, label, expected){
+    const box = await p.evaluate(async (acctCost, subsCount, withStandalone) => {
+      const t = todayStr();
+      state.customers = [{ id:'c1', name:'خالد', phone:'', notes:'' }];
+      state.platforms = [
+        { id:'p1', name:'Netflix', active:true, plans:[{ id:'pl1', name:'شهري', durValue:1, durUnit:'months', price:400, cost:100, seats:null }] },
+        { id:'p2', name:'Spotify', active:true, plans:[{ id:'pl2', name:'شهري', durValue:1, durUnit:'months', price:100, cost:40, seats:null }] }
+      ];
+      state.accounts = [{ id:'a1', platformId:'p1', platformName:'Netflix', name:'حساب رئيسي',
+        email:'', start:addDays(t,-10), end:addDays(t,20), seats:4,
+        renewalCost:acctCost, notes:'', status:'active', createdAt:new Date().toISOString() }];
+      state.subscriptions = [];
+      for(let i = 0; i < subsCount; i++){
+        state.subscriptions.push({ id:'s'+i, customerId:'c1', platformId:'p1', planId:'pl1',
+          planName:'شهري', start:addDays(t,-3), end:addDays(t,27), price:400, cost:100,
+          paid:400, status:'active', accountId:'a1', notes:'', history:[] });
+      }
+      if(withStandalone){
+        state.subscriptions.push({ id:'sx', customerId:'c1', platformId:'p2', planId:'pl2',
+          planName:'شهري', start:addDays(t,-3), end:addDays(t,27), price:100, cost:40,
+          paid:100, status:'active', accountId:null, notes:'', history:[] });
+      }
+      state.sales = [{ id:'x1', date:addDays(t,-1), customerName:'خالد', service:'Netflix شهري', amount:2000, paid:2000, notes:'' }];
+      state.expenses = [];
+      await persist(); render(); goto('finance');
+      await new Promise(r => setTimeout(r, 400));
+      const out = {};
+      document.querySelectorAll('.count-box').forEach(b => {
+        const l = b.querySelector('.lbl'), n = b.querySelector('.num');
+        if(l && n) out[l.textContent.trim()] = n.textContent.trim();
+      });
+      return { cost:out['تكلفة الاشتراكات'], profit:out['الربح'], text:document.body.innerText };
+    }, acctCost, subsCount, withStandalone);
+    const cost = numOf(box.cost);
+    check('cost rule ' + label + ': screen shows ' + expected, cost === expected, cost);
+    const a = await ask('تكلفة الاشتراكات كام');
+    check('cost rule ' + label + ': assistant reads the same number',
+      nums(a).map(Number).indexOf(cost) >= 0, cost + ' | ' + a.replace(/\n/g, ' ').slice(0, 90));
+    return { cost, profit:numOf(box.profit), a, text:box.text };
+  }
+
+  const r1 = await costScenario(100, 4, false, 'four subs on one account', 100);
+  check('cost rule: four subs on one account is not multiplied', r1.cost === 100, r1.cost);
+  const r2 = await costScenario(100, 4, true, 'plus a standalone sub', 140);
+  const r3 = await costScenario(0, 4, false, 'account without a renewal cost', 100);
+  check('cost rule: fallback is named in the explanation',
+    r3.text.indexOf('حساب من غير تكلفة تجديد') >= 0, r3.text.replace(/\n/g, ' ').slice(0, 160));
+  check('cost rule: the line explains the rule',
+    r3.text.indexOf('تجديد الحسابات الرئيسية مرة واحدة') >= 0, '');
+
   const pass = results.filter(r => r.ok).length;
   console.log('SCREENS', pass + '/' + results.length, 'PASS', pass, 'FAIL', results.length - pass);
   results.filter(r => !r.ok).forEach(r => console.log('FAIL |', r.name, '|', r.detail));
