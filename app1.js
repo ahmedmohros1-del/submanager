@@ -475,9 +475,6 @@ function showAuth(){
         '<button class="btn btn-primary btn-big" type="submit">ابدأ</button>'+
       "</form>"+
       '<button class="btn btn-block" type="button" data-action="import-backup" style="margin-top:14px">عندي نسخة احتياطية</button>'+
-      (typeof syncConfigured === "function" && syncConfigured() && typeof syncAdoptPrompt === "function"
-        ? '<button class="btn btn-block" type="button" data-action="sync-adopt" style="margin-top:10px">عندي شغل متزامن على موبايل تاني</button>'
-        : "")+
     "</div></div>";
   } else {
     auth.innerHTML =
@@ -1898,4 +1895,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                              }
+                      }
