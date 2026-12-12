@@ -52,6 +52,8 @@ function renderChatMessages(){
     box.appendChild(div);
   });
   box.scrollTop = box.scrollHeight;
+  /* سجل التدريب: أي رد سؤال جديد بيتسجل مرة واحدة */
+  if(typeof caseLogScan === "function") caseLogScan();
 }
 function openChat(){
   if(!state) return;
@@ -461,6 +463,12 @@ function viewSettings(){
       '<button class="btn" type="button" data-action="import-backup">استيراد</button>'+
     "</div></div>"+
 
+  '<div class="card"><div class="title-line" style="margin-bottom:10px">🎓 سجل التدريب</div>'+
+    '<p class="meta">كل سؤال توضيحي سألته، وكل بطاقة اتلغت، محفوظين على الجهاز بس (آخر 200 حالة). مفيش حاجة بتطلع من الموبايل لوحدها.</p>'+
+    '<p class="meta">المسجل دلوقتي: '+caseLogList().length+' حالة</p>'+
+    '<button class="btn" type="button" data-action="export-cases">تصدير الحالات</button>'+
+  "</div>"+
+
   '<div class="card"><div class="title-line" style="margin-bottom:14px">تغيير كلمة المرور</div>'+
     '<form data-form="change-password">'+
       '<div class="field"><label for="curPw">كلمة المرور الحالية</label>'+
@@ -757,6 +765,7 @@ document.addEventListener("click", function(ev){
     case "export-ics": exportIcs(); break;
     case "test-alarm": exportTestAlarm(); break;
     case "export-backup": exportBackup(); break;
+    case "export-cases": exportCases(); break;
     case "dismiss-backup": {
       if(state && state.settings){
         state.settings.backupDismissedOn = todayStr();
