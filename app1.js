@@ -2233,6 +2233,18 @@ function answerQuestion(raw){
       accountExpiryAnswer(q, sRange, null) + "\n" + unpaidAnswer(null);
   }
 
+  /* «مين صاحب الرقم 0127...»: بحث بالرقم نفسه */
+  var phoneInQ = q.match(/01\d{9}/);
+  if(phoneInQ && /(مين|صاحب|بتاع|لمين|ل مين)/.test(q)){
+    var byPhone = state.customers.filter(function(c){
+      return String(c.phone || "").replace(/\D/g, "") === phoneInQ[0];
+    })[0];
+    if(byPhone){
+      rememberCtx({ intent:"customer", customerId:byPhone.id });
+      return "الرقم " + phoneInQ[0] + " بتاع " + byPhone.name + ".";
+    }
+    return "مفيش عميل عندك بالرقم " + phoneInQ[0] + ".";
+  }
   /* رقم واتساب عميل */
   if(hasAny(q, ["رقم","تليفون","موبايل","واتساب","فون"])){
     var phoneCust = matched.length === 1 ? matched[0]
@@ -2414,4 +2426,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+         }
