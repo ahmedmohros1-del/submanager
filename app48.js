@@ -45,8 +45,9 @@
         return;
       }
       /* مصروف بكلام: بنشيل كلمات الأمر من الاسم */
-      var m = q.match(/^(?:عايز|عاوز|محتاج|ممكن)?\s*(?:اضيف|أضيف|اسجل|أسجل|سجل|ضيف)\s+(?:لي\s+)?(?:مصروف\s+)?(.+?)\s+(\d{1,6})\s*$/);
-      if(m && typeof aiEmitAction === "function"){
+      var m = /(مصروف|مصاريف)/.test(q) &&
+        q.match(/^(?:عايز|عاوز|محتاج|ممكن)?\s*(?:اضيف|أضيف|اسجل|أسجل|سجل|ضيف)\s+(?:لي\s+)?(?:مصروف|مصاريف)?\s*(.+?)\s+(\d{1,6})\s*$/);
+      if(m && typeof aiEmitAction === "function" && !/(بيع|بعت|اشتراك|دفع|جدد)/.test(q)){
         var title = m[1].replace(/^(مصروف|مصاريف)\s+/, "").replace(/\s+/g, " ").trim();
         if(!title) return orig.apply(this, arguments);
         aiEmitAction({ type:"add_expense", title: title, amount: parseInt(m[2], 10) });
