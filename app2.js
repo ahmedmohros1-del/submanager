@@ -2436,14 +2436,16 @@ function aiTryLocalAction(text){
     }
   }
 
+  /* «كام صرفت؟» و«لو صرفت ١٠٠» أسئلة، مش تسجيل مصروف */
+  var expAsk = /(كام|قد\s*ايه|اد\s*ايه)/.test(q) || /(^|\s)(لو|اذا)(\s|$)/.test(q);
   /* مصروف من غير مبلغ: نسأل عن المبلغ بدل ما ندي ملخص فلوس */
-  if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q)){
+  if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q) && !expAsk){
     chatMessages.push({ who:"bot", text:"المصروف بكام؟" });
     renderChatMessages();
     return true;
   }
   /* مصروف: صرفت 60 على نت / سجل مصروف اعلانات 150 */
-  if(/(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) && !known){
+  if(/(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) && !known && !expAsk){
     var eAmt = q.match(/(\d{1,6})/);
     if(eAmt){
       var title = q.replace(/\d+/g, " ")
@@ -2904,4 +2906,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+  }
