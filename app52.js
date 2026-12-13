@@ -21,14 +21,20 @@
   function n(v){ return Number(v) || 0; }
   function todayS(){ return (typeof todayStr === "function") ? todayStr() : ""; }
   function monthKey(d){ return String(d || "").slice(0, 7); }
+  /* أرقام اليوم من نفس مصدر شاشة المالية (financeTotals) عشان الشات
+     والشاشة ما يختلفوش: بتحسب سطور الاشتراكات والتجديدات وتكلفة
+     الحسابات الرئيسية ومنع الحساب المزدوج. */
   function dayProfit(day){
+    var t = null;
+    try{ if(typeof financeTotals === "function") t = financeTotals({ from:day, to:day, label:"يوم" }); }catch(e){ t = null; }
+    if(t) return { sales:t.sales, paid:t.paid, exp:t.expTotal, cost:t.costTotal, profit:t.profit };
     var sales = 0, paid = 0, exp = 0;
     (state.sales || []).forEach(function(x){
       if(x.date !== day) return;
       sales += n(x.amount); paid += n(x.paid);
     });
     (state.expenses || []).forEach(function(x){ if(x.date === day) exp += n(x.amount); });
-    return { sales:sales, paid:paid, exp:exp, profit:sales - exp };
+    return { sales:sales, paid:paid, exp:exp, cost:0, profit:sales - exp };
   }
   function monthSummary(){
     var mk = monthKey(todayS());
@@ -41,16 +47,32 @@
       top[who] = (top[who] || 0) + n(x.amount);
     });
     (state.expenses || []).forEach(function(x){ if(monthKey(x.date) === mk) exp += n(x.amount); });
+    /* نفس أرقام شاشة المالية بالظبط */
+    var ft = null;
+    try{ if(typeof financeTotals === "function") ft = financeTotals({ from:mk + "-01", to:mk + "-31", label:"شهر" }); }catch(e){ ft = null; }
+    /* أكتر عميل من نفس سطور شاشة المالية (بتشمل سطور الاشتراكات) */
+    if(ft && ft.rows && ft.rows.length){
+      top = {};
+      ft.rows.forEach(function(r){
+        var k = r.customer || "";
+        if(!k) return;
+        top[k] = (top[k] || 0) + (Number(r.amount) || 0);
+      });
+      topVal = 0; topName = "";
+    }
     Object.keys(top).forEach(function(k){ if(top[k] > topVal){ topVal = top[k]; topName = k; } });
     var newCust = (state.customers || []).filter(function(c){
       return c.createdAt && monthKey(String(c.createdAt).slice(0, 10)) === mk;
     }).length;
     var activeSubs = (state.subscriptions || []).filter(function(s){ return String(s.status || "") !== "cancelled"; }).length;
     if(!cnt && !exp) return "الشهر ده لسه مفيهوش حركة مسجّلة: مفيش مبيعات ولا مصاريف.";
+    var fSales = ft ? ft.sales : sales, fPaid = ft ? ft.paid : paid;
+    var fExp = ft ? ft.expTotal : exp, fCost = ft ? ft.costTotal : 0;
+    var fProfit = ft ? ft.profit : (sales - exp);
     var out = "ملخص الشهر (" + mk + "):\n" +
-      "• " + cnt + " بيع بإجمالي " + money(sales) + " (اتحصّل منها " + money(paid) + ")\n" +
-      "• مصروفات " + money(exp) + "\n" +
-      "• الربح قبل أي حاجة تانية: " + money(sales - exp);
+      "• " + (ft ? ft.rows.length : cnt) + " بيع بإجمالي " + money(fSales) + " (اتحصّل منها " + money(fPaid) + ")\n" +
+      "• مصروفات " + money(fExp) + (fCost ? " + تكلفة اشتراكات " + money(fCost) : "") + "\n" +
+      "• الربح " + money(fProfit);
     if(topName) out += "\n• أكتر عميل: " + topName + " بـ " + money(topVal);
     out += "\n• " + newCust + " عميل جديد، و" + activeSubs + " اشتراك شغال";
     return out;
