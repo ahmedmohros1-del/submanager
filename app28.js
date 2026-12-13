@@ -8,7 +8,7 @@
   if(typeof origSend !== "function") return;
 
   try{
-    if(typeof AI_ACTION_TYPES !== "undefined" && AI_ACTION_TYPES) AI_ACTION_TYPES.delete_payment = 1;
+    if(typeof AI_ACTION_TYPES !== "undefined" && AI_ACTION_TYPES){ AI_ACTION_TYPES.delete_payment = 1; AI_ACTION_TYPES.delete_sale_payment = 1; }
   }catch(e){}
 
   function norm(s){ return (typeof normalizeChatText === "function") ? normalizeChatText(s) : String(s || ""); }
@@ -26,6 +26,13 @@
           customer: cust ? cust.name : (s.customerName || ""),
           label: (h.type || "دفع") + " — " + ((typeof subPlatformName === "function") ? subPlatformName(s) : "") });
       });
+    });
+    (state.salePayLog || []).forEach(function(l){
+      var sale = (state.sales || []).filter(function(x){ return x.id === l.saleId; })[0];
+      if(!sale) return;
+      out.push({ kind: "sale", saleId: sale.id, logId: l.id, amount: Number(l.amount) || 0,
+        date: l.date || "", customer: sale.customerName || l.customer || "",
+        label: "دفعة على بيع — " + (sale.service || "") });
     });
     return out;
   }
@@ -58,6 +65,10 @@
     return /(دفعه|دفعة)/.test(q);
   }
   function emitCard(p){
+    if(p.kind === "sale"){
+      if(typeof window.smSalePayCard === "function"){ window.smSalePayCard(p); return; }
+      return;
+    }
     var sub = (state.subscriptions || []).filter(function(s){ return s.id === p.subId; })[0];
     var act = { type: "delete_payment", subId: p.subId, histIndex: p.histIndex,
       amount: p.amount, date: p.date, customerName: p.customer,
