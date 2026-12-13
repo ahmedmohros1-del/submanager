@@ -1625,6 +1625,14 @@ function aiOpenAnswer(q){
     }
   }
 
+  /* بند ٩: سؤال باسم أكتر من عميل بيتجاوب لكل واحد فيهم، مش إجمالي
+     عام بيتكلم عن ناس تانية. */
+  var qCusts = [];
+  try{ qCusts = customersInQuestion(q) || []; }catch(e){ qCusts = []; }
+  if(qCusts.length >= 2 && /(كام|باقي|فاضل|عليه|عليهم|مستحق|دفع)/.test(q)){
+    var perCust = qCusts.map(function(c){ return customerDebtAnswer(c); }).filter(Boolean);
+    if(perCust.length) return perCust.join("\n");
+  }
   /* إجمالي الفلوس اللي لسه عند العملاء — من السجلات، والرصيد
      الافتراضي على كل الفترة مش الشهر. */
   if(/(عند العملاء|على العملاء|عليهم|مستحق|مستحقات|لسه عند|لسه عليهم|لسه عليا|لسه علي العملاء|ليا عند|اللي ليا|ديون|مديون)/.test(q) &&
@@ -2487,4 +2495,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-          }
+     }
