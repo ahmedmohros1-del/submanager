@@ -29,8 +29,10 @@
     window.sendChat = function(text){
       var now = Date.now();
       var t = String(text == null ? "" : text).trim();
-      if(t && t === lastText && (now - lastAt) < 1200 &&
-         chatMessages.length > lastLen) return;
+      var lastMsg = chatMessages[chatMessages.length - 1];
+      /* نفس الرسالة لسه آخر حاجة ومفيش رد عليها: دي ضغطة مكررة */
+      if(t && lastMsg && lastMsg.who === "user" &&
+         String(lastMsg.text || "").trim() === t && (now - lastAt) < 800) return;
       lastText = t; lastAt = now; lastLen = chatMessages.length;
       return scOrig2.apply(this, arguments);
     };
