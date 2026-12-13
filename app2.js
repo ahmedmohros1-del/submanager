@@ -1926,6 +1926,15 @@ function aiAddFields(text){
     f.name = nameWords.join(" ");
   /* لو الخدمة اتخمّنت من الجملة، الاسم هو اللي بعد «لـ» مش اللي قبله */
   if(typeof um !== "undefined" && um && um[2]) f.name = String(um[2]).trim() || f.name;
+  /* آخر حماية: كلام سؤال مش اسم عميل */
+  if(f.name){
+    var nameWords2 = String(f.name).split(/\s+/).filter(Boolean);
+    var badWords = {};
+    AI_NOT_A_NAME.forEach(function(w){ badWords[normalizeChatText(w)] = 1; });
+    var goodWords = nameWords2.filter(function(w){ return !badWords[normalizeChatText(w)]; });
+    if(!goodWords.length) f.name = "";
+    else f.name = goodWords.join(" ");
+  }
   return f;
 }
 function numAct(v){ return v == null || isNaN(Number(v)) ? 0 : Number(v); }
@@ -2019,13 +2028,21 @@ function aiOpenSalesFor(cust){
 }
 /* اسم العميل من جملة فيها فعل دفع أو تجديد: بنشيل الأفعال والكلام
    الزايد من اللي aiAddFields طلعه. بترجع "" لو اللي فاضل مش اسم. */
+/* كلمات سؤال أو كلام عام مينفعش تبقى اسم عميل: «إزاي أضيف عميل»
+   كانت بتعمل عميل اسمه «ازاي». */
+var AI_NOT_A_NAME = ["ازاي","إزاي","كيف","فين","امتى","امتي","ليه","كام","مين",
+  "ايه","إيه","عايز","عاوز","محتاج","ممكن","لو","سمحت","معلش","سجل","ضيف","اضف","أضف",
+  "عميل","جديد","جديده","بس","كده","دلوقتي","النهارده","النهاردة","حاجة","حاجه"];
 function aiNameFromText(q, noiseList){
   var f = aiAddFields(q);
   if(!f.name) return "";
   var noise = {};
   (noiseList || []).forEach(function(w){ noise[normalizeChatText(w)] = 1; });
+  var blocked = {};
+  AI_NOT_A_NAME.forEach(function(w){ blocked[normalizeChatText(w)] = 1; });
   var out = f.name.split(/\s+/).filter(function(w){
-    return w && !noise[normalizeChatText(w)];
+    var n = normalizeChatText(w);
+    return w && !noise[n] && !blocked[n];
   });
   if(!out.length || out.length > 3) return "";
   return out.join(" ");
