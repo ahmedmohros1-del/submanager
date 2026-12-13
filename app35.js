@@ -5,6 +5,8 @@
   if(typeof window === "undefined") return;
   var orig = window.sendChat;
   if(typeof orig !== "function") return;
+  /* المسار الأصلي (موديل أولًا) بنحتفظ بيه عشان app49 يقدّر يناديه مباشرة */
+  if(!window.__smBaseSendChat) window.__smBaseSendChat = orig;
 
   function norm(s){ return (typeof normalizeChatText === "function") ? normalizeChatText(s) : String(s || ""); }
   function say(text){
@@ -38,7 +40,7 @@
   /* الملفات التانية بتتحمّل بعد ما الردود دي تتثبّت، عشان تلفّ عليها */
   if(typeof document !== "undefined" && !window.__app36){
     window.__app36 = 1;
-    ["app36.js", "app37.js", "app39.js", "app40.js", "app41.js", "app42.js", "app43.js", "app44.js", "app45.js", "app46.js", "app47.js", "app48.js"].forEach(function(f){
+    ["app36.js", "app37.js", "app39.js", "app40.js", "app41.js", "app42.js", "app43.js", "app44.js", "app45.js", "app46.js", "app47.js", "app48.js", "app49.js"].forEach(function(f){
       var sc = document.createElement("script");
       sc.src = f; sc.async = false;
       document.head.appendChild(sc);
