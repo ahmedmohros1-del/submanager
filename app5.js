@@ -414,12 +414,57 @@ function caseLogScan(){
     });
   }catch(e){}
 }
+/* خريطة أسماء رمزية ثابتة جوه الملف: كل عميل بياخد «عميل N» بنفس
+   الرقم في كل الحالات، عشان يتعرف عليه من غير اسمه الحقيقي. */
+function casePseudonymMap(){
+  var map = {}, i = 0;
+  ((state && state.customers) || []).forEach(function(c){
+    var raw = String(c.name || "").trim();
+    if(!raw) return;
+    i++;
+    var tag = "عميل " + i;
+    map[raw] = tag;
+    map[normalizeChatText(raw)] = tag;
+  });
+  return map;
+}
+function caseRedactText(text, map){
+  var s = String(text == null ? "" : text);
+  /* تليفونات مصرية كاملة الأول، وبعدين أي رقم 3 خانات أو أكتر (مبالغ) */
+  s = s.replace(/01\d{9}/g, "01#########");
+  s = s.replace(/\b\d{3,}\b/g, "###");
+  var keys = Object.keys(map || {}).sort(function(a, b){ return b.length - a.length; });
+  keys.forEach(function(k){
+    if(!k) return;
+    var re = new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+    s = s.replace(re, map[k]);
+  });
+  return s;
+}
+function caseRedactEntry(c, map){
+  var rec = c || {};
+  var card = rec.card ? {
+    type: rec.card.type || "",
+    state: rec.card.state || "",
+    summary: caseRedactText(rec.card.summary || "", map)
+  } : null;
+  return {
+    kind: rec.kind || "",
+    at: rec.at || "",
+    message: caseRedactText(rec.message || "", map),
+    reply: caseRedactText(rec.reply || "", map),
+    card: card
+  };
+}
 function exportCases(){
   var list = caseLogList();
   if(!list.length){ toast("مفيش حالات مسجلة لسه"); return; }
-  var payload = { app:"SubManager", type:"cases", version:1,
-    exportedAt:new Date().toISOString(), count:list.length, cases:list };
+  var map = casePseudonymMap();
+  var cases = list.map(function(c){ return caseRedactEntry(c, map); });
+  var payload = { app:"SubManager", type:"cases", version:2, redacted:true,
+    note:"نسخة منظفة للتدريب: أسماء العملاء رمزية، والتليفونات والمبالغ متخفية، ومفيش بيانات خام ولا تفاصيل بطاقات.",
+    exportedAt:new Date().toISOString(), count:cases.length, cases:cases };
   downloadFile(JSON.stringify(payload, null, 2),
     "submanager-cases-" + todayStr() + ".json", "application/json");
-  toast("نزّلت " + list.length + " حالة");
+  toast("نزّلت " + cases.length + " حالة (نسخة منظفة)");
 }
