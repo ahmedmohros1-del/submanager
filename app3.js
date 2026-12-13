@@ -339,10 +339,13 @@ function prepareChatAction(a){
     } else if(plan && plan.durUnit === "days" && num(plan.durValue) > 0){
       durUnit = "days"; durValue = Math.round(num(plan.durValue));
       end = addDays(start, durValue);
+    } else if(plan && num(plan.durValue) > 0){
+      durUnit = plan.durUnit === "days" ? "days" : "months";
+      durValue = Math.round(num(plan.durValue));
+      end = durUnit === "days" ? addDays(start, durValue) : addMonths(start, durValue);
     } else {
-      durUnit = "months";
-      durValue = plan && num(plan.durValue) > 0 ? Math.round(num(plan.durValue)) : 1;
-      end = addMonths(start, durValue);
+      /* مفيش مدة من أحمد ولا من الباقة: منخمّنش شهر من عندنا. بنسأل. */
+      return actionQuestion("الاشتراك مدته قد إيه؟ (شهر، 3 شهور، سنة…)");
     }
     if(end <= start) return actionQuestion("تاريخ الانتهاء لازم يكون بعد البداية، هيخلص إمتى بالظبط؟");
     var account = null;
@@ -364,11 +367,20 @@ function prepareChatAction(a){
     var subCost = plan ? num(plan.cost) : 0;
     var warnedFull = !!(account && account.seats &&
       accountOccupancy(account.id, null) >= account.seats);
+    /* اسم الخطة «شهري» ميتعرضش لما المدة اللي أحمد قالها مختلفة:
+       البطاقة لازم تقول المدة اللي هو قالها بالظبط. */
+    var genericPlan = /^(شهري|اشتراك|باقة|باقه)$/.test(String(planName || "").trim());
+    var durMismatch = genericPlan && !(durUnit === "months" && durValue === 1);
+    var durText = durUnit === "days"
+      ? (durValue === 1 ? "يوم" : durValue + " يوم")
+      : (durValue === 1 ? "شهر" : durValue === 2 ? "شهرين"
+        : durValue === 12 ? "سنة" : durValue + " شهور");
     var summary = "أضيف اشتراك؟\nالعميل: " + custName +
       (createCustomer ? " (عميل جديد)" : "") +
       (createCustomer && createCustomer.phone ?
         "\nالواتساب: " + createCustomer.phone : "") +
-      "\nالمنصة: " + plat.name + (planName ? " — " + planName : "") +
+      "\nالمنصة: " + plat.name + (planName && !durMismatch ? " — " + planName : "") +
+      "\nالمدة: " + durText +
       "\nمن " + fmtDate(start) + " لحد " + fmtDate(end) +
       "\nالسعر: " + money(price) + " — المدفوع: " + money(paidAmount) +
       " — الباقي: " + money(remain) +
@@ -2109,4 +2121,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-              }
+    }
