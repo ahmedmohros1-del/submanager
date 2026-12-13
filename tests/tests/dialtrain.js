@@ -1509,6 +1509,47 @@ const DIALOGUES = [
     { q: 'وكام عليه', exp: 'num:owedMahmoud' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T291', name: 'تجديد من غير دفع', turns: [
+    { q: 'جدد لمحمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T292', name: 'تجديد بدفع', turns: [
+    { q: 'جدد لمحمود شهر بـ ٤٠٠ ودفع ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T293', name: 'تجديد ودفعة بعدها', turns: [
+    { q: 'جدد لمحمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'محمود دفع ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T294', name: 'دفع زيادة', turns: [
+    { q: 'محمود دفع ١٠٠٠', exp: 'any' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T295', name: 'بيع بدفع كامل', turns: [
+    { q: 'سجل بيع لخالد شاهد ٦٠٠ دفع ٦٠٠', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T296', name: 'التجديدات', turns: [
+    { q: 'كام تجديد عملته الشهر ده', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T297', name: 'ملخص اليوم', turns: [
+    { q: 'ملخص النهارده', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T298', name: 'الديون', turns: [
+    { q: 'مين مديونلي', exp: 'text' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
