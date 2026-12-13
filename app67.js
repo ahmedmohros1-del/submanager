@@ -54,6 +54,33 @@
       }
     }
 
+    /* ٣ب) متابعة «والنهارده؟» بعد كلام عن فترة */
+    if(/^(والنهارده|والنهاردة|واليوم|والشهر|والشهر ده|واسبوع|والاسبوع)(\s|\?|؟|$)/.test(q)){
+      try{
+        var t0 = (typeof todayStr === "function") ? todayStr() : "";
+        var ft = (typeof financeTotals === "function")
+          ? financeTotals({ from:t0, to:t0, label:"النهاردة" })
+          : null;
+        if(ft){
+          return "النهاردة: مبيعات " + money(ft.sales) + "، اتحصل " + money(ft.paid) +
+            "، مصروفات " + money(ft.expTotal) + "، وتكلفة اشتراكات " + money(ft.costTotal) +
+            "، فالصافي " + money(ft.profit) + ".";
+        }
+      }catch(e){}
+    }
+
+    /* ٣ج) «ودفع كام؟» بعد قائمة أو رقم */
+    if(/^و?\s*(دفع|دفعوا|اتدفع|المدفوع)\s*(كام|قد ايه|قدايه)/.test(q) ||
+       /^(ودفعوا كام|ودفعوا قد ايه)$/.test(q)){
+      try{
+        var rows2 = (typeof financeSalesRows === "function") ? financeSalesRows() : (state.sales || []);
+        var tot2 = rows2.reduce(function(a,r){ return a + (+r.amount||0); }, 0);
+        var pd2 = rows2.reduce(function(a,r){ return a + (+r.paid||0); }, 0);
+        return "إجمالي اللي اتدفع " + money(pd2) + " من " + money(tot2) +
+          "، والباقي " + money(tot2 - pd2) + " (كل الفترة).";
+      }catch(e){}
+    }
+
     /* ٤) نسبة التحصيل */
     if(/(نسبه|نسبة)\s*(ال)?تحصيل/.test(q)){
       try{
