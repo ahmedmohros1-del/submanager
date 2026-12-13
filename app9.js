@@ -129,7 +129,7 @@ function buildAiDataSummary(question, light){
   var custRows = [], accRows = [], subRows = [], histRows = [], expRows = [];
   var includeAllCust = wants.customers && (wants.list || !matchedAny);
   custList.forEach(function(c){
-    if(custRows.length >= 120) return;
+    if(custRows.length >= 60) return;
     if(matchedCustIds[c.id] || includeAllCust) custRows.push(c.row);
   });
   if(wants.accounts || wants.expiry || (wants.list && !matchedAny)){
@@ -149,12 +149,12 @@ function buildAiDataSummary(question, light){
     pickedSubs = subList.filter(function(s){ return s.active; });
   if(!pickedSubs.length)
     pickedSubs = subList.filter(function(s){ return s.active; }).slice(0, 8);
-  pickedSubs.slice(0, 60).forEach(function(s){ subRows.push(s.row); });
+  pickedSubs.slice(0, 40).forEach(function(s){ subRows.push(s.row); });
   if(matchedAny || wants.money){
     var histPick = matchedAny
       ? histList.filter(function(h){ return matchedCustIds[h.custId]; })
       : histList.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; });
-    histPick.slice(0, matchedAny ? 40 : 60).forEach(function(h){
+    histPick.slice(0, matchedAny ? 25 : 30).forEach(function(h){
       histRows.push(h.row);
     });
     expList.slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; })
@@ -212,7 +212,9 @@ function buildAiTurns(){
       var head = lines.slice(0, 3).join(" · ");
       var tag = m.actionState === "done" ? "(اتنفّذت: "
         : (m.actionState === "cancelled" ? "(اتلغت: " : "(بطاقة معلّقة لسه ما اتنفذتش: ");
-      push("model", tag + head.slice(0, 160) + ")");
+      /* أرقام التليفون مبتطلعش للنموذج: بيانات تواصل مش محتاجها */
+      var headSafe = head.replace(/\b0?1\d{9}\b/g, "•••").replace(/\b\d{11}\b/g, "•••");
+      push("model", tag + headSafe.slice(0, 160) + ")");
       return;
     }
     push(m.who === "user" ? "user" : "model", m.text);
