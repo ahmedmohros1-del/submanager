@@ -1842,6 +1842,23 @@ function answerQuestion(raw){
     if(incAns) return incAns;
   }
 
+  /* «فاضل كام يوم؟» بعد سؤال عن اشتراك عميل: نفس العميل، مش كل العملاء */
+  if(chatCtx && chatCtx.customerId &&
+     /(فاضل|باقي|متبقي|متبقى)\s*(كام|قد ايه|قدايه)?\s*(يوم|ايام|أيام)/.test(q)){
+    var daysCust = findCustomer(chatCtx.customerId);
+    if(daysCust){
+      var daysSubs = state.subscriptions.filter(function(s){
+        return s.customerId === daysCust.id && String(s.status || "") !== "cancelled" &&
+          s.end >= todayStr();
+      }).sort(function(x, y){ return x.end < y.end ? -1 : 1; });
+      if(daysSubs.length){
+        var dd = Math.max(0, Math.round((parseDate(daysSubs[0].end) - parseDate(todayStr())) / 86400000));
+        return daysCust.name + " فاضل " + dd + " يوم على اشتراك " +
+          subPlatformName(daysSubs[0]) + " (هيخلص " + fmtDate(daysSubs[0].end) + ").";
+      }
+    }
+  }
+
   var platform = platformInQuestion(q);
   var account = accountInQuestion(q);
   var matched = customersInQuestion(q);
@@ -2232,4 +2249,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-           }
+}
