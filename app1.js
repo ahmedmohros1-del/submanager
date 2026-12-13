@@ -2165,6 +2165,12 @@ function answerQuestion(raw){
   if(matched.length > 1 && (wantsWhen || expiryWords || hasAny(q, ["بيانات","اشتراكه","اشتراكات"])))
     return "لقيت أكتر من عميل بالاسم ده: " +
       matched.map(function(c){ return c.name; }).join("، ") + ". قصدك مين فيهم؟";
+  /* «خالد عليه كام وسارة عليها كام»: إجابة لكل واحد اتسمى */
+  if(matched.length > 1 && /(كام|قد ايه|قدايه|اد ايه)/.test(q) &&
+     /(عليه|عليها|عليهم|باقي|فاضل|متبقي|متبقى)/.test(q) &&
+     !wantsWhen && !expiryWords){
+    return matched.slice(0, 5).map(function(c){ return customerDebtAnswer(c); }).join("\n");
+  }
   if(matched.length === 1){
     var cust = matched[0];
     var cSubs = state.subscriptions.filter(function(s){
@@ -2249,4 +2255,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+     }
