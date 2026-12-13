@@ -56,6 +56,15 @@
         if(/^[A-Za-z][A-Za-z0-9+]*$/.test(svc) && svc.length <= 5) svc = svc.toUpperCase();
       }
     }
+    if(!svc){
+      var lw = rest.match(/\b([A-Za-z][A-Za-z0-9+]{1,14})\b/);
+      if(lw){
+        var cand = lw[1];
+        if(!/^(the|and|for|with|month|months|year|days)$/i.test(cand)){
+          svc = (cand.length <= 5) ? cand.toUpperCase() : cand;
+        }
+      }
+    }
     if(svc) f.service = svc;
     /* الاسم: من بعد «العميل/اسمه/ضيف» لحد أول علامة تانية */
     var words = tokens(rest), nameWords = [], started = false;
@@ -128,7 +137,7 @@
     ["ضيف","اضف","اضيف","سجل","دا","ده","دي","العميل","عميل","جديد","اسمه","اسمها","كمان","و",
      "عايز","محتاج","ممكن","لو","سمحت","فضلك","عميلين","اتنين","تاني","والتاني","الثاني","اول",
      "الاول"].forEach(function(w){ skipW[norm(w)] = 1; });
-    ["رقم","رقمه","تليفونه","موبايله","واتساب","منصه","اشتراك","علي","في","من","لمده","مده",
+    ["رقم","رقمه","تليفونه","موبايله","واتساب","منصه","اشتراك","لمده","مده",
      "دفع","دفعت","مدفوع","بـ","بسعر","بمبلغ","مبلغ","سعر","جنيه","جنية","بقاله","بقالها",
      "اشترك","مشترك","خد","باقي","الباقي"].forEach(function(w){ breakW[norm(w)] = 1; });
     function tailName(txt){
@@ -168,6 +177,14 @@
   window.sendChat = function(text){
     try{
       var q = norm(text);
+      /* «عايز أمسح عميل» من غير اسم: نسأل عن الاسم محلياً بدل رسالة
+         «محتاج البوت الذكي» — المسح نفسه بيتم ببطاقة تأكيد على الجهاز. */
+      if(/^(عايز|عاوز|محتاج|ممكن|نفسي|خليني|عايزه)?\s*(امسح|احذف|احدف|شيل|الغي)\s*(عميل|اشتراك|مصروف|حساب|حاجه)?\s*$/.test(q)){
+        var dq = { who:"bot", text:"تحب أمسح مين؟ اكتب اسم العميل أو الاشتراك وأنا أطلعلك بطاقة تأكيد قبل أي مسح." };
+        chatMessages.push(dq);
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
       if(!looksRich(q)) return orig.apply(this, arguments);
       var multi = null;
       try{ multi = splitMulti(q); }catch(e){ multi = null; }
