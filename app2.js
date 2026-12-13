@@ -2078,6 +2078,8 @@ function aiMergeAskAnswer(prev, answer){
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* «إزاي أضيف بيع» سؤال شرح مش أمر: نسيبه لمسار الإجابة */
+  if(/^(و\s*)?(ازاي|إزاي|كيف|اعمل ايه عشان|اعمل ايه علشان)\s/.test(q)) return false;
   /* كلام أدب قبل الأمر: «لو سمحت عايز أسجل مصروف» = «عايز أسجل مصروف» */
   var politeQ = q.replace(/^(لو سمحت|ممكن|معلش|من فضلك|بعد اذنك|بعد إذنك|لو تكرمت)\s+/, "");
   if(politeQ && politeQ !== q && (aiTryLocalAction(politeQ) || aiCompoundAddRun(politeQ))) return true;
