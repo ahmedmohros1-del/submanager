@@ -1273,7 +1273,7 @@ const DIALOGUES = [
     { q: 'تمام', exp: 'text' }
   ] },
   { id: 'T244', name: 'تعديل مصروف', turns: [
-    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'any' },
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
     { q: 'تمام', exp: 'text' }
   ] },
@@ -1285,6 +1285,21 @@ const DIALOGUES = [
   { id: 'T246', name: 'كلام عن المستقبل', turns: [
     { q: 'لو جالي ٣ عملاء جداد الشهر ده هكسب كام', exp: 'text' },
     { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T247', name: 'تعديل مصروف', turns: [
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T248', name: 'تعديل مصروف ملغي', turns: [
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T249', name: 'اشتريت والمبلغ الأول', turns: [
+    { q: 'اشتريت بـ ١٥٠ بلاستيك', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
     { q: 'تمام', exp: 'text' }
   ] },
 ];
