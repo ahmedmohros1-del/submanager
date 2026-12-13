@@ -185,6 +185,43 @@ function assertUnchanged(obj, prev){
 function idsOf(list){
   return list.map(function(x){ return x.id; }).sort().join(",");
 }
+/* دفع على بيع مفتوح: دالة مستقلة عشان مسار «دفع» يستخدمها لما العميل
+   يكون دافع اشتراكه بالكامل وعليه باقي بيع. */
+function prepareSalePayment(a, type){
+  var spService = actionText(a.service, 120);
+  var spCust = actionText(a.customer, 120);
+  var spAmount = actionNum(a.amount);
+  if(spAmount == null || spAmount <= 0) return actionQuestion("الدفع بكام؟");
+  var openSales = (state.sales || []).filter(function(x){
+    var owed = Math.max(0, num(x.amount) - num(x.paid));
+    if(owed <= 0) return false;
+    if(spService && normalizeChatText(x.service || "").indexOf(normalizeChatText(spService)) < 0 &&
+       normalizeChatText(spService).indexOf(normalizeChatText(x.service || "")) < 0) return false;
+    if(spCust && normalizeChatText(x.customerName || "") !== normalizeChatText(spCust)) return false;
+    return true;
+  });
+  if(!openSales.length)
+    return actionQuestion("مفيش بيع مسجل بالوصف ده عليه باقي. تحب أدوّر باسم العميل زي ما هو مكتوب عندك؟");
+  if(openSales.length > 1)
+    return actionQuestion("فيه أكتر من بيع عليه باقي، الدفعة دي لأنهي واحد؟ " +
+      openSales.slice(0, 3).map(function(x){
+        return (x.service || "") + (x.customerName ? " لـ " + x.customerName : "") +
+          " (باقي " + money(num(x.amount) - num(x.paid)) + ")";
+      }).join(" ولا ") + "؟");
+  var spSale = openSales[0];
+  var spRemain = Math.max(0, num(spSale.amount) - num(spSale.paid));
+  var spApplied = Math.min(spAmount, spRemain);
+  return { ok:true,
+    action:{ type:(type || "sale_payment"), saleId:spSale.id, service:spSale.service || "",
+      customerName:spSale.customerName || "", amount:spApplied,
+      prevAmount:num(spSale.amount), prevPaid:num(spSale.paid) },
+    summary:"أسجّل دفع على البيع؟\nالخدمة: " + (spSale.service || "") +
+      (spSale.customerName ? "\nالعميل: " + spSale.customerName : "") +
+      "\nالمبلغ: " + money(spApplied) +
+      (spAmount > spRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
+      "\nالباقي قبل: " + money(spRemain) +
+      " — وبعد: " + money(spRemain - spApplied) };
+}
 function prepareChatAction(a){
   if(!a || typeof a !== "object") return actionQuestion("معرفتش أنفّذ ده، قوله تاني بوضوح.");
   var type = actionText(a.type, 40);
@@ -591,41 +628,7 @@ function prepareChatAction(a){
         (saleRemain > 0 ? "\nالباقي: " + money(saleRemain) : "\nمتسدد بالكامل") +
         "\nالتاريخ: " + fmtDate(saleDate) };
   }
-  if(type === "sale_payment"){
-    var spService = actionText(a.service, 120);
-    var spCust = actionText(a.customer, 120);
-    var spAmount = actionNum(a.amount);
-    if(spAmount == null || spAmount <= 0) return actionQuestion("الدفع بكام؟");
-    var openSales = (state.sales || []).filter(function(x){
-      var owed = Math.max(0, num(x.amount) - num(x.paid));
-      if(owed <= 0) return false;
-      if(spService && normalizeChatText(x.service || "").indexOf(normalizeChatText(spService)) < 0 &&
-         normalizeChatText(spService).indexOf(normalizeChatText(x.service || "")) < 0) return false;
-      if(spCust && normalizeChatText(x.customerName || "") !== normalizeChatText(spCust)) return false;
-      return true;
-    });
-    if(!openSales.length)
-      return actionQuestion("مفيش بيع مسجل بالوصف ده عليه باقي. تحب أدوّر باسم العميل زي ما هو مكتوب عندك؟");
-    if(openSales.length > 1)
-      return actionQuestion("فيه أكتر من بيع عليه باقي، الدفعة دي لأنهي واحد؟ " +
-        openSales.slice(0, 3).map(function(x){
-          return (x.service || "") + (x.customerName ? " لـ " + x.customerName : "") +
-            " (باقي " + money(num(x.amount) - num(x.paid)) + ")";
-        }).join(" ولا ") + "؟");
-    var spSale = openSales[0];
-    var spRemain = Math.max(0, num(spSale.amount) - num(spSale.paid));
-    var spApplied = Math.min(spAmount, spRemain);
-    return { ok:true,
-      action:{ type:type, saleId:spSale.id, service:spSale.service || "",
-        customerName:spSale.customerName || "", amount:spApplied,
-        prevAmount:num(spSale.amount), prevPaid:num(spSale.paid) },
-      summary:"أسجّل دفع على البيع؟\nالخدمة: " + (spSale.service || "") +
-        (spSale.customerName ? "\nالعميل: " + spSale.customerName : "") +
-        "\nالمبلغ: " + money(spApplied) +
-        (spAmount > spRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
-        "\nالباقي قبل: " + money(spRemain) +
-        " — وبعد: " + money(spRemain - spApplied) };
-  }
+  if(type === "sale_payment") return prepareSalePayment(a, type);
   if(type === "record_payment"){
     var pm = matchCustomerForAction(actionText(a.customer));
     if(pm.question) return actionQuestion(pm.question);
@@ -639,9 +642,31 @@ function prepareChatAction(a){
     }
     var pSubs = customerSubsForAction(pm.customer, pPlatName || null)
       .filter(function(s){ return num(s.price) - num(s.paid) > 0; });
-    if(!pSubs.length)
+    /* باقي مبيعات للعميل نفسه: الاشتراك ممكن يكون مدفوع بالكامل والبيع
+       لسه مفتوح، والدفعة لازم تتحسب على البيع مش تترفض. */
+    var paySales = (state.sales || []).filter(function(x){
+      if(Math.max(0, num(x.amount) - num(x.paid)) <= 0) return false;
+      return normalizeChatText(x.customerName || "") === normalizeChatText(pm.customer.name);
+    });
+    var payTarget = actionText(a.payTarget, 20);
+    if(!pSubs.length && !paySales.length)
       return actionQuestion(pm.customer.name + " مش عليه باقي" +
         (pPlatName ? " في " + pPlatName : "") + "، دافع كله ✅");
+    if(!pSubs.length)
+      return prepareSalePayment({ customer:pm.customer.name, amount:amount }, "sale_payment");
+    if(paySales.length && payTarget !== "sub" && payTarget !== "sale"){
+      var subOwed = pSubs.reduce(function(t,s){ return t + Math.max(0, num(s.price) - num(s.paid)); }, 0);
+      var saleOwed = paySales.reduce(function(t,x){ return t + Math.max(0, num(x.amount) - num(x.paid)); }, 0);
+      try{
+        window.__smPayChoice = { customerId:pm.customer.id, customer:pm.customer.name,
+          amount:amount, platformName:pPlatName || "", at:Date.now() };
+      }catch(e){}
+      return actionQuestion("الدفعة دي على إيه؟\n" + pm.customer.name + " عليه باقي اشتراك " +
+        money(subOwed) + " وباقي مبيعات " + money(saleOwed) +
+        ".\nاكتب «اشتراك» لو الدفعة للاشتراك، أو «بيع» لو للمبيعات.");
+    }
+    if(payTarget === "sale")
+      return prepareSalePayment({ customer:pm.customer.name, amount:amount }, "sale_payment");
     if(pSubs.length > 1)
       return actionQuestion(pm.customer.name + " عليه باقي في أكتر من اشتراك، الدفع ده لأنهي؟ " +
         pSubs.map(function(s){
@@ -2084,4 +2109,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-                       }
+              }
