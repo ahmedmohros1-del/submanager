@@ -2598,6 +2598,39 @@ function aiTryLocalAction(text){
     }
     if(allRenew) return true;
   }
+  /* «جدد حساب نتفليكس»: الحساب الرئيسي بيتجدد بتعديل تاريخ انتهائه،
+     مش عميل اسمه «حساب» — بنشرح ونطلب التاريخ الجديد. */
+  var accRenewQ = q.match(/^(?:جدد|جددلي|أجدد|جددت)\s+(?:ال)?حساب(?:\s+(.+))?$/);
+  if(accRenewQ){
+    var accWanted = normalizeChatText(String(accRenewQ[1] || "").trim());
+    var accListNow = (state.accounts || []).slice();
+    var accPick = null;
+    if(accWanted){
+      accListNow.forEach(function(a){
+        if(accPick) return;
+        var nm = normalizeChatText(a.name || "");
+        var pl = normalizeChatText((function(){ try{ return accountPlatformName(a); }catch(e){ return a.platformName || ""; } })());
+        if((nm && (accWanted.indexOf(nm) >= 0 || nm.indexOf(accWanted) >= 0)) ||
+           (pl && (accWanted.indexOf(pl) >= 0 || pl.indexOf(accWanted) >= 0))) accPick = a;
+      });
+    }
+    if(!accPick && accListNow.length === 1) accPick = accListNow[0];
+    if(accPick){
+      var accPlatName2 = "";
+      try{ accPlatName2 = accountPlatformName(accPick) || ""; }catch(e){ accPlatName2 = accPick.platformName || ""; }
+      chatMessages.push({ who:"bot", text:"تجديد الحساب الرئيسي «" + accPick.name + "»" +
+        (accPlatName2 ? " (" + accPlatName2 + ")" : "") +
+        " بيتم بتعديل تاريخ انتهائه — بيخلص " + fmtDate(accPick.end) +
+        " دلوقتي. تحب أمده لحد إمتى؟ اكتب التاريخ الجديد، أو «عدل الحساب»." });
+    } else if(accListNow.length > 1){
+      chatMessages.push({ who:"bot", text:"عندك أكتر من حساب رئيسي: " +
+        accListNow.map(function(a){ return a.name; }).join("، ") + ". تجديد أنهي واحد؟" });
+    } else {
+      chatMessages.push({ who:"bot", text:"مفيش حساب رئيسي مسجل عندي. تحب نضيف واحد؟" });
+    }
+    renderChatMessages();
+    return true;
+  }
   /* تجديد: جدد / زوده شهر */
   if(/^(جدد|جددلي|جددله)(\s|$)/.test(q) || /(^|\s)(زوده|زودها|زود له)(\s|$)/.test(q) ||
      /(^|\s)جدد(\s|$)/.test(q) || /جددلي|جددله/.test(q)){
@@ -3070,4 +3103,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-     }
+  }
