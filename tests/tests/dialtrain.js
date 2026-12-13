@@ -640,7 +640,113 @@ const DIALOGUES = [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
     { q: 'تمام شكراً', exp: 'text' }
-  ] }
+  ] },
+  { id: 'T141', name: 'صباح الخير والفلوس', turns: [
+    { q: 'صباح الخير يا صاحبي', exp: 'greeting' },
+    { q: 'إيه الأخبار النهارده', exp: 'text' },
+    { q: 'أنا كسبت النهارده ولا خسرت', exp: 'text' },
+    { q: 'وكام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'لو صرفت ١٠٠ كمان هبقى فين', exp: 'text' },
+    { q: 'خلاص متحسبهاش', exp: 'text' }
+  ] },
+  { id: 'T142', name: 'تصحيح بعد البيع', turns: [
+    { q: 'سجل بيع لخالد شاهد ٦٠٠', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام خالد دفع', exp: 'text' },
+    { q: 'طب هو عليه كام', exp: 'num:owedKhaled' },
+    { q: 'تمام شكراً', exp: 'text' }
+  ] },
+  { id: 'T143', name: 'كلام عادي مش حسابات', turns: [
+    { q: 'انت مين', exp: 'text' },
+    { q: 'بتعرف تعمل إيه', exp: 'text' },
+    { q: 'تعرف تحجزلي مطعم', exp: 'text' },
+    { q: 'هههههه', exp: 'text' },
+    { q: 'طيب كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T144', name: 'دفعة على حساب قديم', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'خد منه ٣٠٠', exp: 'card' },
+    { q: 'فاضل عليه كام', exp: 'num:owedKhaled2' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'مين مدفعش خالص', exp: 'text' },
+    { q: 'شكراً يا كبير', exp: 'text' }
+  ] },
+  { id: 'T145', name: 'واحد تايه', turns: [
+    { q: 'مش فاهم حاجة', exp: 'text' },
+    { q: 'يعني إيه اشتراك', exp: 'text' },
+    { q: 'طيب أبدأ منين', exp: 'text' },
+    { q: 'ضيف عميل اسمه هدى ورقمها 01234567891', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'كام عميل عندي دلوقتي', exp: 'num:customers' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
+  { id: 'T146', name: 'مصروف جديد', turns: [
+    { q: 'سجل مصروف ١٥٠ نت', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وإيه أكتر حاجة بتاخد فلوس', exp: 'text' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'الله ينور', exp: 'text' }
+  ] },
+  { id: 'T147', name: 'تهاني وأرقام', turns: [
+    { q: 'تسلم إيدك على الشغل', exp: 'text' },
+    { q: 'ربنا يكرمك', exp: 'text' },
+    { q: 'عايز أعرف إجمالي اللي ليا عند الناس', exp: 'num:totalOwed' },
+    { q: 'ومين أكتر واحد عليه', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T148', name: 'كلام مكسر وتجديد', turns: [
+    { q: 'كام عميل عندى', exp: 'num:customers' },
+    { q: 'وكام اشتراك شغال دلوقتى', exp: 'num:activeSubs' },
+    { q: 'فاضل لمحمود كام يوم', exp: 'num:daysLeftMahmoud' },
+    { q: 'جدد لمحمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل لمحمود كام يوم', exp: 'num:daysLeftMahmoud' },
+    { q: 'تمام كده', exp: 'text' }
+  ] },
+  { id: 'T149', name: 'إلغاء مايغيرش الأرقام', turns: [
+    { q: 'سجل مصروف ٢٠٠ كهربا', exp: 'card:add_expense', act: 'cancel' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'طب سجلها فعلاً', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T150', name: 'عميل مش موجود', turns: [
+    { q: 'كام عليه أحمد سمير', exp: 'text' },
+    { q: 'متأكد إنه مش عندي', exp: 'text' },
+    { q: 'طب كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T151', name: 'لو مسحت', turns: [
+    { q: 'لو مسحت مصروف الإعلانات هيبقى كام مصروف', exp: 'text' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام سيبها', exp: 'text' }
+  ] },
+  { id: 'T152', name: 'خلط إنجليزي', turns: [
+    { q: 'ممكن help', exp: 'text' },
+    { q: 'كام sales النهارده', exp: 'num:salesToday' },
+    { q: 'وكام customers', exp: 'num:customers' },
+    { q: 'thanks', exp: 'text' }
+  ] },
+  { id: 'T153', name: 'سؤالين ورا بعض', turns: [
+    { q: 'كام مبيعاتي النهارده وكام مصروفاتي', exp: 'text' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'كرر الرقم اللي قلته', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T154', name: 'اسم بلقب', turns: [
+    { q: 'ضيف عميل اسمه أبو يوسف', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'عايز أشتركه نتفليكس شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
+  { id: 'T155', name: 'رفض ثم طلب تاني', turns: [
+    { q: 'سجل بيع لسارة ٩٠٠ شاهد', exp: 'card:add_sale', act: 'cancel' },
+    { q: 'ليه مش عايز', exp: 'text' },
+    { q: 'سجلها بجد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T156', name: 'سؤال محاسبي', turns: [
+    { q: 'أنا كسبت كام من أول الشهر', exp: 'num:profitMonth' },
+    { q: 'وكام صرفت', exp: 'num:expensesMonth' },
+    { q: 'يعني أنا في مكسب ولا خسارة', exp: 'text' },
+    { q: 'شكراً يا معلم', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
