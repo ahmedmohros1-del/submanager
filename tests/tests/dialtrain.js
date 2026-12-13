@@ -365,6 +365,16 @@ const DIALOGUES = [
     { q: 'بلاش', exp: 'text' },
     { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
   ] },
+  { id: 'T77', name: 'مصروف ناقص بيكمّل', turns: [
+    { q: 'سجل مصروف إعلانات', exp: 'ask' },
+    { q: '٦٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T78', name: 'بيع ناقص ومسح في النص', turns: [
+    { q: 'ضيف بيع لسارة', exp: 'ask' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'نتفليكس ٣٠٠', exp: 'ask' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
