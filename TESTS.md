@@ -21,7 +21,7 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
   deleting one key leaves the other, the running build version is shown, a settings screen with no key at all stays clean, a very long name
   wraps instead of stretching the page, 320px has no sideways scroll, and a plan edit reaches the
   subscription on it without touching the customer's agreed price.
-- `tests/tests/dialtrain.js` — 249 multi-turn dialogues (795 turns) driven against the real app: each turn is
+- `tests/tests/dialtrain.js` — 252 multi-turn dialogues (806 turns) driven against the real app: each turn is
   judged as a person would (a card of the right type, a question, a number matching the store, or a sensible
   sentence), and cards are confirmed or cancelled mid-dialogue so later turns see the result.
 - `tests/tests/caserun.js` — the local training log: a clarify turn is recorded, a cancelled card is recorded
