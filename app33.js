@@ -58,7 +58,13 @@
         }catch(e){}
         var end = (typeof addMonths === "function" && typeof todayStr === "function")
           ? addMonths(todayStr(), 1) : "";
-        aiEmitAction({ type: "add_account", platform: plat.name, name: uniqueName(plat.name),
+        /* الاسم يتبع اسم المنصة المعروض في البطاقة، مش الاسم العربي */
+        var display = plat.name;
+        try{
+          var canon = (typeof aiMatchService === "function") ? aiMatchService(q) : "";
+          if(canon) display = canon;
+        }catch(e){}
+        aiEmitAction({ type: "add_account", platform: plat.name, name: uniqueName(display),
           end: end, seats: 5, renewalCost: cost });
         return;
       }
