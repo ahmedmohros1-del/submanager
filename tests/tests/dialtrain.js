@@ -1730,6 +1730,11 @@ const DIALOGUES = [
     { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T331', name: 'إضافة حساب رئيسي على مرتين', turns: [
+    { q: 'ضيف حساب نتفليكس تاني', exp: 'text' },
+    { q: 'بـ ١٠٠ لمدة شهر', exp: 'card:add_account', act: 'confirm' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
