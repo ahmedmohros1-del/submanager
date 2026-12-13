@@ -38,6 +38,9 @@
   }
   function customerInText(q){
     try{
+      /* «محمود عليه كام؟»: «عليه» فيها «علي» فكانت بتختار «محمود علي».
+         بنشيل ضمائر «على» من النص قبل مطابقة الأسماء. */
+      q = String(q || "").replace(/عليه|عليها|عليهم|علينا|عليك|علية/g, " ٱ ");
       var best = null, len = 0;
       (state.customers || []).forEach(function(c){
         var nm = norm(c.name || "");
@@ -244,10 +247,22 @@
     }
     var after = monthly + extra;
     var avgOld = monthly / subs.length, avgNew = after / subs.length;
+    /* تكلفة الاشتراكات جزء من الحسبة: رفع السعر مش ربح صافي لوحده */
+    var costNow = 0;
+    try{
+      if(typeof financeTotals === "function" && typeof todayStr === "function"){
+        var t0 = todayStr();
+        var ft = financeTotals({ from: t0.slice(0,8) + "01", to: t0, label: "الشهر" });
+        costNow = ft && ft.costTotal ? ft.costTotal : 0;
+      }
+    }catch(e){ costNow = 0; }
+    var netOld = monthly - costNow, netNew = after - costNow;
     return "لو رفعت السعر " + (isPct ? num + "٪" : m(num)) + " على " + subs.length + " اشتراك شغال:\n" +
       "• الدخل الشهري من " + m(monthly) + " لـ " + m(after) +
       "\n• فرق " + m(extra) + " في الشهر (" + m(extra * 12) + " في السنة لو كلهم كملوا)" +
-      "\n• يعني بدل ما الاشتراك بيدخل " + m(Math.round(avgOld)) + " هيدخل " + m(Math.round(avgNew));
+      "\n• يعني بدل ما الاشتراك بيدخل " + m(Math.round(avgOld)) + " هيدخل " + m(Math.round(avgNew)) +
+      "\n• صافي بعد تكلفة الاشتراكات: من " + m(netOld) + " لـ " + m(netNew) +
+      (netNew < 0 ? " (لسه خسارة)" : "");
   }
   function reply(q){
     /* إيه اللي حصل النهاردة */
