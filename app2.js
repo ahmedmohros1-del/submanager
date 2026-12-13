@@ -1119,7 +1119,8 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
-  add_sale:1, sale_payment:1, add_expense:1, delete_expense:1, edit_expense:1, delete_sale:1,
+  add_sale:1, sale_payment:1, add_expense:1, delete_expense:1, edit_expense:1,
+  delete_sale:1, edit_sale:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 /* لو التصحيح فشل كمان، بنسأل سؤال محدد على قد اللي فهمناه،
@@ -2150,6 +2151,21 @@ function aiTryLocalAction(text){
       var dsAct = { type:"delete_subscription", customer:dsCust.name };
       if(dsPlat) dsAct.platform = dsPlat;
       aiEmitAction(dsAct);
+      return true;
+    }
+  }
+  /* «احذف آخر بيع»: آخر سطر في السجل، مش سؤال عن أنهي واحد */
+  if(/^(?:احذف|امسح|أحذف|شيل)\s+(?:اخر|آخر)\s+(?:بيع|عمليه|عملية)\s*$/.test(q)){
+    aiEmitAction({ type:"delete_sale", latest:true });
+    return true;
+  }
+  /* «عدل بيع خالد لـ ٩٠٠»: تعديل مبلغ بيع مسجل */
+  var editSaleQ = q.match(/^(?:عدل|غير|عدّل)\s+(?:مبلغ\s+)?بيع\s+(.+?)\s*(?:ل|ب)?\s*(\d{2,6})\s*$/);
+  if(editSaleQ){
+    var esWho = editSaleQ[1].trim();
+    var esCust = aiKnownCustomerIn(esWho) || customersInQuestion(esWho)[0];
+    if(esCust){
+      aiEmitAction({ type:"edit_sale", customer:esCust.name, amount:parseInt(editSaleQ[2], 10) });
       return true;
     }
   }
