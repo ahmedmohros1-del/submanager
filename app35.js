@@ -38,7 +38,7 @@
   /* الملفات التانية بتتحمّل بعد ما الردود دي تتثبّت، عشان تلفّ عليها */
   if(typeof document !== "undefined" && !window.__app36){
     window.__app36 = 1;
-    ["app36.js", "app37.js"].forEach(function(f){
+    ["app36.js", "app37.js", "app39.js"].forEach(function(f){
       var sc = document.createElement("script");
       sc.src = f; sc.async = false;
       document.head.appendChild(sc);
