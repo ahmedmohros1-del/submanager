@@ -258,9 +258,9 @@ function normalizeState(){
   var savedModel = cleanAiToken(st.aiModel).replace(/^models\//, "");
   /* الترحيل من النموذج القديم بس: أي نموذج تاني كتبه المستخدم بنفسه
      في الإعدادات (حتى لو هو نموذج الذكي) بيتحفظ زي ما هو بعد القفل. */
+  /* الافتراضي للنماذج القديمة بس؛ أي نموذج كتبه أحمد بنفسه بيفضل زي ما هو. */
   st.aiModel = (!savedModel || savedModel === "gemini-2.5-flash")
     ? "gemini-3.5-flash-lite" : savedModel;
-    "gemini-3.8-flash";
   if(st.aiProvider !== "groq") st.aiProvider = "gemini";
   if(typeof st.aiProviderPicked !== "boolean") st.aiProviderPicked = false;
   if(typeof st.groqApiKey !== "string") st.groqApiKey = "";
