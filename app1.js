@@ -1762,6 +1762,24 @@ function answerQuestion(raw){
   var matched = customersInQuestion(q);
   /* ضمير بيرجع لآخر عميل اتكلمنا عنه: «فاضل عليه كام» بعد سؤال عن
      خالد سؤال عن خالد، مش عن مواعيد التجديد ومش اسم جديد. */
+  /* «كام باقي على <اسم مش موجود>»: نقول مفيش عميل بالاسم ده بدل ما
+     نرد بعدد العملاء كأن السؤال عن العدد. */
+  if(!matched.length){
+    var unknownDebt = q.match(/^(?:كام\s+)?(?:باقي|فاضل|متبقي|متبقى)\s+علي\s+(.+)$/);
+    if(unknownDebt){
+      var uname = unknownDebt[1].replace(/^(العميل|عميل)\s+/, "").trim();
+      if(uname && !/^(مين|مين دول|العملاء|كلهم|الكل|الناس)$/.test(uname) &&
+         !/(كام|فلوس|جنيه|النهارده|الشهر)/.test(uname)){
+        var near = state.customers.filter(function(c){
+          var n = normalizeChatText(c.name);
+          return n.indexOf(uname) >= 0 || uname.indexOf(n) >= 0;
+        });
+        if(!near.length)
+          return "مفيش عميل عندي اسمه " + uname + ". اسمه إيه بالظبط في عملائي؟";
+        if(near.length === 1) matched = [near[0]];
+      }
+    }
+  }
   /* «قصدي خالد» بعد سؤال عن فلوس: رصيد خالد، مش كارت بياناته */
   var justName = /^(?:قصدي|لا|لأ|لاء)?\s*(?:العميل\s+)?([^\s]+)\s*$/.exec(q);
   var prevUserMoney = false;
@@ -2101,4 +2119,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-  }
+     }
