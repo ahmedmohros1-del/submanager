@@ -29,6 +29,8 @@
   }
   function topicOf(q){
     if(/تجديد|هيخلص|هتخلص|ميعاد|مواعيد|فتره/.test(q)) return "renew";
+    if(/مصاريف|مصروف|تكاليف/.test(q)) return "expenses";
+    if(/اماكن|مكان فاضي|حساب رئيسي|سعه/.test(q)) return "seats";
     if(/تسويق|اعلان|زباين جداد|عملاء جداد|انتشار/.test(q)) return "marketing";
     if(/ازود السعر|السعر|اغلي|ارخص|خصم/.test(q)) return "price";
     if(/عميل|زبون/.test(q)) return "customer";
