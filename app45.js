@@ -43,7 +43,7 @@
         return;
       }
       /* كام عميل دفع النهاردة */
-      if(/كام عميل/.test(q) && /دفع/.test(q) && !/مدفع/.test(q)){
+      if(/كام عميل/.test(q) && /(دفع|دفعوا)/.test(q) && /(النهارده|النهاردة|اليوم)/.test(q)){
         var t = (typeof todayStr === "function") ? todayStr() : "";
         var paid = {};
         (state.sales || []).forEach(function(x){
