@@ -2524,6 +2524,17 @@ function aiTryLocalAction(text){
     }
   }
 
+  /* «جدد لمحمود ٤٠٠ وجدد لسارة ١٢٠»: بطاقة لكل واحد، مش الأولى بس */
+  var renewParts = q.split(/\s+و(?=جدد|جددلي|جددله|زوده)/);
+  if(renewParts.length > 1){
+    var allRenew = true;
+    for(var rp = 0; rp < renewParts.length; rp++){
+      var rpart = String(renewParts[rp] || "").trim();
+      if(!rpart) continue;
+      if(!aiTryLocalAction(rpart)) allRenew = false;
+    }
+    if(allRenew) return true;
+  }
   /* تجديد: جدد / زوده شهر */
   if(/^(جدد|جددلي|جددله)(\s|$)/.test(q) || /(^|\s)(زوده|زودها|زود له)(\s|$)/.test(q) ||
      /(^|\s)جدد(\s|$)/.test(q) || /جددلي|جددله/.test(q)){
@@ -2974,4 +2985,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-  }
+         }
