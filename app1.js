@@ -1415,6 +1415,20 @@ function priceAnswer(q, customer, platform, account){
     return "أسعار اشتراكات " + platform.name + " الشغالة: " +
       Object.keys(prices).map(function(k){ return k + " (" + prices[k] + " اشتراك)"; }).join("، ") + ".";
   }
+  /* «كام تكلفة تجديد الحساب» من غير اسم: الحساب الوحيد، أو قايمة */
+  if(/(تجديد|تكلفه|تكلفة|سعر|بكام)/.test(q) && /(حساب|حسابات)/.test(q)){
+    var accsNow = state.accounts.filter(function(a){ return a.status !== "paused"; });
+    if(accsNow.length === 1){
+      rememberCtx({ intent:"price", accountId:accsNow[0].id });
+      return num(accsNow[0].renewalCost) > 0
+        ? "تجديد حساب " + accsNow[0].name + " بيكلفك " + money(accsNow[0].renewalCost) + "."
+        : "مش مسجل تكلفة تجديد لحساب " + accsNow[0].name + " لسه.";
+    }
+    if(accsNow.length > 1)
+      return "عندك " + accsNow.length + " حساب: " + accsNow.map(function(a){
+        return a.name + (num(a.renewalCost) > 0 ? " بـ " + money(a.renewalCost) : " من غير تكلفة مسجلة");
+      }).join("، ") + ".";
+  }
   return "سعر إيه؟";
 }
 
@@ -1468,6 +1482,24 @@ function aiMoneyAnswer(q, range){
       return "لو وقفت المصاريف، الربح يبقى " + money(fin.sales - num(fin.costTotal)) +
         " بدل " + money(fin.profit) + "، على مبيعات " + money(fin.sales) +
         " وتكلفة اشتراكات " + money(fin.costTotal) + "، والمصاريف اللي بتوفرها " + money(fin.expTotal) + ".";
+    }
+    /* «صرفت كام على الإعلانات»: بند بعينه، مش إجمالي الشهر */
+    var expOn = q.match(/(?:صرفت|صرف|مصروف|مصاريف)\s*(?:كام|قد ايه|قدايه)?\s*علي\s+(.+)$/);
+    if(expOn){
+      var expNeedle = expOn[1].trim();
+      if(expNeedle && !/(ايه|مين|كل|كلهم|الكل|الشغل)/.test(expNeedle)){
+        var expHits = state.expenses.filter(function(e){
+          if(finRange.from && !(e.date >= finRange.from && e.date <= finRange.to)) return false;
+          var hay = normalizeChatText((e.title || "") + " " + (e.category || ""));
+          return hay.indexOf(expNeedle) >= 0 ||
+            (normalizeChatText(e.title || "").length > 2 && expNeedle.indexOf(normalizeChatText(e.title || "")) >= 0);
+        });
+        var expSum = expHits.reduce(function(t, e){ return t + num(e.amount); }, 0);
+        if(expHits.length)
+          return "صرفت على " + expNeedle + " " + money(expSum) + " " + finLabel +
+            " (" + expHits.length + " مصروف).";
+        return "مفيش مصروف مسجل باسم " + expNeedle + " " + finLabel + ".";
+      }
     }
     var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي",
       "كسبت","هكسب","اكسب","كسبان","خسرت","خسران"]);
@@ -1873,6 +1905,14 @@ function answerQuestion(raw){
   if(/(فكرني|فكرنى|نبهني|نبهنى|ذكرني|ذكرنى|تنبيه|تنبيهات)/.test(q)){
     var remMatched = customersInQuestion(q);
     var remLine = "";
+    /* حساب رئيسي بالاسم: ميعاده وتكلفة تجديده */
+    var remAcc = accountInQuestion(q);
+    if(remAcc && !remMatched.length){
+      var remAccDays = Math.max(0, Math.round((parseDate(remAcc.end) - parseDate(todayStr())) / 86400000));
+      remLine = "الحساب «" + remAcc.name + "» (" + accountPlatformName(remAcc) + ") هيخلص " +
+        fmtDate(remAcc.end) + " (باقي " + remAccDays + " يوم)" +
+        (num(remAcc.renewalCost) > 0 ? "، وتجديده بـ " + money(num(remAcc.renewalCost)) : "") + ". ";
+    }
     if(remMatched.length){
       var remCust = remMatched[0];
       var remSubs = state.subscriptions.filter(function(x){
@@ -2287,4 +2327,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-           }
+       }
