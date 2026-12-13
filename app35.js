@@ -2,12 +2,6 @@
    «مش فاضي»، نصيحة شغل، والعميل اللي مش بيرد. قبل كده كان بيرد بقائمة
    قدرات، وده مش كلام حد بيقوله لحد. */
 (function(){
-  if(typeof document !== "undefined" && !window.__app36){
-    window.__app36 = 1;
-    var sc = document.createElement("script");
-    sc.src = "app36.js"; sc.async = false;
-    document.head.appendChild(sc);
-  }
   if(typeof window === "undefined") return;
   var orig = window.sendChat;
   if(typeof orig !== "function") return;
@@ -41,4 +35,13 @@
     }catch(e){}
     return orig.apply(this, arguments);
   };
+  /* الملفات التانية بتتحمّل بعد ما الردود دي تتثبّت، عشان تلفّ عليها */
+  if(typeof document !== "undefined" && !window.__app36){
+    window.__app36 = 1;
+    ["app36.js", "app37.js"].forEach(function(f){
+      var sc = document.createElement("script");
+      sc.src = f; sc.async = false;
+      document.head.appendChild(sc);
+    });
+  }
 })();
