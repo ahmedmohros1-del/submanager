@@ -1,0 +1,36 @@
+/* ردود إنسانية قصيرة على الكلام اليومي: التحية، «ازيك»، «تعبان»، «شكراً»،
+   «مش فاضي»، نصيحة شغل، والعميل اللي مش بيرد. قبل كده كان بيرد بقائمة
+   قدرات، وده مش كلام حد بيقوله لحد. */
+(function(){
+  if(typeof window === "undefined") return;
+  var orig = window.sendChat;
+  if(typeof orig !== "function") return;
+
+  function norm(s){ return (typeof normalizeChatText === "function") ? normalizeChatText(s) : String(s || ""); }
+  function say(text){
+    chatMessages.push({ who:"bot", text:text });
+    if(typeof renderChatMessages === "function") renderChatMessages();
+  }
+  function reply(q){
+    if(/^(صباح الخير|صباح النور|صباح الفل)(\s|$)/.test(q)) return "صباح النور يا أحمد ☀️";
+    if(/^(مساء الخير|مساء النور)(\s|$)/.test(q)) return "مساء النور يا أحمد 🌙";
+    if(/^(ازيك|ازيك يا|اخبارك|عامل ايه|عامل ايه النهارده|انت عامل ايه)(\s|$)/.test(q)) return "تمام الحمد لله، وإنت عامل ايه؟";
+    if(/^(شكرا|متشكر|تسلم|شكرا يا|ربنا يكرمك)/.test(q)) return "العفو يا أحمد 🙌";
+    if(/(تعبان|مرهق|مش مبسوط|مضايق|زهقت)/.test(q) && q.split(" ").length <= 6)
+      return "ألف سلامة عليك. خد نفسك شوية، وأنا معاك لو حبيت نخلّص أي حاجة بسرعة.";
+    if(/(مش فاضي|مشغول|مفيش وقت)/.test(q) && q.split(" ").length <= 5)
+      return "تمام، لو حبيت نخلّص أي حاجة في دقيقة قولي وأنا أجهّزهالك.";
+    if(/نصيحه|نصائح/.test(q) && /شغل|بيزنس|تجاره/.test(q))
+      return "نصيحة واحدة: ابدأ بالعملاء اللي عليهم فلوس قديمة وقفلهم، قبل ما تزوّد عملاء جداد.";
+    if(/(العميل|عميل).*مش بيرد|مش بيرد/.test(q))
+      return "ابعتله رسالة واحدة قصيرة وواضحة، واستنى يومين. لو مردّش، سجّل ملاحظة عليه وكمّل شغلك بدل ما تعلّق عليه.";
+    return "";
+  }
+  window.sendChat = function(text){
+    try{
+      var out = reply(norm(text));
+      if(out){ say(out); return; }
+    }catch(e){}
+    return orig.apply(this, arguments);
+  };
+})();
