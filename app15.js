@@ -25,6 +25,26 @@
     return "مفيش على " + m[1].trim() + " أي باقي (" + m[2].trim() + ")، كله متدفع ✅";
   }
 
+
+  /* عدّ بالعربي: «عندك 4 عميل» غلط، الصح «4 عملاء». و«منهم 1 اشتراكهم
+     شغال» الصح «منهم واحد اشتراكه شغال». */
+  function arCount(n, one, two, few){
+    var v = parseInt(n, 10);
+    if(v === 1) return one + " واحد";
+    if(v === 2) return two;
+    if(v >= 3 && v <= 10) return v + " " + few;
+    return v + " " + one;
+  }
+  function fixCounts(text){
+    var s = String(text || "");
+    var before = s;
+    s = s.replace(/عندك\s+(\d+)\s+عميل(?![\u0621-\u064A])/g, function(m, n){
+      return "عندك " + arCount(n, "عميل", "عميلين", "عملاء");
+    });
+    s = s.replace(/منهم\s+1\s+اشتراكهم\s+شغال/g, "منهم واحد اشتراكه شغال");
+    return s === before ? "" : s;
+  }
+
   window.sendChat = function(){
     var n0 = 0;
     try{ n0 = (typeof chatMessages !== "undefined" && chatMessages) ? chatMessages.length : 0; }catch(e){}
@@ -35,7 +55,7 @@
       for(var i = n0; i < chatMessages.length; i++){
         var m = chatMessages[i];
         if(!m || m.who !== "bot" || !m.text) continue;
-        var fixed = rewrite(m.text) || rewriteClear(m.text);
+        var fixed = rewrite(m.text) || rewriteClear(m.text) || fixCounts(m.text);
         if(fixed){ m.text = fixed; changed = true; }
       }
       if(changed && typeof renderChatMessages === "function") renderChatMessages();
