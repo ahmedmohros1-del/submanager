@@ -1799,6 +1799,26 @@ const DIALOGUES = [
     { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T342', name: 'مسح بيع عميل بالاسم', turns: [
+    { q: 'امسح بيع سارة', exp: 'card:delete_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T343', name: 'أسئلة عادية عن الديون والاشتراكات', turns: [
+    { q: 'مين عليه أكتر من ١٠٠٠', exp: 'text' },
+    { q: 'كام اشتراك على حساب نتفليكس', exp: 'text' },
+    { q: 'كام مرة جددت لمحمود', exp: 'text' },
+    { q: 'كام فلوس لسه عند العملاء من الشهر اللي فات', exp: 'text' }
+  ] },
+  { id: 'T344', name: 'عميل جديد باشتراكين ومسح واحد', turns: [
+    { q: 'ضيف عميل اسمه ياسر ورقمه 01234567893', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'عايز أشتركه نتفليكس شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'ضيف اشتراك لياسر شاهد شهر بـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'امسح اشتراك شاهد بتاع ياسر', exp: 'card', act: 'confirm' },
+    { q: 'وكام ياسر عليه', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
