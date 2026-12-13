@@ -1349,6 +1349,48 @@ const DIALOGUES = [
     { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T259', name: 'رقم العميل', turns: [
+    { q: 'رقم خالد كام', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T260', name: 'ملاحظات العميل', turns: [
+    { q: 'ملاحظاتي عن خالد', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T261', name: 'لو رفعت السعر', turns: [
+    { q: 'لو رفعت سعر نتفليكس ٢٠٪ هكسب كام', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T262', name: 'اشتراك ملغي', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'وكام اشتراك ملغي', exp: 'num:cancelledSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T263', name: 'مقارنة شهرين', turns: [
+    { q: 'مبيعاتي الشهر ده أحسن من اللي فات', exp: 'text' },
+    { q: 'كام مبيعات الشهر', exp: 'num:salesMonth' },
+    { q: 'وكام الشهر اللي فات', exp: 'num:salesLast' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T264', name: 'مصروف بكلمة غريبة', turns: [
+    { q: 'سجل مصروف ٧٥ كراتين', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T265', name: 'طلبين متضادين', turns: [
+    { q: 'سجل بيع لخالد ٥٠٠ شاهد', exp: 'card:add_sale', act: 'cancel' },
+    { q: 'لا استنى، مش دلوقتي', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T266', name: 'تفصيل المبيعات', turns: [
+    { q: 'فصّللي المبيعات', exp: 'text' },
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'وكام مصروفاتي', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -1435,6 +1477,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       customers: state.customers.length,
       accounts: state.accounts.length,
       activeSubs: state.subscriptions.filter(s => s.status !== 'cancelled' && s.end >= t).length,
+      cancelledSubs: state.subscriptions.filter(s => s.status === 'cancelled').length,
       owedKhaled: owedOf('خالد'), owedKhaled2: owedOf('خالد'), owedKhaled3: owedOf('خالد'),
       owedMahmoud: owedOf('محمود'),
       totalOwed: rows.reduce((s, r) => s + Math.max(0, r.a - r.p), 0),
