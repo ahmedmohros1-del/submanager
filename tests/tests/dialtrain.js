@@ -1550,6 +1550,28 @@ const DIALOGUES = [
     { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T299', name: 'تجديدين في جملة', turns: [
+    { q: 'جدد لمحمود شهر بـ ٤٠٠ وجدد لسارة شهر بـ ١٢٠', exp: 'card' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T300', name: 'المدفوع بعد التجديد', turns: [
+    { q: 'جدد لمحمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'محمود دفع كام', exp: 'num:paidMahmoud' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T301', name: 'دفع نص المبلغ', turns: [
+    { q: 'محمود دفع ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T302', name: 'أسئلة الشهر', turns: [
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'وكام مصروفاتي', exp: 'num:expensesMonth' },
+    { q: 'وكام مكسبي', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
