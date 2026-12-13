@@ -2516,6 +2516,18 @@ function aiTryLocalAction(text){
         amount:Math.max(0, num(fullSubs[0].price) - num(fullSubs[0].paid)) });
       return true;
     }
+    /* مفيش اشتراك: «دفع كل اللي عليه» يبقى على باقي المبيعات */
+    if(!fullSubs.length){
+      var openSalesNow = aiOpenSalesFor(known);
+      var openTotalNow = 0;
+      openSalesNow.forEach(function(s){
+        openTotalNow += Math.max(0, num(s.amount) - num(s.paid));
+      });
+      if(openTotalNow > 0){
+        aiEmitAction({ type:"sale_payment", customer:known.name, amount:openTotalNow });
+        return true;
+      }
+    }
   }
   /* «وكام دفعت؟» سؤال عن المدفوع، مش بداية تسجيل دفعة */
   var payAsk = /(كام|قد ايه|قدايه|اد ايه)/.test(q) && !payAmt;
@@ -3137,4 +3149,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+         }
