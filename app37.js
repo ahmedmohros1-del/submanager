@@ -32,7 +32,7 @@
     if(/مصاريف|مصروف|تكاليف/.test(q)) return "expenses";
     if(/اماكن|مكان فاضي|حساب رئيسي|سعه/.test(q)) return "seats";
     if(/تسويق|اعلان|زباين جداد|عملاء جداد|انتشار/.test(q)) return "marketing";
-    if(/ازود السعر|السعر|اغلي|ارخص|خصم/.test(q)) return "price";
+    if(/ازود السعر|السعر|اسعار|اغلي|ارخص|خصم/.test(q)) return "price";
     if(/عميل|زبون/.test(q)) return "customer";
     if(/فلوس|مصاريف|قرض|سلف|ميزانيه|تحصيل/.test(q)) return "money";
     if(/وقت|مشغول|فاضي/.test(q)) return "time";
@@ -53,7 +53,7 @@
     if(typeof renderChatMessages === "function") renderChatMessages();
   }
   /* سؤال رأي/نصيحة: بنرد عليه إحنا بدل ما البارسر يحاول يعمل حركة */
-  var ADVICE = /(ولا ل[اأ]|ولا لا|ابدا بايه|ابدا منين|تنصحني|انت شايف|رايك ايه|اعمل ايه)/;
+  var ADVICE = /(ولا ل[اأ]|ولا لا|ابدا بايه|ابدا منين|تنصحني|انت شايف|رايك|اعمل ايه)/;
   function isAdvice(q){
     if(!ADVICE.test(q)) return false;
     if(/\d/.test(q)) return false;
