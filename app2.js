@@ -2163,7 +2163,7 @@ function aiTryLocalAction(text){
     }
   }
   /* «امسح مصروف إعلانات»: بطاقة حذف مصروف بتأكيد */
-  var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
+  var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل|الغي|ألغي|الغى|ألغى)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
   if(delExpQ){
     var expName = delExpQ[1].replace(/^(اللي|بتاع|اسمه)\s+/, "").trim();
     if(expName){
@@ -2473,7 +2473,8 @@ function aiTryLocalAction(text){
   var expVerb = /(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) ||
     (/(^|\s)(سجل|ضيف|اضف)(\s|$)/.test(q) && expenseWord);
   /* مصروف من غير مبلغ: نسأل عن المبلغ بدل ما ندي ملخص فلوس */
-  if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q) && !expAsk){
+  if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q) && !expAsk &&
+     !/^(الغي|ألغي|الغى|ألغى|امسح|احذف|أحذف|شيل)/.test(q)){
     chatMessages.push({ who:"bot", text:"المصروف بكام؟" });
     renderChatMessages();
     return true;
@@ -2940,4 +2941,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+                        }
