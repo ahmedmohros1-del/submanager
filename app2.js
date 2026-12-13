@@ -9,6 +9,14 @@ function cancelPendingChat(){
 }
 function clearChat(){
   cancelPendingChat();
+  /* مسح الشات بيمسح أي نية معلّقة كمان: «ضيف عميل» ثم مسح ثم «محمود»
+     مينفعش يعمل بطاقة إضافة على نية قديمة. */
+  try{
+    if(typeof aiPendingAdd !== "undefined") aiPendingAdd = null;
+    if(typeof aiPendingPay !== "undefined") aiPendingPay = null;
+    if(typeof aiPendingSale !== "undefined") aiPendingSale = null;
+    if(typeof chatAsk !== "undefined") chatAsk = null;
+  }catch(e){}
   chatMessages = []; aiNoticeShown = false; resetChatCtx();
   renderChatMessages();
 }
@@ -1726,9 +1734,16 @@ function aiTryLocalAction(text){
   if(expVerb && !known && !expAsk){
     var eAmt = q.match(/(\d{1,6})/);
     if(eAmt){
-      var title = q.replace(/\d+/g, " ")
-        .replace(/(^|\s)(صرفت|مصروف|دفعت|مصاريف|على|علي|في|النهارده|النهاردة|سجل|بـ|ب)(\s|$)/g, " ")
-        .replace(/\s+/g, " ").trim();
+      /* التنظيف بيتكرر: كل كلمة بتتشال مع المسافة اللي حواليها، فكلمتين
+         ورا بعض محتاجين دور تاني وإلا التانية تفضل. */
+      var titleRaw = q.replace(/\d+/g, " ");
+      var stopRe = /(^|\s)(صرفت|مصروف|مصاريف|دفعت|على|علي|في|النهارده|النهاردة|سجل|تسجل|اسجل|أسجل|سجللي|ضيف|اضف|أضف|ممكن|لو|سمحت|عايز|عاوز|محتاج|بـ|ب)(\s|$)/g;
+      var title = titleRaw;
+      for(var ti = 0; ti < 4; ti++){
+        var nextTitle = title.replace(stopRe, " ").replace(/\s+/g, " ").trim();
+        if(nextTitle === title) break;
+        title = nextTitle;
+      }
       aiEmitAction({ type:"add_expense", title:title || "مصروف", amount:parseInt(eAmt[1], 10) });
       return true;
     }
@@ -2256,4 +2271,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-}
+                               }
