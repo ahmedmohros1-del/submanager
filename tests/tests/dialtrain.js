@@ -861,6 +861,56 @@ const DIALOGUES = [
     { q: 'وكام الشهر اللي فات', exp: 'num:salesLast' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T173', name: 'من أول الشهر', turns: [
+    { q: 'كام مبيعاتي من أول الشهر', exp: 'num:salesMonth' },
+    { q: 'وكام مصروفات من أول الشهر', exp: 'num:expensesMonth' },
+    { q: 'وكام مكسبي من أول الشهر', exp: 'num:profitMonth' },
+    { q: 'وكام إجمالي كل الفترة', exp: 'num:salesAll' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T174', name: 'امبارح', turns: [
+    { q: 'كام مبيعاتي امبارح', exp: 'text' },
+    { q: 'وكام مصروفاتي امبارح', exp: 'text' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T175', name: 'كل الفترة', turns: [
+    { q: 'كام مبيعاتي على كل الفترة', exp: 'num:salesAll' },
+    { q: 'وكام مصروفات كل الفترة', exp: 'text' },
+    { q: 'وكام ربح كل الفترة', exp: 'num:profitAll' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T176', name: 'سارة كاملة الدفع', turns: [
+    { q: 'سارة عليها كام', exp: 'num:owedSara' },
+    { q: 'وكام دفعت', exp: 'num:paidSara' },
+    { q: 'طب خالد دفع كام', exp: 'num:paidKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T177', name: 'مقارنة بالشهر اللي فات', turns: [
+    { q: 'مبيعاتي أحسن من الشهر اللي فات', exp: 'text' },
+    { q: 'وكام الفرق', exp: 'text' },
+    { q: 'كام مبيعات الشهر', exp: 'num:salesMonth' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T178', name: 'تعديل رقم عميل', turns: [
+    { q: 'عدل رقم خالد لـ 01000000001', exp: 'card', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'بيانات خالد', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T179', name: 'حذف عميل', turns: [
+    { q: 'امسح عميل سارة', exp: 'card', act: 'cancel' },
+    { q: 'ليه', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T180', name: 'مصروف كبير', turns: [
+    { q: 'سجل مصروف ٥٠٠ إيجار', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -929,6 +979,9 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       cost += (a && num(a.renewalCost) > 0) ? num(a.renewalCost) : 0;
     });
     const owedOf = (name) => rows.filter(r => r.c === name).reduce((s, r) => s + Math.max(0, r.a - r.p), 0);
+    const paidOf = (name) => rows.filter(r => r.c === name).reduce((s, r) => s + r.p, 0);
+    const expAll = exp(() => true);
+    const salesAll = rows.reduce((s, r) => s + r.a, 0);
     return {
       customers: state.customers.length,
       accounts: state.accounts.length,
@@ -942,7 +995,9 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       daysLeftMahmoud: (function(){ const s0 = state.subscriptions.filter(x => x.customerId === 'c3')[0];
         return s0 ? Math.max(0, Math.round((parseDate(s0.end) - parseDate(t)) / 86400000)) : 0; })(),
       profitToday: today.a - expT - cost, profitMonth: month.a - expM - cost,
-      expensesToday: expT, expensesMonth: expM
+      expensesToday: expT, expensesMonth: expM,
+      owedSara: owedOf('سارة'), paidSara: paidOf('سارة'), paidKhaled: paidOf('خالد'),
+      salesAll: salesAll, profitAll: salesAll - expAll - cost
     };
   });
 
