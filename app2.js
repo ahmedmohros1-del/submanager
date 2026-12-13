@@ -2111,6 +2111,18 @@ function aiTryLocalAction(text){
     }
     if(pendCard){ confirmChatAction(pendCard.actionId); return true; }
   }
+  /* «امسح اشتراك محمود»: بطاقة حذف اشتراك بتأكيد (مش رسالة مفتاح) */
+  var delSubQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:اشتراك|الاشتراك)\s+(.+)$/);
+  if(delSubQ){
+    var dsCust = customersInQuestion(delSubQ[1])[0];
+    var dsPlat = aiMatchService(delSubQ[1]);
+    if(dsCust){
+      var dsAct = { type:"delete_subscription", customer:dsCust.name };
+      if(dsPlat) dsAct.platform = dsPlat;
+      aiEmitAction(dsAct);
+      return true;
+    }
+  }
   /* «امسح مصروف إعلانات»: بطاقة حذف مصروف بتأكيد */
   var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
   if(delExpQ){
