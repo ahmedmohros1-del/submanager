@@ -1469,7 +1469,8 @@ function aiMoneyAnswer(q, range){
       "كسبت","هكسب","اكسب","كسبان","خسرت","خسران"]);
     var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف","صرفت","صرف"]);
     var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
-    rememberCtx({ intent:"income", range:finRange });
+    rememberCtx({ intent:"income", range:finRange,
+      incomeTopic: wantsProfitNow ? "profit" : (wantsExpNow ? "expense" : "sales") });
     /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
     var pick = function(list){ return list[Math.floor(Math.random() * list.length)]; };
     /* «كام اتحصل» و«نسبة التحصيل»: المدفوع من نفس الأرقام، مش المبيعات. */
@@ -1822,6 +1823,18 @@ function answerQuestion(raw){
     if(/(ارباح|أرباح|مكسب|فلوس|ارقام|أرقام|حسابات)/.test(q))
       return "شاشة المالية فيها المبيعات والمصروفات وتكلفة الاشتراكات والربح، وتقدر تبدّل بين الشهر ده واللي فات وكل الفترة. أو اسألني: «كام مكسبي الشهر ده».";
     return "قولي اللي عايزه بالعامية وأنا أجهزلك بطاقة تأكيد: بيع، مصروف، عميل، اشتراك، أو دفع.";
+  }
+
+  /* «وكام الشهر اللي فات؟» بعد سؤال مبيعات: نفس السؤال بفترة تانية،
+     مش سؤال عن مواعيد التجديد. */
+  if(chatCtx && chatCtx.intent === "income" && chatCtx.incomeTopic &&
+     /(الشهر اللي فات|الشهر الماضي|الشهر ده|امبارح|النهارده|النهاردة|الاسبوع ده|الاسبوع اللي فات)/.test(q) &&
+     !/(عميل|عملاء|اشتراك|اشتراكات|حساب|حسابات|تجديد|بيخلص|هيخلص|مين)/.test(q) &&
+     !/(مبيعات|مصروف|مصاريف|ربح|مكسب|كسبت|صرفت|صرف)/.test(q)){
+    var incTopic = chatCtx.incomeTopic === "profit" ? "مكسب" :
+      (chatCtx.incomeTopic === "expense" ? "مصروفات" : "مبيعات");
+    var incAns = aiMoneyAnswer(incTopic + " " + q, null);
+    if(incAns) return incAns;
   }
 
   var platform = platformInQuestion(q);
@@ -2200,4 +2213,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-         }
+               }
