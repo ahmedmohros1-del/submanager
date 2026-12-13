@@ -206,7 +206,7 @@
         }
         if(good.length >= 2 && good.length === multi.length){
           good.forEach(function(x){
-            aiEmitAction({ type:"add_customer", name:x.name, phone:x.phone || "", force:false });
+            aiEmitAction({ type:"add_customer", name:x.name, phone:x.phone || "", force:longerVariant(x.name) });
             if(x.service && x.price != null){
               var a = { type:"add_subscription", customer:x.name, isNewCustomer:!customerExists(x.name),
                 customerPhone:x.phone || "", platform:x.service, price:x.price,
@@ -249,7 +249,7 @@
         }
         if(f.price == null){
           /* السعر ناقص: نسأل عليه بس، والباقي محفوظ */
-          aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:false });
+          aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:longerVariant(f.name) });
           try{
             aiPendingAdd = { fields:{ name:f.name, phone:f.phone || "", service:f.service,
               months:f.months || undefined, days:f.days || undefined, paid:f.paid },
@@ -268,7 +268,7 @@
           paidAmount:f.paid == null ? 0 : f.paid };
         if(f.months) act.months = f.months;
         if(f.days) act.days = f.days;
-        aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:false });
+        aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:longerVariant(f.name) });
         aiEmitAction(act);
         return;
       }
@@ -278,6 +278,17 @@
     }catch(e){}
     return orig.apply(this, arguments);
   };
+  /* «ساره» موجود ووصل «ساره علي»: الاسم الأطول = عميل تاني، مش نفس الحد
+     اللي بنسأل عليه. بنمرّره force عشان ميسألش، والبطاقة بتوضّح الاسم. */
+  function longerVariant(name){
+    var nn = norm(name);
+    try{
+      return (state.customers || []).some(function(c){
+        var cn = norm(c.name);
+        return cn && cn !== nn && nn.indexOf(cn + " ") === 0;
+      });
+    }catch(e){ return false; }
+  }
   function customerExists(name){
     try{
       return (state.customers || []).some(function(c){
