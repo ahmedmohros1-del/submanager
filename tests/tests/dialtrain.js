@@ -1735,6 +1735,18 @@ const DIALOGUES = [
     { q: 'بـ ١٠٠ لمدة شهر', exp: 'card:add_account', act: 'confirm' },
     { q: 'كام حساب عندي', exp: 'num:accounts' }
   ] },
+  { id: 'T332', name: 'أسئلة عادية عن المنتهي والدفع', turns: [
+    { q: 'الاشتراكات اللي خلصت الشهر ده', exp: 'text' },
+    { q: 'كام عميل دفع النهاردة', exp: 'text' },
+    { q: 'مين أرخص اشتراك', exp: 'text' }
+  ] },
+  { id: 'T333', name: 'تعديل حساب وتجديد اشتراك', turns: [
+    { q: 'عدل الحساب', exp: 'text' },
+    { q: 'جدد اشتراك محمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام تكلفة تجديد الحساب', exp: 'text' },
+    { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
