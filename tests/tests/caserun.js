@@ -96,7 +96,7 @@ const DL = process.env.DL || '/tmp/cases-dl';
   await p.evaluate(() => { goto('settings'); });
   await sleep(800);
   const clicked = await p.evaluate(() => {
-    const b = [...document.querySelectorAll('button')].filter(x => x.textContent.trim() === 'تصدير الحالات')[0];
+    const b = [...document.querySelectorAll('button')].filter(x => x.textContent.trim().indexOf('تصدير الحالات') === 0)[0];
     if (!b) return false; b.click(); return true;
   });
   let file = null, parsed = null;
