@@ -512,6 +512,7 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
   }
   function attempt(modelOverride, includeThinking){
     if(!aiSnapshotCurrent(snap)) return Promise.reject(aiStaleError());
+    if(typeof resetStream === "function") resetStream(placeholder);
     var req = buildGeminiRequest(modelOverride, includeThinking, snap);
     lastModel = req.model; lastThinking = includeThinking;
     return aiCall(req, streamPaint).then(function(result){
@@ -689,6 +690,7 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
   }
   function attempt(includeReasoning, modelOverride){
     if(!aiSnapshotCurrent(snap)) return Promise.reject(aiStaleError());
+    if(typeof resetStream === "function") resetStream(placeholder);
     var req = buildGroqRequest(includeReasoning, snap, modelOverride);
     lastModel = req.model; lastThinking = includeReasoning;
     return aiCall(req, streamPaint).then(function(result){
@@ -2284,4 +2286,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-  }
+       }
