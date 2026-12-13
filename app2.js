@@ -1668,6 +1668,7 @@ var aiPendingAdd = null;
 /* دفعة اترصد إنها مش على اشتراك: بنسأل صاحبها على إيه، وبنفتكرها
    عشان الرد اللي بعده يكمّل نفس الدفعة بدل ما تبدأ من الأول. */
 var aiPendingPay = null;
+var aiPendingAccRenew = null;
 /* بيع بدأ ولسه ناقص: «ضيف بيع لخالد» → سألنا الخدمة، «شاهد» → سألنا
    السعر، «٤٠٠» → البطاقة. النية بتعيش دور واحد وبتتكمل بالرد القصير. */
 var aiPendingSale = null;
@@ -2102,6 +2103,17 @@ function aiTryLocalAction(text){
      /(اشتراك|اشتراكات)/.test(q) &&
      !/(\d)/.test(q) && !/(شهر|شهور|يوم|ايام|سنه)/.test(q) &&
      !/(^|\s)(ضيف|اضف|أضف|سجل|جدد)(\s|$)/.test(q)) return false;
+  /* رد على «أمده لحد إمتى؟»: تاريخ جديد للحساب الرئيسي */
+  if(aiPendingAccRenew && !/\d{2,6}\s*(جنيه|جنية)/.test(q) && !/(بيع|مصروف|دفع|دفعت)/.test(q)){
+    var accRenewDay = null;
+    try{ accRenewDay = parseChatDate(q); }catch(e){ accRenewDay = null; }
+    if(accRenewDay && accRenewDay.from && !accRenewDay.invalid){
+      var accRenewTarget = aiPendingAccRenew;
+      aiPendingAccRenew = null;
+      aiEmitAction({ type:"edit_account", account:accRenewTarget.name, end:accRenewDay.from });
+      return true;
+    }
+  }
   /* «ضيف حساب نتفليكس بيتجدد بـ ١٠٠ لمدة شهر»: حساب رئيسي، مش اشتراك
      لعميل اسمه «حساب». */
   var accAddQ = q.match(/^(?:ضيف|ضيفلي|اضف|أضف|اعمل|سجل)\s+(?:لي\s+)?(?:حساب|اكونت|أكونت)(?:\s+رئيسي)?(?:\s+(.+))?$/);
@@ -2677,6 +2689,7 @@ function aiTryLocalAction(text){
     if(accPick){
       var accPlatName2 = "";
       try{ accPlatName2 = accountPlatformName(accPick) || ""; }catch(e){ accPlatName2 = accPick.platformName || ""; }
+      aiPendingAccRenew = { id:accPick.id, name:accPick.name };
       chatMessages.push({ who:"bot", text:"تجديد الحساب الرئيسي «" + accPick.name + "»" +
         (accPlatName2 ? " (" + accPlatName2 + ")" : "") +
         " بيتم بتعديل تاريخ انتهائه — بيخلص " + fmtDate(accPick.end) +
@@ -3162,4 +3175,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-  }
+   }
