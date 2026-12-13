@@ -1589,6 +1589,18 @@ function aiOpenAnswer(q){
         " بدل " + money(f.month.sales) + "، والربح يبقى " + money(nProfit) + " (" +
         (dSales >= 0 ? "زيادة " : "نقص ") + money(Math.abs(dSales)) + " في المبيعات، والمصروفات زي ما هي).";
     }
+    var discM = q.match(/خصم\s*(\d+(?:\.\d+)?)\s*(?:%|٪|في\s*الميه|في\s*المية|بالميه|بالمية)/);
+    if(discM){
+      var dPct = parseFloat(discM[1]);
+      var dWho = null;
+      debtors.forEach(function(d){ if(q.indexOf(d.name) >= 0) dWho = d; });
+      if(dWho && !isNaN(dPct)){
+        var afterDisc = Math.round(dWho.owed * (1 - dPct / 100));
+        return "لو عملت لـ " + dWho.name + " خصم " + dPct + "٪، الباقي عليه يبقى " +
+          money(afterDisc) + " بدل " + money(dWho.owed) +
+          " (نقص " + money(dWho.owed - afterDisc) + ").";
+      }
+    }
     var whoPaid = null;
     debtors.forEach(function(d){ if(q.indexOf(d.name) >= 0) whoPaid = d; });
     if(whoPaid && /(دفع|سدد|حول|سدّد)/.test(q)){
@@ -1844,6 +1856,28 @@ function answerQuestion(raw){
   if(isChatGreeting(q)) return chatGreetingReply(q);
   if(hasAny(q, ["تقدر تعمل ايه","بتعمل ايه","مساعده","ساعدني","ازاي استخدمك","تعرف تعمل ايه"]))
     return chatHelp();
+  /* «كلمة المرور بتاعتي إيه»: مفيش طريقة نقولها، وبنقول ده صريح */
+  if(/(كلمه المرور|كلمة المرور|الباسورد|باسورد|password)/.test(q) &&
+     /(ايه|إيه|كام|قولي|فكرني|نسيتها|عايز)/.test(q) &&
+     !/(تغيير|اغير|أغير|اعدل|ازاي|إزاي|كيف)/.test(q)){
+    return "كلمة المرور مشفّرة ومش متخزنة كنص، فمفيش حد يقدر يشوفها — لا أنا ولا أنت. " +
+      "لو نسيتها، البيانات نفسها مش هتفتح، فالنسخة الاحتياطية هي اللي تنقذك. " +
+      "ولو عايز تغيّرها: الإعدادات ← «تغيير كلمة المرور».";
+  }
+  /* «بياناتي محفوظة فين»: خصوصية بصراحة */
+  if(/(البيانات|بياناتي|داتا|معلوماتي)/.test(q) &&
+     /(فين|محفوظ|بتتحفظ|بتتخزن|مشفره|مشفرة|حد بيشوف|بيطلع)/.test(q)){
+    return "كل حاجة محفوظة على جهازك بس، مشفّرة بكلمة المرور، ومفيش سيرفر بيخزّن بياناتك. " +
+      "الحاجة الوحيدة اللي بتطلع بره هي سؤال البوت لما تحط مفتاح مزوّد: بيتبعت الاسم والمبالغ " +
+      "والتواريخ والحالة — من غير أرقام تليفونات ولا إيميلات ولا ملاحظات. " +
+      "النسخة الاحتياطية والتصدير بيحصلوا لما تدوس أنت، والتصدير منظّف (أسماء رمزية وأرقام مخفية).";
+  }
+  /* «آخر تحديث»: نسخة التطبيق وحالة التحديث من نفس مصدر الإعدادات */
+  if(/(اخر تحديث|اخر اصدار|اصدار التطبيق|نسخه التطبيق|فيه تحديث|نسخة التطبيق)/.test(q)){
+    var verLine = (typeof appVersionText === "function") ? appVersionText() : "";
+    var swLine = (typeof swStatusText === "function") ? swStatusText() : "";
+    if(verLine || swLine) return (verLine + (swLine ? "\n" + swLine : "")).trim();
+  }
   /* «عدل الدفعة»: التعديل من الشاشة، مش تسجيل دفعة جديدة */
   if(/(عدل|غير|صحح)/.test(q) && /(دفعه|دفعة)/.test(q)){
     return "تعديل دفعة مسجلة بيتم من شاشة المالية: افتح البيع أو الاشتراك، دوس «تعديل»، " +
@@ -2353,4 +2387,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-               }
+       }
