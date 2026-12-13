@@ -15,7 +15,7 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
   country code saved and surviving a reload, the bot's provider/keys/models saved with the key fields masked,
   deleting one key leaves the other, the running build version is shown, and a plan edit reaches the
   subscription on it without touching the customer's agreed price.
-- `tests/tests/dialtrain.js` — 78 multi-turn dialogues (225 turns) driven against the real app: each turn is
+- `tests/tests/dialtrain.js` — 92 multi-turn dialogues (256 turns) driven against the real app: each turn is
   judged as a person would (a card of the right type, a question, a number matching the store, or a sensible
   sentence), and cards are confirmed or cancelled mid-dialogue so later turns see the result.
 - `tests/tests/caserun.js` — the local training log: a clarify turn is recorded, a cancelled card is recorded
