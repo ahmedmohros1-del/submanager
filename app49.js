@@ -41,13 +41,19 @@
             try{
               var self = window.sendChat;
               window.__smNoUserEcho = 1;
-              var n0 = chatMessages.length;
+              /* لازم البوت يبقى مش «بيفكر» عشان المسار الأصلي ميرفضش الرسالة */
+              try{ placeholder.thinking = false; chatBusy = false; }catch(e){}
+              if(typeof setChatBusy === "function") setChatBusy(false);
+              var before = chatMessages.slice();
               window.sendChat = chain;
               try{ chain.call(window, t); }catch(e){}
               window.sendChat = self;
               window.__smNoUserEcho = 0;
-              var added = chatMessages.slice(n0);
-              chatMessages.splice(n0, added.length);
+              /* اللي السلسلة ضافته: بنشيله ونرجّع نصه (والبطاقات تفضل) */
+              var added = chatMessages.filter(function(m){ return before.indexOf(m) < 0; });
+              for(var i = chatMessages.length - 1; i >= 0; i--){
+                if(added.indexOf(chatMessages[i]) >= 0) chatMessages.splice(i, 1);
+              }
               added.forEach(function(m){
                 if(m && m.action) kept.push(m);
                 else if(m && m.who === "bot" && !m.thinking && !outText) outText = String(m.text || "");
