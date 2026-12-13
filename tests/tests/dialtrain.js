@@ -965,6 +965,56 @@ const DIALOGUES = [
     { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
     { q: 'شكراً', exp: 'text' }
   ] },
+  { id: 'T189', name: 'دفعة من مبلغ', turns: [
+    { q: 'خالد دفع ٣٠٠ من ٦٠٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل عليه كام', exp: 'num:owedKhaled' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T190', name: 'بيع ودفعة في جملة', turns: [
+    { q: 'سجل بيع لسارة ٦٠٠ دفع ٢٠٠', exp: 'ask' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام سارة عليها', exp: 'num:owedSara' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T191', name: 'تعديل سعر اشتراك', turns: [
+    { q: 'عدل سعر اشتراك محمود لـ ٥٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T192', name: 'إلغاء اشتراك', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'كام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T193', name: 'أسئلة الإعدادات المتبقية', turns: [
+    { q: 'إزاي أشوف إصدار التطبيق', exp: 'text' },
+    { q: 'إزاي أطلع نسخة من الحالات', exp: 'text' },
+    { q: 'إزاي أمسح الحالات', exp: 'text' },
+    { q: 'إزاي أغير اسم العميل', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T194', name: 'سؤال عن التذكيرات', turns: [
+    { q: 'في تذكيرات للاشتراكات اللي هتخلص', exp: 'text' },
+    { q: 'وكام اشتراك هيخلص قريب', exp: 'text' },
+    { q: 'مين', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T195', name: 'كلام فيه أرقام كتير', turns: [
+    { q: 'خالد دفع ٣٠٠ وسارة دفعت ١٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T196', name: 'نفس السؤال بترتيب مختلف', turns: [
+    { q: 'كام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'وكام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -1014,9 +1064,12 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
     const t = todayStr(), mf = t.slice(0, 8) + '01', ml = endOfMonthStr(mf);
     const rows = [];
     state.sales.forEach(s => rows.push({ date: s.date, c: s.customerName, a: num(s.amount), p: num(s.paid) }));
-    state.subscriptions.filter(s => s.status !== 'cancelled').forEach(s => {
+    /* شاشة المالية بتحسب كل الاشتراكات المسجلة، حتى الملغى، طالما
+       ليه سطر في السجل — والحقائق هنا بتتبع نفس القاعدة. */
+    state.subscriptions.forEach(s => {
       const c = state.customers.filter(x => x.id === s.customerId)[0];
-      rows.push({ date: s.start, c: c ? c.name : '', a: num(s.price), p: num(s.paid) });
+      const cancelled = String(s.status || '') === 'cancelled';
+      rows.push({ date: s.start, c: c ? c.name : '', a: cancelled ? num(s.paid) : num(s.price), p: num(s.paid) });
     });
     const sum = (f) => rows.filter(f).reduce((o, r) => { o.a += r.a; o.p += r.p; return o; }, { a: 0, p: 0 });
     const today = sum(r => r.date === t), month = sum(r => r.date >= mf && r.date <= ml);
