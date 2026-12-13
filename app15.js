@@ -45,9 +45,41 @@
     return s === before ? "" : s;
   }
 
+
+  /* «مين دفع أكتر النهاردة» كان بيتفهم كسؤال عن اشتراكات بتخلص النهاردة،
+     والرد يطلع «مفيش عملاء موعدهم يخلص النهارده». بنحسبها من المدفوعات. */
+  function topPayerAnswer(text){
+    if(typeof financeSalesRows !== "function" || typeof normalizeChatText !== "function") return "";
+    var q = normalizeChatText(text);
+    if(!/(^|\s)مين(\s|$)/.test(q) || !/دفع/.test(q) || !/(اكتر|اكثر)/.test(q)) return "";
+    var todayOnly = /النهارده|اليوم/.test(q);
+    var today = (typeof todayStr === "function") ? todayStr() : "";
+    var by = {};
+    financeSalesRows().forEach(function(r){
+      if(todayOnly && String(r.date || "") !== today) return;
+      var name = String(r.customer || "").trim();
+      if(!name) return;
+      by[name] = (by[name] || 0) + (Number(r.paid) || 0);
+    });
+    var best = "", bestVal = 0;
+    Object.keys(by).forEach(function(n){ if(by[n] > bestVal){ best = n; bestVal = by[n]; } });
+    if(!best) return todayOnly ? "مفيش حد دفع النهاردة." : "مفيش مدفوعات مسجلة لسه.";
+    return "أكتر واحد بيدفع " + (todayOnly ? "النهاردة" : "على كل السجلات") + ": " + best +
+      " — " + bestVal + " جنيه.";
+  }
+
   window.sendChat = function(){
     var n0 = 0;
     try{ n0 = (typeof chatMessages !== "undefined" && chatMessages) ? chatMessages.length : 0; }catch(e){}
+    /* سؤال «مين دفع أكتر» بياخد إجابة محسوبة قبل أي مسار تاني. */
+    try{
+      var top = topPayerAnswer(arguments[0]);
+      if(top){
+        chatMessages.push({ who: "bot", text: top });
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
+    }catch(e){}
     var out = orig.apply(this, arguments);
     try{
       if(typeof chatMessages === "undefined" || !chatMessages) return out;
