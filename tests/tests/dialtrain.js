@@ -1015,6 +1015,53 @@ const DIALOGUES = [
     { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T197', name: 'أرقام بالحروف', turns: [
+    { q: 'سجل بيع لخالد ألف جنيه شاهد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T198', name: 'تاريخ محدد', turns: [
+    { q: 'كام مبيعاتي يوم ١٢/١٢', exp: 'text' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T199', name: 'امتى بيخلص', turns: [
+    { q: 'امتى اشتراك محمود بيخلص', exp: 'text' },
+    { q: 'فاضل كام يوم', exp: 'num:daysLeftMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T200', name: 'عميل واشتراك ورا بعض', turns: [
+    { q: 'ضيف عميل اسمه كريم ورقمه 01234567893', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'ضيف له اشتراك نتفليكس شهر بـ ٤٠٠', exp: 'card:add_subscription', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T201', name: 'مصروف بكلام طويل', turns: [
+    { q: 'النهارده دفعت ١٢٠ جنيه نت للشركة وباقي ٨٠ جنيه كهربا', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T202', name: 'أحدث عميل', turns: [
+    { q: 'مين أحدث عميل عندي', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T203', name: 'نفي وتصحيح', turns: [
+    { q: 'سجل مصروف ٣٠٠ بقالة', exp: 'card:add_expense', act: 'cancel' },
+    { q: 'لا مش بقالة، سجل ٣٠٠ مواصلات', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T204', name: 'كلام كتير في سطر واحد', turns: [
+    { q: 'انا عايز اعرف كل حاجة عن شغلي النهارده مبيعات ومصروفات ومكسب', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
