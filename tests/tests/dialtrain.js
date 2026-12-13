@@ -1245,6 +1245,48 @@ const DIALOGUES = [
     { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T239', name: 'اشتريت من غير مبلغ', turns: [
+    { q: 'اشتريت حاجات للشغل', exp: 'ask' },
+    { q: '٢٠٠', exp: 'any' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T240', name: 'بيع ودفعة لنفس العميل', turns: [
+    { q: 'سجل بيع لخالد شاهد ٨٠٠ دفع ٣٠٠', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T241', name: 'الدفعات', turns: [
+    { q: 'كام خالد دفع لحد دلوقتي', exp: 'num:paidKhaled' },
+    { q: 'وكام عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T242', name: 'عميل من غير رقم', turns: [
+    { q: 'ضيف عميل اسمه سامح', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T243', name: 'إلغاء مصروف', turns: [
+    { q: 'الغي مصروف الإعلانات', exp: 'card', act: 'cancel' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T244', name: 'تعديل مصروف', turns: [
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'any' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T245', name: 'الأسعار', turns: [
+    { q: 'بكام بتبيع نتفليكس', exp: 'text' },
+    { q: 'وكام اشتراك في نتفليكس', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T246', name: 'كلام عن المستقبل', turns: [
+    { q: 'لو جالي ٣ عملاء جداد الشهر ده هكسب كام', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
