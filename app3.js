@@ -272,7 +272,9 @@ function prepareChatAction(a){
     if(price < 0) return actionQuestion("بكام الاشتراك؟");
     var paidAmount = actionNum(a.paidAmount);
     if(paidAmount != null && paidAmount < 0) return actionQuestion("دفع كام؟");
-    paidAmount = paidAmount == null ? price : Math.min(paidAmount, price);
+    /* مفيش دفعة مذكورة؟ يبقى لسه عليه السعر كامل. الافتراض القديم
+       (مدفوع بالكامل) كان بيضيّع فلوس على أحمد من غير ما يقول. */
+    paidAmount = paidAmount == null ? 0 : Math.min(paidAmount, price);
     var start = validDateStr(a.start) || todayStr();
     var months = a.months == null ? null : actionInt(a.months);
     var days = a.days == null ? null : actionInt(a.days);
@@ -2081,4 +2083,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-       }
+                                                  }
