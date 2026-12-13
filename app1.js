@@ -923,7 +923,10 @@ function inChatRange(end, r){ return !!end && end >= r.from && end <= r.to; }
 var PLATFORM_ALIASES = [
   ["يوتيوب","youtube"],["نتفليكس","netflix"],["سبوتيفاي","spotify"],["شاهد","shahid"],
   ["ديزني","disney"],["امازون","amazon"],["برايم","prime"],["ابل","apple"],
-  ["شات جي بي تي","chatgpt"],["تشات جي بي تي","chatgpt"],["كانفا","canva"]
+  ["شات جي بي تي","chatgpt"],["تشات جي بي تي","chatgpt"],["كانفا","canva"],
+  /* منصات بتتكتب كتير في الشغل اليومي ومكانتش متعرّفة */
+  ["اوسن","osn"],["انغامي","anghami"],["تود","tod"],["واتش ات","watchit"],
+  ["يوتيوب بريميوم","youtube"],["سبوتيفاي فاميلي","spotify"],["نتفلكس","netflix"]
 ];
 /* عبارة في السؤال بحدود كلمات، مش جزء من كلمة تانية: «قابل» مش
    «ابل» و«شاهدت» مش «شاهد»، بس «ويوتيوب» و«اليوتيوب» بتتطابق. */
@@ -2549,4 +2552,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+   }
