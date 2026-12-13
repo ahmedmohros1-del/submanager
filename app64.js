@@ -40,13 +40,17 @@
     try{ dur = (typeof aiAddFields === "function") ? aiAddFields(rest) : {}; }catch(e){ dur = {}; }
     if(dur.months){ f.months = dur.months; }
     if(dur.days){ f.days = dur.days; }
-    if(!f.price && dur.amount){ f.price = dur.amount; }
+    if(f.price == null && f.paid != null){
+      var rem = rest.match(/(?:الباقي|باقي|متبقي|فاضل)\s*(\d{1,6})(?!\d)/);
+      if(rem) f.price = f.paid + parseInt(rem[1], 10);
+    }
+    if(!f.price && dur.amount && f.paid == null){ f.price = dur.amount; }
     /* الخدمة */
     var svc = "";
     try{ svc = (typeof aiMatchService === "function") ? aiMatchService(rest) : ""; }catch(e){ svc = ""; }
     if(!svc){
       /* منصة مش معروفة للتطبيق: «منصة OSN» — ناخد الاسم زي ما هو */
-      var mm = rest.match(/(?:منصه|منصة|اشتراك في|مشترك في)\s+([A-Za-z][A-Za-z0-9+ ]{1,20}|[\u0600-\u06FF]+)/);
+      var mm = rest.match(/(?:منصه|منصة|اشتراك في|مشترك في|اشتراك)\s+([A-Za-z][A-Za-z0-9+ ]{1,20}|[\u0600-\u06FF]+)/);
       if(mm){
         svc = mm[1].trim();
         if(/^[A-Za-z][A-Za-z0-9+]*$/.test(svc) && svc.length <= 5) svc = svc.toUpperCase();
@@ -60,7 +64,8 @@
      "اسمه","اسمها","كمان","عايز","محتاج","ممكن","لو","سمحت","فضلك","و"].forEach(function(w){ skipW[w] = 1; });
     ["رقم","رقمه","تليفونه","موبايله","واتساب","الواتساب","منصه","اشتراك","اشتراكه","علي","في",
      "لمده","مده","دفع","دفعت","مدفوع","بـ","بسعر","بمبلغ","مبلغ","سعر","جنيه","جنية",
-     "بقاله","بقالها","بقالي","منذ","قبل","لسه","عندي","عندنا","من","علي","في"].forEach(function(w){ breakW[norm(w)] = 1; });
+     "بقاله","بقالها","بقالي","منذ","قبل","لسه","عندي","عندنا","من","علي","في",
+     "اشترك","اشتركت","مشترك","مسجل","خد","عامل","بيدفع","عايز","محتاج"].forEach(function(w){ breakW[norm(w)] = 1; });
     try{
       (typeof aiKnownServiceNames === "function" ? aiKnownServiceNames() : []).forEach(function(n){
         breakW[norm(n)] = 1;
@@ -109,7 +114,7 @@
   function looksRich(q){
     if(!q || q.split(" ").length < 4) return false;
     var hasPhone = /01\d{9}/.test(q);
-    var hasAdd = /(ضيف|اضف|اضيف|سجل|عميل جديد|اشتراك)/.test(q);
+    var hasAdd = /(ضيف|اضف|اضيف|سجل|اشترك|مسجل|عميل|اشتراك)/.test(q);
     return hasPhone && hasAdd;
   }
   window.sendChat = function(text){
@@ -117,7 +122,24 @@
       var q = norm(text);
       if(!looksRich(q)) return orig.apply(this, arguments);
       var f = parse(text);
-      if(!f.name) return orig.apply(this, arguments);
+      if(!f.name){
+        if(f.service || f.months || f.paid != null){
+          try{
+            aiPendingAdd = { fields:{ phone:f.phone || "", service:f.service,
+              months:f.months || undefined, days:f.days || undefined,
+              paid:f.paid, price:f.price }, mode:"subscription", asked:"الاسم" };
+          }catch(e){}
+          var mn = { who:"bot", text:"تمام" +
+            (f.service ? "، الاشتراك على " + f.service : "") +
+            (f.phone ? " والرقم " + f.phone : "") +
+            (f.price != null ? " والسعر " + f.price + " جنيه" : "") +
+            ". اسم العميل إيه؟" };
+          chatMessages.push(mn);
+          if(typeof renderChatMessages === "function") renderChatMessages();
+          return;
+        }
+        return orig.apply(this, arguments);
+      }
       /* عميل + اشتراك مع بعض */
       if(f.service || f.months || f.days || f.paid != null){
         if(!f.service){
