@@ -1468,6 +1468,47 @@ const DIALOGUES = [
     { q: 'كام عميل عندي', exp: 'num:customers' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T283', name: 'عميل باشتراكين', turns: [
+    { q: 'ضيف لمحمود اشتراك Spotify شهر بـ ١٢٠', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'محمود عنده كام اشتراك', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T284', name: 'سؤال برقم الموبايل', turns: [
+    { q: 'مين صاحب الرقم 01275576643', exp: 'text' },
+    { q: 'وكام عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T285', name: 'اشتراك ودفعة', turns: [
+    { q: 'ضيف لسارة اشتراك Netflix شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'سارة دفعت ٢٠٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام سارة عليها', exp: 'num:owedSara' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T286', name: 'اشتراكات محمود', turns: [
+    { q: 'محمود عنده كام اشتراك', exp: 'text' },
+    { q: 'وكام عليه', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T287', name: 'بحث بالاسم الجزئي', turns: [
+    { q: 'مين اسمه فيه محم', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T288', name: 'تعديل سعر اشتراك', turns: [
+    { q: 'عدل سعر اشتراك محمود لـ ٤٥٠', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T289', name: 'طلب فاتورة', turns: [
+    { q: 'اعمل فاتورة لمحمود', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T290', name: 'المدفوع', turns: [
+    { q: 'محمود دفع كام', exp: 'num:paidMahmoud' },
+    { q: 'وكام عليه', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -1566,6 +1607,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       profitToday: today.a - expT - cost, profitMonth: month.a - expM - cost,
       expensesToday: expT, expensesMonth: expM,
       owedSara: owedOf('سارة'), paidSara: paidOf('سارة'), paidKhaled: paidOf('خالد'),
+      paidMahmoud: paidOf('محمود'),
       salesAll: salesAll, profitAll: salesAll - expAll - cost,
       expAds: state.expenses.filter(e => String(e.title || '').indexOf('إعلان') >= 0)
         .reduce((t, e) => t + num(e.amount), 0),
