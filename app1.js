@@ -1483,7 +1483,8 @@ function aiMoneyAnswer(q, range){
         "اللي دخل فعلاً " + money(fin.paid) + " " + finLabel + "، والباقي على العملاء " +
           money(fin.owed) + " من إجمالي " + money(fin.sales) + " مبيعات."
       ]);
-    if(wantsProfitNow && !wantsExpNow && !wantsSalesNow)
+    /* سؤال فيه «مكسب» بيكسب أي كلمة تانية في الجملة */
+    if(wantsProfitNow)
       return pick([
         "ربح " + finLabel + " " + money(fin.profit) + "، بعد ما شيلنا " + money(fin.expTotal) +
           " مصروفات و" + money(fin.costTotal) + " تكلفة اشتراكات من " + money(fin.sales) + " مبيعات.",
@@ -1828,7 +1829,7 @@ function answerQuestion(raw){
   /* «وكام الشهر اللي فات؟» بعد سؤال مبيعات: نفس السؤال بفترة تانية،
      مش سؤال عن مواعيد التجديد. */
   if(chatCtx && chatCtx.intent === "income" && chatCtx.incomeTopic &&
-     /(الشهر اللي فات|الشهر الماضي|الشهر ده|امبارح|النهارده|النهاردة|الاسبوع ده|الاسبوع اللي فات)/.test(q) &&
+     /(الشهر اللي فات|الشهر الماضي|الشهر ده|امبارح|النهارده|النهاردة|الاسبوع ده|الاسبوع اللي فات|كل الفتره|كل الفترة)/.test(q) &&
      !/(عميل|عملاء|اشتراك|اشتراكات|حساب|حسابات|تجديد|بيخلص|هيخلص|مين)/.test(q) &&
      !/(مبيعات|مصروف|مصاريف|ربح|مكسب|كسبت|صرفت|صرف)/.test(q)){
     var incTopic = chatCtx.incomeTopic === "profit" ? "مكسب" :
@@ -1840,6 +1841,14 @@ function answerQuestion(raw){
   var platform = platformInQuestion(q);
   var account = accountInQuestion(q);
   var matched = customersInQuestion(q);
+  /* «وكام دفعت؟» بعد كلام عن عميل: المدفوع بتاعه هو، مش عدد العملاء */
+  if(!matched.length && chatCtx && chatCtx.customerId &&
+     /(^|\s)(دفعت|دفع|سدد|سددت)(\s|$)/.test(q) &&
+     /(كام|قد ايه|قدايه|اد ايه)/.test(q) &&
+     !/(باقي|فاضل|متبقي|متبقى|منه|عليه|عليها)/.test(q)){
+    var payCtxCust = findCustomer(chatCtx.customerId);
+    if(payCtxCust) return customerPaidAnswer(payCtxCust);
+  }
   /* ضمير بيرجع لآخر عميل اتكلمنا عنه: «فاضل عليه كام» بعد سؤال عن
      خالد سؤال عن خالد، مش عن مواعيد التجديد ومش اسم جديد. */
   /* «كام باقي على <اسم مش موجود>»: نقول مفيش عميل بالاسم ده بدل ما
@@ -2146,6 +2155,12 @@ function answerQuestion(raw){
       subIds:cSubs.map(function(s){ return s.id; }) });
     /* «فاضل عليه كام» سؤال عن الفلوس مش عن مواعيد التجديد: الباقي
        بيجمع الاشتراكات والباقي من المبيعات. */
+    if(/(دفع|دفعت|سدد|سددت)/.test(q) && /(كام|قد ايه|قدايه|اد ايه|مبلغ)/.test(q) &&
+       !/(باقي|فاضل|متبقي|متبقى)/.test(q) &&
+       !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ)/.test(q)){
+      rememberCtx({ intent:"customer", customerId:cust.id });
+      return customerPaidAnswer(cust);
+    }
     if(/(فاضل|باقي|متبقي|متبقى|عليه|عليها|علية)/.test(q) &&
        /(كام|قد ايه|قدايه|اد ايه|مبلغ|فلوس|جنيه)/.test(q) &&
        !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ)/.test(q)){
@@ -2213,4 +2228,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-               }
+}
