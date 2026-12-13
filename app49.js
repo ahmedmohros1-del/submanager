@@ -34,7 +34,28 @@
       setTimeout(function(){
         try{
           if(generation !== chatGeneration || !state) return;
-          askAi(placeholder, function(){ return answerQuestion(t); });
+          askAi(placeholder, function(){
+            /* الاحتياطي = نفس السلسلة المحلية (مش answerQuestion لوحده)،
+               عشان السلوك والبطاقات يفضلوا زي وضع «مفيش مفتاح». */
+            var outText = "", kept = [];
+            try{
+              var self = window.sendChat;
+              window.__smNoUserEcho = 1;
+              var n0 = chatMessages.length;
+              window.sendChat = chain;
+              try{ chain.call(window, t); }catch(e){}
+              window.sendChat = self;
+              window.__smNoUserEcho = 0;
+              var added = chatMessages.slice(n0);
+              chatMessages.splice(n0, added.length);
+              added.forEach(function(m){
+                if(m && m.action) kept.push(m);
+                else if(m && m.who === "bot" && !m.thinking && !outText) outText = String(m.text || "");
+              });
+              kept.forEach(function(m){ chatMessages.push(m); });
+            }catch(e){}
+            return outText;
+          });
         }catch(e){}
       }, 0);
       return;
