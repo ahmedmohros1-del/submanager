@@ -81,6 +81,21 @@
       }catch(e){}
     }
 
+    /* ٣د) «نفذتها؟» — حالة البطاقة الأخيرة من الشات نفسه */
+    if(/(نفذت|نفّذت|اتنفذ|اتنفّذ|تم التنفيذ|عملتها|نفذتها ولا لا)/.test(q)){
+      try{
+        var lastCard = null;
+        for(var ci = chatMessages.length - 1; ci >= 0; ci--){
+          if(chatMessages[ci] && chatMessages[ci].action){ lastCard = chatMessages[ci]; break; }
+        }
+        if(!lastCard) return "مفيش بطاقة اتطلبت في الشات ده لسه.";
+        var what = String(lastCard.preparedSummary || lastCard.text || "").split("\n")[0].replace(/[؟?]/g, "");
+        if(lastCard.actionState === "done") return "أيوه، «" + what + "» اتنفذت ✅";
+        if(lastCard.actionState === "cancelled") return "لأ، «" + what + "» اتلغت.";
+        return "لسه مستنية تأكيدك — «" + what + "». دوس تنفيذ أو إلغاء.";
+      }catch(e){}
+    }
+
     /* ٤) نسبة التحصيل */
     if(/(نسبه|نسبة)\s*(ال)?تحصيل/.test(q)){
       try{
