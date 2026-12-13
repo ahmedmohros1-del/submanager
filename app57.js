@@ -118,6 +118,14 @@
     /* اسم عميل بغلطة كتابة: لازم السؤال يكون عن عميل معيّن، ومش سؤال
        عام زي «مين عليه فلوس» أو «مين مدفعش». */
     if(/^(كام فلوس علي|كام فلوس على|كام علي|كام على|علي|على)\s/.test(q) || /(عليه|عليها)\s*(كام|قد ايه)/.test(q)){
+      /* لو الاسم مكتوب صح عندنا، نسيب المسار العادي يجاوب — الحارس ده
+         للحالات اللي الاسم فيها مش موجود خالص (غلطة كتابة). */
+      var exactHit = false;
+      (state.customers || []).forEach(function(cc){
+        var nm2 = norm(cc.name || "");
+        if(nm2 && nm2.length >= 3 && q.indexOf(nm2) >= 0) exactHit = true;
+      });
+      if(exactHit) return "";
       var c = closestCustomer(q);
       if(c && c.customer){
         var by = owesTotal().by;
