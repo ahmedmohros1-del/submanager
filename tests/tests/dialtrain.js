@@ -1391,6 +1391,44 @@ const DIALOGUES = [
     { q: 'وكام مصروفاتي', exp: 'num:expensesMonth' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T267', name: 'لو رفعت سعر عميل', turns: [
+    { q: 'لو رفعت سعر خالد ١٠٠ جنيه هكسب كام', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T268', name: 'تعديل رقم عميل', turns: [
+    { q: 'عدل رقم خالد لـ 01000000009', exp: 'card', act: 'confirm' },
+    { q: 'رقم خالد كام', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T269', name: 'ملاحظة على عميل', turns: [
+    { q: 'ضيف ملاحظة لخالد: بيدفع متأخر', exp: 'any' },
+    { q: 'ملاحظاتي عن خالد', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T270', name: 'لو زاد العملاء', turns: [
+    { q: 'لو جالي ٣ عملاء جداد هكسب كام', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T271', name: 'لو عملت خصم', turns: [
+    { q: 'لو عملت خصم ١٠٪ لخالد هيفضل عليه كام', exp: 'text' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T272', name: 'سؤال عن كلمة المرور', turns: [
+    { q: 'كلمة المرور بتاعتي إيه', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T273', name: 'البيانات محفوظة فين', turns: [
+    { q: 'البيانات بتاعتك محفوظة فين', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T274', name: 'آخر تحديث', turns: [
+    { q: 'إيه آخر تحديث في التطبيق', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
