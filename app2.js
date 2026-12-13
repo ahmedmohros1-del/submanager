@@ -1666,6 +1666,9 @@ var aiPendingAdd = null;
 /* دفعة اترصد إنها مش على اشتراك: بنسأل صاحبها على إيه، وبنفتكرها
    عشان الرد اللي بعده يكمّل نفس الدفعة بدل ما تبدأ من الأول. */
 var aiPendingPay = null;
+/* بيع بدأ ولسه ناقص: «ضيف بيع لخالد» → سألنا الخدمة، «شاهد» → سألنا
+   السعر، «٤٠٠» → البطاقة. النية بتعيش دور واحد وبتتكمل بالرد القصير. */
+var aiPendingSale = null;
 
 var AI_SERVICE_WORDS = [
   ["سبوتيفاي","سوبتيفاي","سبوتفاي","سبوتيفاى","spotify","اسبتيفاي"], "Spotify",
@@ -2066,6 +2069,36 @@ function aiTryLocalAction(text){
       if(aiTryLocalAction(lastClause) || aiCompoundAddRun(lastClause)) return true;
     }
   }
+  /* بيع لسه ناقص: الرد القصير بيكمّله (خدمة/سعر/عميل) */
+  if(aiPendingSale){
+    var isQuestionNow = /(^|\s)(وكام|ومين|وايه|وإيه|كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى|قد ايه|قدايه)(\s|$)/.test(q);
+    var isFullCmd = /^(ضيف|اضف|أضف|سجل|احذف|امسح|عدل|غير)\s/.test(q) ||
+      /(^|\s)(خد|خدت|دفع|دفعت|سدد|استلمت|سجل|ضيف|احذف|امسح|عدل|غير|بيع|بعت|اشتري|اشترى)(\s|$)/.test(q) ||
+      q.split(" ").length > 4;
+    if(isQuestionNow || isFullCmd || /[؟?]/.test(q)){
+      aiPendingSale = null;
+    } else {
+      var ps = aiPendingSale;
+      var psSvc = aiMatchService(q);
+      var psAmt = q.match(/(\d{2,6})/);
+      var psCust = customersInQuestion(q)[0];
+      if(psSvc) ps.service = psSvc + " شهري";
+      if(psAmt) ps.amount = parseInt(psAmt[1], 10);
+      if(psCust) ps.customerName = psCust.name;
+      if(ps.service && ps.amount){
+        aiPendingSale = null;
+        var psAct = { type:"add_sale", service:ps.service, amount:ps.amount };
+        if(ps.customerName) psAct.customer = ps.customerName;
+        aiEmitAction(psAct);
+        return true;
+      }
+      /* نسخة جديدة عشان محدش يمسحها كأنها النية القديمة */
+      aiPendingSale = { service:ps.service, amount:ps.amount, customerName:ps.customerName };
+      chatMessages.push({ who:"bot", text: !ps.service ? "البيع في إيه؟ الخدمة إيه؟" : "بكام البيع؟" });
+      renderChatMessages();
+      return true;
+    }
+  }
   /* «تمام نفّذ البطاقة»: تأكيد البطاقة اللي على الشاشة بالكلام */
   if(/^(تمام|طيب|ماشي|ايوه|أيوه|اكيد|أكيد)?\s*(نفذ|نفّذ|وافق|أكد|اكد)\s*(البطاقة|البطاقه|الامر|الأمر|الطلب|كده|دلوقتي)?$/.test(q)){
     var pendCard = null;
@@ -2323,8 +2356,27 @@ function aiTryLocalAction(text){
       return true;
     }
     if(!sSvc && sAmt){
+      aiPendingSale = { service:null, amount:parseInt(sAmt[1], 10),
+        customerName: known ? known.name : null };
       chatMessages.push({ who:"bot", text:"البيع في إيه؟ " +
         (known ? known.name + " اشترى أنهي خدمة؟" : "الخدمة أو الباقة إيه؟") });
+      renderChatMessages();
+      return true;
+    }
+    if(sSvc && !sAmt){
+      aiPendingSale = { service:sSvc + " شهري", amount:null,
+        customerName: known ? known.name : null };
+      chatMessages.push({ who:"bot", text:"بكام البيع؟" });
+      renderChatMessages();
+      return true;
+    }
+    /* «ضيف بيع لخالد» من غير خدمة ولا مبلغ: بنمسك النية ونسأل على
+       الناقص بدل «مش واضح المطلوب». */
+    if(!sSvc && !sAmt && !/^(امسح|احذف|أحذف|شيل|عدل|غير|الغي|ألغي)/.test(q)){
+      aiPendingSale = { service:null, amount:null, customerName: known ? known.name : null };
+      chatMessages.push({ who:"bot", text: known
+        ? "تمام، بيع لـ" + known.name + ". الخدمة إيه؟"
+        : "تمام. البيع لأي عميل وفي إيه؟" });
       renderChatMessages();
       return true;
     }
@@ -2737,16 +2789,19 @@ function sendChat(text){
      وبنرجّعها للحظة المعالجة؛ لو محدش استخدمها أو بدّلها، بتموت. */
   var pendAdd = (typeof aiPendingAdd !== "undefined") ? aiPendingAdd : null;
   var pendPay = (typeof aiPendingPay !== "undefined") ? aiPendingPay : null;
+  var pendSale = (typeof aiPendingSale !== "undefined") ? aiPendingSale : null;
   if(typeof aiPendingAdd !== "undefined") aiPendingAdd = null;
   if(typeof aiPendingPay !== "undefined") aiPendingPay = null;
+  if(typeof aiPendingSale !== "undefined") aiPendingSale = null;
   var midPending = !!pendAdd || !!pendPay;
   var handledNow = false;
   if(!(hasKeyNow && midPending)){
-    if(typeof aiPendingAdd !== "undefined"){ aiPendingAdd = pendAdd; aiPendingPay = pendPay; }
+    if(typeof aiPendingAdd !== "undefined"){ aiPendingAdd = pendAdd; aiPendingPay = pendPay; aiPendingSale = pendSale; }
     handledNow = aiTryLocalAction(text) || aiCompoundAddRun(text);
     if(typeof aiPendingAdd !== "undefined"){
       if(aiPendingAdd === pendAdd) aiPendingAdd = null;
       if(aiPendingPay === pendPay) aiPendingPay = null;
+      if(aiPendingSale === pendSale) aiPendingSale = null;
     }
     if(handledNow){ if(input) input.focus(); return; }
   } else {
