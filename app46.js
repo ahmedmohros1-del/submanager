@@ -9,6 +9,8 @@
   window.sendChat = function(text){
     var t = String(text == null ? "" : text).trim().slice(0, 300);
     if(!t || typeof state === "undefined" || !state) return orig.apply(this, arguments);
+    /* الاحتياطي بعد فشل الموديل: الرسالة والخانة اتعملوا خلاص */
+    if(window.__smNoUserEcho) return orig.apply(this, arguments);
     /* مشغول برد شغال: المسار الأصلي بينبّه المستخدم، مفيش رسالة تتبعت */
     try{
       if(typeof chatBusy !== "undefined" && chatBusy &&
