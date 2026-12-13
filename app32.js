@@ -35,7 +35,15 @@
     if(typeof financeSalesRows !== "function") return "";
     var q = norm(text);
     if(!/(مبيعات|بعت|دخل|كسبت من)/.test(q)) return "";
-    if(/عميل|محمود|خالد|سارة/.test(q)) return "";
+    /* أي اسم عميل في السؤال يخليه سؤال عن عميل، مش عن خدمة */
+    var hasCustomer = /(^|\s)عميل(\s|$)/.test(q);
+    try{
+      (state.customers || []).forEach(function(c){
+        var n = norm(c.name);
+        if(n && q.indexOf(n) >= 0) hasCustomer = true;
+      });
+    }catch(e){}
+    if(hasCustomer) return "";
     var svc = serviceNameIn(q);
     if(!svc) return "";
     var rows = financeSalesRows().filter(function(r){
