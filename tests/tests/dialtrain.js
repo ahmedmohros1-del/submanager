@@ -1205,6 +1205,46 @@ const DIALOGUES = [
     { q: 'كام حساب عندي', exp: 'num:accounts' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T231', name: 'مشتريات للشغل', turns: [
+    { q: 'اشتريت حاجات للشغل بـ ٢٥٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T232', name: 'اشتريت نت', turns: [
+    { q: 'اشتريت نت بـ ١٢٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T233', name: 'عميل بيشتري', turns: [
+    { q: 'خالد اشترى شاهد ٥٠٠', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T234', name: 'مصروفات الشهر', turns: [
+    { q: 'مصروفاتي الشهر ده كام', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T235', name: 'فين بتروح فلوسي', turns: [
+    { q: 'فين بتروح فلوسي', exp: 'text' },
+    { q: 'وكام مصروفات الشهر', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T236', name: 'عميلة اشترت', turns: [
+    { q: 'سارة اشترت Spotify شهر بـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام سارة عليها', exp: 'num:owedSara' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T237', name: 'مصروف متكرر', turns: [
+    { q: 'سجل مصروف ١٠٠ نت', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'سجل مصروف ١٠٠ نت تاني', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T238', name: 'بيع ومصروف مع بعض', turns: [
+    { q: 'خالد اشترى شاهد ٤٠٠ ودفعت ٥٠ نت', exp: 'any' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
