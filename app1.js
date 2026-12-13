@@ -2224,6 +2224,33 @@ function answerQuestion(raw){
       return "دول " + chatCtx.subIds.length + " اشتراك.";
   }
 
+  /* «كام تجديد عملته الشهر ده»: عدد التجديدات المسجلة، مش مواعيد */
+  if(/(كام|عدد|قد ايه|قدايه)/.test(q) && /(تجديد|تجديدات)/.test(q) &&
+     !/(امتى|هيخلص|ينتهي|بيخلص)/.test(q)){
+    var renFrom = todayStr().slice(0, 8) + "01", renTo = endOfMonthStr(renFrom);
+    var renCount = 0, renTotal = 0;
+    (state.subscriptions || []).forEach(function(s){
+      (s.history || []).forEach(function(h){
+        if(String(h.type || "").indexOf("تجديد") < 0) return;
+        if(!(h.date >= renFrom && h.date <= renTo)) return;
+        renCount++; renTotal += num(h.price);
+      });
+    });
+    rememberCtx({ intent:"count" });
+    return "عملت " + renCount + " تجديد الشهر ده" +
+      (renCount ? " بإجمالي " + money(renTotal) + "." : " لسه.");
+  }
+  /* «ملخص النهارده»: أرقام اليوم نفسها، مش مواعيد التجديد بس */
+  if(/(ملخص|اخبار|أخبار)/.test(q) && /(النهارده|النهاردة|اليوم)/.test(q)){
+    var dayFin = null;
+    try{ dayFin = financeTotals({ from: todayStr(), to: todayStr(), label: "النهارده" }); }catch(e){ dayFin = null; }
+    if(dayFin){
+      rememberCtx({ intent:"income", range:{ from: todayStr(), to: todayStr(), label: "النهارده" },
+        incomeTopic:"sales" });
+      return "النهارده: مبيعات " + money(dayFin.sales) + "، اتدفع منها " + money(dayFin.paid) +
+        "، مصروفات " + money(dayFin.expTotal) + "، والمكسب " + money(dayFin.profit) + ".";
+    }
+  }
   if(hasAny(q, ["ملخص","الوضع ايه","اخبار الشغل","عامل ايه في الشغل"])){
     var sRange = defaultChatRange("قريب");
     rememberCtx({ intent:"expiry", range:sRange, platformName:null, accountId:null,
