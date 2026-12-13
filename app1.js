@@ -1440,6 +1440,10 @@ function aiMoneyAnswer(q, range){
               "كله","كلها","total"]) &&
              !hasAny(q, ["النهارده","النهاردة","امبارح","يوم","الشهر","شهر","الاسبوع","الأسبوع"]))
       finRange = financeRange("all");
+    else if(hasAny(q, ["الاسبوع اللي فات","الاسبوع الماضي","الاسبوع اللي فاتت"]))
+      finRange = { from: addDays(todayStr(), -13), to: addDays(todayStr(), -7), label: "الأسبوع اللي فات" };
+    else if(hasAny(q, ["الاسبوع","اسبوع"]))
+      finRange = { from: addDays(todayStr(), -6), to: todayStr(), label: "الأسبوع ده" };
     else if(hasAny(q, ["الشهر","شهر"]) &&
             !hasAny(q, ["النهارده","النهاردة","امبارح","يوم"]))
       finRange = financeRange("month");
@@ -2228,4 +2232,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-}
+                       }
