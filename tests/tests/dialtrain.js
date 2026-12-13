@@ -1062,6 +1062,52 @@ const DIALOGUES = [
     { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T205', name: 'تذكيرات', turns: [
+    { q: 'فكرني لما اشتراك محمود يخلص', exp: 'text' },
+    { q: 'قبلها بيوم', exp: 'text' },
+    { q: 'في تذكيرات تانية', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T206', name: 'اتنين عملاء في جملة', turns: [
+    { q: 'خالد عليه كام وسارة عليها كام', exp: 'num:owedKhaled' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T207', name: 'دفعتين في جملة', turns: [
+    { q: 'خالد دفع ١٠٠ وسارة دفعت ٥٠', exp: 'card', act: 'confirm' },
+    { q: 'كام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'وكام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T208', name: 'ليه المكسب أقل', turns: [
+    { q: 'ليه مكسبي أقل من مبيعاتي', exp: 'text' },
+    { q: 'وكام تكلفة الاشتراكات', exp: 'text' },
+    { q: 'وكام مصروفات', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T209', name: 'تعديل اسم عميل', turns: [
+    { q: 'عدل اسم سارة لسارة أحمد', exp: 'card', act: 'confirm' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'سارة أحمد عليها كام', exp: 'any' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T210', name: 'اشتراك ملغي والأرقام', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'كام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T211', name: 'كلام فيه شك', turns: [
+    { q: 'مش متأكد من الأرقام', exp: 'text' },
+    { q: 'راجعلي الشهر', exp: 'text' },
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T212', name: 'ضمير من غير سياق', turns: [
+    { q: 'كام عليه', exp: 'any' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
