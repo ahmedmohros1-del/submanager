@@ -23,6 +23,8 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   collections, top debtor, a price. Every number in each answer must equal a value computed here from the
   seeded rows — the runner never calls `financeTotals`, so a bug in the totals shows up too. A number in a
   reply that traces to no stored record fails the case.
+- `financerun.js` — the money screen driven by its own buttons: add a sale, add an expense, pay part of a
+  sale, switch periods, and verify each figure against financeTotals.
 - `settingsrun.js` — settings point by point: every field present, auto-lock and country code saved and
   surviving a reload, the bot's provider/keys/models saved with key fields masked, deleting one key leaving
   the other, the running build version shown, and a plan edit reaching the subscription without touching the
@@ -91,6 +93,7 @@ to run the same cases against production.
 | dialtrain (multi-turn dialogues) | 336 turns | 336 pass |
 | settingsrun (settings point by point) | 10 | 10 pass |
 | cornersrun (long names, many rows, 320px) | 20 | 20 pass |
+| financerun (money screen via its buttons) | 6 | 6 pass |
 
 ### تكلفة الاشتراكات rule (owner's decision, Dec 12)
 
