@@ -466,7 +466,8 @@ function viewSettings(){
   '<div class="card"><div class="title-line" style="margin-bottom:10px">🎓 سجل التدريب</div>'+
     '<p class="meta">كل سؤال توضيحي سألته، وكل بطاقة اتلغت، محفوظين على الجهاز بس (آخر 200 حالة). مفيش حاجة بتطلع من الموبايل لوحدها.</p>'+
     '<p class="meta">المسجل دلوقتي: '+caseLogList().length+' حالة</p>'+
-    '<button class="btn" type="button" data-action="export-cases">تصدير الحالات</button>'+
+    '<p class="meta">⚠️ التصدير منظّف: أسماء العملاء بتتبدل بأسماء رمزية (عميل 1، عميل 2)، والتليفونات والمبالغ بتتخفى، ومفيش بيانات خام في الملف. الملف ليه عشان تراجعه أنت أو تبعته لمين تثق فيه.</p>'+
+    '<button class="btn" type="button" data-action="export-cases" title="ملف منظّف: من غير أرقام تليفونات ولا أسماء حقيقية ولا مبالغ">تصدير الحالات (نسخة منظفة)</button>'+
   "</div>"+
 
   '<div class="card"><div class="title-line" style="margin-bottom:14px">تغيير كلمة المرور</div>'+
