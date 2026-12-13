@@ -2442,6 +2442,20 @@ function aiTryLocalAction(text){
     return true;
   }
 
+  /* «سجل بيع لخالد ٥٠٠ وسجل بيع لسارة ٣٠٠» (أو مصروفين): بطاقة لكل
+     واحد، مش الأولى بس ونسكت عن التانية. */
+  var twoParts = q.split(/\s+و(?=سجل|ضيف|بعت|اشتري)/);
+  if(twoParts.length > 1 &&
+     twoParts.every(function(x){ return /(بيع|مصروف|مصاريف)/.test(x); })){
+    var allTwo = true;
+    for(var tp = 0; tp < twoParts.length; tp++){
+      var tpart = String(twoParts[tp] || "").trim();
+      if(!tpart) continue;
+      if(!aiTryLocalAction(tpart)) allTwo = false;
+    }
+    if(allTwo) return true;
+  }
+
   /* بيع: بيع نتفليكس لخالد 300 / خالد اشترى سوبتيفاي بـ 100 */
   if(/(^|\s)(بيع|بعت|بعته|اشتري|اشترى|شرى|سجل بيع)(\s|$)/.test(q)){
     var sSvc = aiMatchService(q);
