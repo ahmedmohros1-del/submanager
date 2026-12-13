@@ -624,7 +624,13 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
             if(qm && qm.who === "user" && !qm.thinking){ qNow = String(qm.text || ""); break; }
           }
           if(qNow && typeof answerQuestion === "function"){
+            /* السؤال المباشر للمحلي ممكن يبعت بطاقة كأثر جانبي؛ هنا عايزين
+               النص بس، عشان مايبقاش فيه بطاقتين لنفس الطلب. */
+            var msgLenBefore = chatMessages.length;
             var direct = String(answerQuestion(qNow) || "");
+            try{
+              while(chatMessages.length > msgLenBefore) chatMessages.pop();
+            }catch(e){}
             var isHelp2 = typeof HELP_REPLIES !== "undefined" &&
               HELP_REPLIES.indexOf(direct.trim()) >= 0;
             if(direct && !isHelp2) errLocal = direct;
@@ -2245,4 +2251,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-     }
+}
