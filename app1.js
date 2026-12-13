@@ -2043,6 +2043,18 @@ function answerQuestion(raw){
 
   var platform = platformInQuestion(q);
   var account = accountInQuestion(q);
+  /* بند ١٥: «الحساب الرئيسي» كوصف عام مش اسم — بنحلّه للحساب الوحيد
+     الشغال، أو لحساب المنصة المذكورة، بدل «مش معايا تفاصيل كفاية». */
+  if(!account && /(الحساب الرييسي|حسابي الرييسي|الحساب الاساسي|الحساب الأساسي|الحساب الرئيسي|حسابي الرئيسي)/.test(q)){
+    var actAccs = state.accounts.filter(function(a){ return a.status !== "paused"; });
+    if(actAccs.length === 1) account = actAccs[0];
+    else if(platform){
+      var platAccs = actAccs.filter(function(a){
+        return normalizeChatText(accountPlatformName(a)) === normalizeChatText(platform.name);
+      });
+      if(platAccs.length === 1) account = platAccs[0];
+    }
+  }
   var matched = customersInQuestion(q);
   /* «وكام دفعت؟» بعد كلام عن عميل: المدفوع بتاعه هو، مش عدد العملاء */
   if(!matched.length && chatCtx && chatCtx.customerId &&
@@ -2227,6 +2239,20 @@ function answerQuestion(raw){
         return chatCtx.subIds.indexOf(s.id) >= 0;
       }).sort(function(x,y){ return x.end < y.end ? -1 : 1; });
       return listSubsAnswer(ctxSubs, "دول");
+    }
+    /* بند ١٢: سؤال متابعة عن الميعاد بعد الكلام عن عميل معيّن */
+    if(chatCtx.customerId && /(هيخلص|ينتهي|تنتهي|امتى|امتي|فاضل|باقي كام يوم)/.test(q)){
+      var fCust = findCustomer(chatCtx.customerId);
+      if(fCust){
+        var fSubs = state.subscriptions.filter(function(s){
+          return s.customerId === fCust.id && String(s.status || "") !== "cancelled";
+        }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+        if(fSubs.length)
+          return fSubs.map(function(s){
+            return fCust.name + " — " + subPlatformName(s) + " هيخلص " +
+              fmtDate(s.end) + " (" + daysText(s.end) + ").";
+          }).join("\n");
+      }
     }
     if(range && chatCtx.intent === "expiry"){
       var cPlat = chatCtx.platformName
@@ -2495,4 +2521,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-     }
+       }
