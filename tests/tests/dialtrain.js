@@ -1713,6 +1713,23 @@ const DIALOGUES = [
     { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T328', name: 'أسئلة عادية عن الدخل والمستحقات', turns: [
+    { q: 'كام دخل الشهر ده', exp: 'text' },
+    { q: 'مين عليه أكتر من ٥٠٠', exp: 'text' },
+    { q: 'امتى آخر مرة دفعت لمحمود', exp: 'text' }
+  ] },
+  { id: 'T329', name: 'اشتراكات هتخلص قريب', turns: [
+    { q: 'الاشتراكات اللي هتخلص الأسبوع الجاي', exp: 'text' },
+    { q: 'وكام واحد فيهم', exp: 'text' }
+  ] },
+  { id: 'T330', name: 'حساب رئيسي عليه اشتراكين', turns: [
+    { q: 'ضيف حساب نتفليكس بيتجدد بـ ١٠٠ لمدة شهر', exp: 'card', act: 'confirm' },
+    { q: 'ضيف اشتراك لمحمود شاهد شهر بـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'امسح اشتراك شاهد بتاع محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' },
+    { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
