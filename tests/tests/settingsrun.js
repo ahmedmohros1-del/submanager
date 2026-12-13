@@ -127,6 +127,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   });
   check('S7 clean settings screen', !junk.nan && junk.len > 200 && !errs.length, JSON.stringify({ junk, errs: errs.slice(0, 3) }));
 
+  /* S8: من غير أي مفتاح: مفيش شارة «محفوظ»، والحذف بيقول مفيش مفتاح */
+  const noKey = await p.evaluate(async () => {
+    state.settings.aiApiKey = ''; state.settings.groqApiKey = '';
+    await persist(); goto('settings'); await new Promise(r => setTimeout(r, 500));
+    const badges = document.querySelectorAll('form[data-form="ai-settings"] .badge-green').length;
+    const btn = [...document.querySelectorAll('button[data-action="delete-ai-key"]')].filter(x => x.getAttribute('data-provider') === 'groq')[0];
+    if (btn) btn.click();
+    await new Promise(r => setTimeout(r, 400));
+    const toastText = (document.getElementById('toast') || {}).textContent || '';
+    return { badges, toastText, keys: state.settings.aiApiKey + '|' + state.settings.groqApiKey };
+  });
+  check('S8 no key state', noKey.badges === 0 && /مفيش مفتاح/.test(noKey.toastText) && noKey.keys === '|', JSON.stringify(noKey));
+
+  /* S9: اسم طويل جداً مبيبوّظش شاشة الإعدادات */
+  const longName = await p.evaluate(async () => {
+    state.platforms = [{ id: 'p1', name: 'X'.repeat(180), active: true, plans: [{ id: 'pl1', name: 'شهري', durValue: 1, durUnit: 'months', price: 400, cost: 60, seats: 4 }] }];
+    await persist(); goto('settings'); await new Promise(r => setTimeout(r, 500));
+    const t = document.body.innerText;
+    return { nan: /NaN|undefined/.test(t), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 2 };
+  });
+  check('S9 long names', !longName.nan && !longName.overflow, JSON.stringify(longName));
+
+  /* S10: 320px على الإعدادات */
+  await p.setViewport({ width: 320, height: 720, isMobile: true, hasTouch: true });
+  await p.evaluate(async () => { state.platforms = [{ id: 'p1', name: 'Netflix', active: true, plans: [{ id: 'pl1', name: 'شهري', durValue: 1, durUnit: 'months', price: 400, cost: 60, seats: 4 }] }]; await persist(); goto('settings'); });
+  await sleep(700);
+  const narrow = await p.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth,
+    wide: [...document.querySelectorAll('#view *')].filter(el => el.getBoundingClientRect().right > window.innerWidth + 2).length
+  }));
+  check('S10 settings at 320px', narrow.scroll <= narrow.client + 2 && narrow.wide === 0, JSON.stringify(narrow));
+
   const pass = R.filter(r => r.ok).length;
   console.log('SETTINGS', R.length, 'PASS', pass, 'FAIL', R.length - pass);
   R.forEach(r => console.log(r.ok ? 'OK  ' : 'FAIL', r.id, '|', r.detail));
