@@ -199,8 +199,9 @@ function buildAiDataSummary(question, light){
       if(s.customerId !== c.id || s.status === "cancelled") return sum;
       return sum + Math.max(0, num(s.price) - num(s.paid));
     }, 0);
-    return { id:c.id, owed:owed,
-      row:[c.name || "", c.phone || "", shortNote(c.notes), owed] };
+    /* اللي بيروح للمزوّد: الاسم والباقي بس. مفيش تليفون ولا ملاحظات
+       (بيانات تواصل وحرية نص مش محتاجها عشان يجاوب). */
+    return { id:c.id, owed:owed, row:[c.name || "", owed] };
   });
   var platList = state.platforms.map(function(p){
     var plans = (p.plans || []).map(function(pl){
@@ -221,9 +222,9 @@ function buildAiDataSummary(question, light){
         if(free != null) tot.freeSeats += free;
         if(a.end <= addDays(today,7)) tot.accExpiring7++;
       }
-      return { row:[accountPlatformName(a), a.name || "", a.email || "", a.end || "",
+      return { row:[accountPlatformName(a), a.name || "", a.end || "",
         a.seats == null ? null : a.seats, used, free,
-        num(a.renewalCost), st, shortNote(a.notes)] };
+        num(a.renewalCost), st] };
     });
   var histList = [];
   var subList = state.subscriptions.slice()
@@ -263,7 +264,7 @@ function buildAiDataSummary(question, light){
       return { custId:s.customerId, remain:remain, active:st === "شغال",
         row:[name, subPlatformName(s), s.planName || "", s.start || "",
           s.end || "", num(s.price), num(s.cost), num(s.paid), remain, st,
-          acc ? acc.name : "", shortNote(s.notes)] };
+          acc ? acc.name : ""] };
     });
   /* الفلوس كلها من نفس الحساب اللي الشاشات بتستخدمه، عشان رقم
      البوت ورقم شاشة المالية ميتعارضوش أبداً. */
@@ -289,8 +290,7 @@ function buildAiDataSummary(question, light){
   tot.monthOwed = tot.monthRemain;
   var expList = (state.expenses || []).map(function(e){
     return { date:e.date || "", row:[e.title || e.name || "", e.category || "", e.date || "",
-      num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price)),
-      shortNote(e.notes)] };
+      num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price))] };
   });
   /* ---- الاختيار: بس اللي السؤال محتاجه، وبحد أقصى لكل قايمة ---- */
   var custRows = [], accRows = [], subRows = [], histRows = [], expRows = [];
@@ -673,11 +673,12 @@ function buildAiInstruction(modeOverride, question){
     "totalRemain:كل المتبقي على العملاء،" +
     "expiring7:اشتراكات بتخلص خلال 7 أيام،accExpiring7:حسابات رئيسية بتخلص خلال 7 أيام،freeSeats:كل الأماكن الفاضية}، " +
     "plat=المنصات وخططها [[منصة،نشطة 1 أو لا 0،[[خطة،مدة،سعر،تكلفة،أماكن]]]]، " +
-    "cust=العملاء اللي ليهم علاقة بالسؤال [[اسم،واتساب،ملاحظة،الباقي عليه بالجنيه]] (ولو مش موجودة يبقى السؤال مش عن عميل معين)، " +
-    "acc=الحسابات الرئيسية اللي ليهم علاقة بالسؤال [[منصة،اسم،بريد،انتهاء،أماكن،مشغول،فاضي،تكلفة تجديد،حالة،ملاحظة]]، " +
-    "sub=الاشتراكات اللي ليهم علاقة بالسؤال [[عميل،منصة،خطة،بداية،انتهاء،سعر،تكلفة،مدفوع،متبقي،حالة،حساب رئيسي،ملاحظة]]، " +
+    "cust=العملاء اللي ليهم علاقة بالسؤال [[اسم،الباقي عليه بالجنيه]] (ولو مش موجودة يبقى السؤال مش عن عميل معين)، " +
+    "acc=الحسابات الرئيسية اللي ليهم علاقة بالسؤال [[منصة،اسم،انتهاء،أماكن،مشغول،فاضي،تكلفة تجديد،حالة]]، " +
+    "sub=الاشتراكات اللي ليهم علاقة بالسؤال [[عميل،منصة،خطة،بداية،انتهاء،سعر،تكلفة،مدفوع،متبقي،حالة،حساب رئيسي]]، " +
     "hist=سجل الإنشاء والتجديد والدفع [[عميل،منصة،تاريخ،نوع،سعر،تكلفة،مدفوع]] (بيتبعت لأسئلة الفلوس والتجديد)، " +
-    "exp=المصروفات المسجلة [[عنوان،تصنيف،تاريخ،مبلغ،ملاحظة]] ولو فاضية يبقى مفيش مصروفات مسجلة. " +
+    "exp=المصروفات المسجلة [[عنوان،تصنيف،تاريخ،مبلغ]] ولو فاضية يبقى مفيش مصروفات مسجلة. " +
+    "مفيش أرقام تليفونات ولا إيميلات ولا ملاحظات في البيانات دي خالص، فمتسألش عنها. " +
     "sale=المبيعات المسجلة بإيده [[عميل،خدمة،تاريخ،مبلغ،مدفوع]] (مبيعات الاشتراكات في sub وhist)، " +
     "القيمة الفاضية أو null يعني مش مسجلة، مش يعني السجل مش موجود.\n" +
     JSON.stringify(buildAiDataSummary(question || aiQuestionText(), kind === "chat"))
@@ -2973,4 +2974,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-                       }
+  }
