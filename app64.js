@@ -61,7 +61,8 @@
     var words = tokens(rest), nameWords = [], started = false;
     var skipW = {}, breakW = {};
     ["ضيف","ضيفلي","اضف","اضيف","سجل","سجللي","اعمل","دا","ده","دي","العميل","عميل","جديد",
-     "اسمه","اسمها","كمان","عايز","محتاج","ممكن","لو","سمحت","فضلك","و"].forEach(function(w){ skipW[w] = 1; });
+     "اسمه","اسمها","كمان","عايز","محتاج","ممكن","لو","سمحت","فضلك","و",
+     "عميلين","اتنين","تاني","والتاني","الثاني","اول","الاول"].forEach(function(w){ skipW[w] = 1; });
     ["رقم","رقمه","تليفونه","موبايله","واتساب","الواتساب","منصه","اشتراك","اشتراكه","علي","في",
      "لمده","مده","دفع","دفعت","مدفوع","بـ","بسعر","بمبلغ","مبلغ","سعر","جنيه","جنية",
      "بقاله","بقالها","بقالي","منذ","قبل","لسه","عندي","عندنا","من","علي","في",
@@ -111,6 +112,53 @@
     return f;
   }
   window.__app64parse = parse;
+  /* رسالة فيها أكتر من عميل: بنقسّمها عند الأرقام. الاسم بيبقى آخر كلام
+     قبل الرقم، والوقائع (منصة/مدة/دفع/سعر) أول كلام بعد الرقم. */
+  function splitMulti(q){
+    var phones = q.match(/01\d{9}/g) || [];
+    if(phones.length < 2) return null;
+    var parts = [], cur = q;
+    phones.forEach(function(ph){
+      var i = cur.indexOf(ph);
+      parts.push(cur.slice(0, i));
+      cur = cur.slice(i + ph.length);
+    });
+    parts.push(cur);
+    var skipW = {}, breakW = {};
+    ["ضيف","اضف","اضيف","سجل","دا","ده","دي","العميل","عميل","جديد","اسمه","اسمها","كمان","و",
+     "عايز","محتاج","ممكن","لو","سمحت","فضلك","عميلين","اتنين","تاني","والتاني","الثاني","اول",
+     "الاول"].forEach(function(w){ skipW[norm(w)] = 1; });
+    ["رقم","رقمه","تليفونه","موبايله","واتساب","منصه","اشتراك","علي","في","من","لمده","مده",
+     "دفع","دفعت","مدفوع","بـ","بسعر","بمبلغ","مبلغ","سعر","جنيه","جنية","بقاله","بقالها",
+     "اشترك","مشترك","خد","باقي","الباقي"].forEach(function(w){ breakW[norm(w)] = 1; });
+    function tailName(txt){
+      var ws = tokens(txt), out = [];
+      for(var i = ws.length - 1; i >= 0 && out.length < 4; i--){
+        var wn = norm(ws[i]);
+        if(skipW[wn]) { if(out.length) break; else continue; }
+        if(breakW[wn] || /^\d+$/.test(wn)) break;
+        out.unshift(ws[i]);
+      }
+      out = out.filter(function(w){
+        var wn = norm(w);
+        return !skipW[wn] && !/^(والتاني|التاني|تاني|عميلين|اتنين|الاول|اول)$/.test(wn);
+      }).map(function(w){ return w.replace(/^و(?=[\u0600-\u06FF]{2,})/, ""); });
+      var restTxt = txt;
+      if(out.length) restTxt = txt.slice(0, txt.lastIndexOf(out[0]));
+      return { name: out.join(" "), rest: restTxt };
+    }
+    var segs = [];
+    for(var i = 0; i < phones.length; i++){
+      var tn = tailName(parts[i]);
+      var factsTxt = (i + 1 < parts.length) ? tailName(parts[i + 1]).rest : parts[parts.length - 1];
+      var f = parse(tn.name + " " + factsTxt + " " + phones[i]);
+      f.name = tn.name;
+      f.phone = phones[i];
+      segs.push(f);
+    }
+    return segs;
+  }
+  window.__app64multi = splitMulti;
   function looksRich(q){
     if(!q || q.split(" ").length < 4) return false;
     var hasPhone = /01\d{9}/.test(q);
@@ -121,6 +169,39 @@
     try{
       var q = norm(text);
       if(!looksRich(q)) return orig.apply(this, arguments);
+      var multi = null;
+      try{ multi = splitMulti(q); }catch(e){ multi = null; }
+      if(multi && multi.length >= 2){
+        var good = multi.filter(function(x){
+          return x.name && x.name.split(" ").length <= 4 && x.service && x.price != null;
+        });
+        if(good.length < 2 || good.length !== multi.length){
+          var mq = { who:"bot", text:"الرسالة فيها " + multi.length + " أرقام — أسجل كل عميل لوحده. أبدأ بمين؟ اكتب اسمه ورقمه." };
+          chatMessages.push(mq);
+          if(typeof renderChatMessages === "function") renderChatMessages();
+          return;
+        }
+        if(good.length < 2 || good.length !== multi.length){
+          var mq = { who:"bot", text:"الرسالة فيها " + multi.length + " أرقام — أسجل كل عميل لوحده. أبدأ بمين؟ اكتب اسمه ورقمه." };
+          chatMessages.push(mq);
+          if(typeof renderChatMessages === "function") renderChatMessages();
+          return;
+        }
+        if(good.length >= 2 && good.length === multi.length){
+          good.forEach(function(x){
+            aiEmitAction({ type:"add_customer", name:x.name, phone:x.phone || "", force:false });
+            if(x.service && x.price != null){
+              var a = { type:"add_subscription", customer:x.name, isNewCustomer:!customerExists(x.name),
+                customerPhone:x.phone || "", platform:x.service, price:x.price,
+                paidAmount:x.paid == null ? 0 : x.paid };
+              if(x.months) a.months = x.months;
+              if(x.days) a.days = x.days;
+              aiEmitAction(a);
+            }
+          });
+          return;
+        }
+      }
       var f = parse(text);
       if(!f.name){
         if(f.service || f.months || f.paid != null){
