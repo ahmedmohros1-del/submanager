@@ -403,7 +403,8 @@ function prepareChatAction(a){
     var totalDue = rPrice + prevOwed;
     var rPaidAmount = actionNum(a.paidAmount);
     if(rPaidAmount != null && rPaidAmount < 0) return actionQuestion("دفع كام؟");
-    var paidFull = actionBool(a.paidFull, true);
+    /* التجديد من غير ما حد يقول «دفع» = لسه عليه، مش مدفوع بالكامل */
+    var paidFull = actionBool(a.paidFull, false);
     if(rPaidAmount != null){
       rPaidAmount = Math.min(rPaidAmount, totalDue);
       paidFull = rPaidAmount >= totalDue;
@@ -2083,4 +2084,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-                                                  }
+                       }
