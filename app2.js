@@ -2207,11 +2207,16 @@ function sendChat(text){
     if(handledNow){ if(input) input.focus(); return; }
   } else {
     if(typeof aiPendingAdd !== "undefined"){ aiPendingAdd = pendAdd; aiPendingPay = pendPay; }
-    aiPendingMerge(text);
+    /* الرد على سؤال معلّق بيتفسّر محلياً ضد السؤال نفسه الأول:
+       «مكتوب عندك 53» أو «خليه 53» = السعر، مش نداء موديل يبدأ من الأول.
+       وبنفسّر قبل الدمج عشان كلام زي «مكتوب عندك» ميتحوّلش لاسم عميل. */
+    handledNow = aiTryLocalAction(text) || aiCompoundAddRun(text);
+    if(!handledNow) aiPendingMerge(text);
     if(typeof aiPendingAdd !== "undefined"){
       if(aiPendingAdd === pendAdd) aiPendingAdd = null;
       if(aiPendingPay === pendPay) aiPendingPay = null;
     }
+    if(handledNow){ if(input) input.focus(); return; }
   }
   /* لسه مفيش أمر اتظبط من الرسالة لوحدها؟ يبقى يمكن تكون إجابة على
      سؤال البوت اللي قبله: بنكمّلها. الأمر الكامل دايمًا بيكسب، عشان
