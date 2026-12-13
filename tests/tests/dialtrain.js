@@ -1429,6 +1429,45 @@ const DIALOGUES = [
     { q: 'إيه آخر تحديث في التطبيق', exp: 'text' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T275', name: 'تعديل رقم وتحقق', turns: [
+    { q: 'عدل رقم خالد لـ 01000000011', exp: 'card', act: 'confirm' },
+    { q: 'رقم خالد كام', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T276', name: 'ملاحظة وقراءة', turns: [
+    { q: 'ضيف ملاحظة لخالد إنه بيدفع متأخر', exp: 'any' },
+    { q: 'ملاحظاتي عن خالد', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T277', name: 'لو لغيت اشتراك', turns: [
+    { q: 'لو لغيت اشتراك محمود هيفضل عليه كام', exp: 'text' },
+    { q: 'وكام محمود عليه', exp: 'num:owedMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T278', name: 'مين عليه ملاحظة', turns: [
+    { q: 'مين عليه ملاحظة', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T279', name: 'تعديل اسم عميل', turns: [
+    { q: 'عدل اسم محمود لمحمود سيد', exp: 'card', act: 'cancel' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T280', name: 'عدد الأرقام', turns: [
+    { q: 'عندي كام رقم موبايل مسجل', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T281', name: 'طلب تصدير', turns: [
+    { q: 'عايز أطلع نسخة من بياناتي', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T282', name: 'أسئلة عن البوت', turns: [
+    { q: 'انت بتشتغل إزاي', exp: 'text' },
+    { q: 'بتعرف تعمل ايه', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
