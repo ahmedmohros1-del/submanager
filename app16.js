@@ -40,6 +40,14 @@
     var q = norm(text);
     return /^(دفع|دفعت|خد|خدت|سدد|استلمت)\s+(الباقي|الباقى|\d{1,6})\s*$/.test(q);
   }
+  /* «دفع الباقي» = دفع كل الباقي، والتطبيق بيفهم الصيغة دي لو فيها «كله» */
+  function withRestWord(text){
+    var s = String(text || "");
+    if(/(^|\s)(الباقي|الباقى)(\s|$)/.test(norm(s)) && !/(كله|كلو|كامله)/.test(norm(s))){
+      return s.replace(/(الباقي|الباقى)/, "$1 كله");
+    }
+    return s;
+  }
   function netWord(text){
     var q = norm(text);
     if(!/(^|\s)نت(\s|$)/.test(q)) return "";
@@ -68,7 +76,7 @@
           return;
         }
         if(lastCustomers.length === 1){
-          var bound = lastCustomers[0] + " " + original;
+          var bound = lastCustomers[0] + " " + withRestWord(original);
           var out = orig.call(this, bound);
           try{
             for(var i = chatMessages.length - 1; i >= 0; i--){
