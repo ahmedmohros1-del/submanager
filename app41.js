@@ -28,6 +28,47 @@
   window.sendChat = function(text){
     try{
       var q = norm(text);
+      var lastBot = "";
+      try{
+        for(var bi = chatMessages.length - 1; bi >= 0; bi--){
+          var bm = chatMessages[bi];
+          if(bm && bm.who === "bot" && !bm.thinking){ lastBot = String(bm.text || ""); break; }
+        }
+      }catch(e){}
+      /* «ضيف حساب» ثم اسم المنصة: بطاقة الحساب الرئيسي، مش اشتراك */
+      if(/الحساب الجديد على/.test(lastBot)){
+        var plat = null;
+        try{
+          (state.platforms || []).forEach(function(p){
+            var pn = norm(p.name);
+            if(!plat && pn && q.indexOf(pn) >= 0) plat = p;
+          });
+        }catch(e){}
+        if(!plat){
+          try{
+            var canonP = (typeof aiMatchService === "function") ? aiMatchService(q) : "";
+            if(canonP) plat = { name: canonP, plans: [] };
+          }catch(e){}
+        }
+        if(plat && typeof aiEmitAction === "function"){
+          var nm = plat.name + " رئيسي";
+          try{
+            (state.accounts || []).forEach(function(a){
+              if(norm(a.name) === norm(nm)) nm = plat.name + " 2";
+            });
+          }catch(e){}
+          var cost = 0;
+          try{
+            var plans = (plat.plans || []).filter(function(pl){ return Number(pl.cost) > 0; });
+            if(plans.length) cost = Number(plans[0].cost);
+          }catch(e){}
+          aiEmitAction({ type:"add_account", platform: plat.name, name: nm,
+            end: (typeof addMonths === "function" && typeof todayStr === "function")
+              ? addMonths(todayStr(), 1) : "",
+            seats: 5, renewalCost: cost });
+          return;
+        }
+      }
       /* «ضيف عميل» من غير اسم: نسأل الاسم على طول */
       if(!wantName && /(^|\s)(ضيف|اضف|اضيف|سجل)(\s|$)/.test(q) && /(عميل|زبون)/.test(q) &&
          !/اشتراك/.test(q) && !/\d/.test(q) && q.split(/\s+/).length <= 4 &&
@@ -43,14 +84,6 @@
         say("اسم العميل إيه؟");
         return;
       }
-      /* آخر رد للبوت بيسأل عن الاسم؟ */
-      var lastBot = "";
-      try{
-        for(var i = chatMessages.length - 1; i >= 0; i--){
-          var m = chatMessages[i];
-          if(m && m.who === "bot" && !m.thinking){ lastBot = String(m.text || ""); break; }
-        }
-      }catch(e){}
       var askedNameMsg = /اسم العميل/.test(lastBot);
       var pend = null;
       try{ pend = (typeof aiPendingAdd !== "undefined") ? aiPendingAdd : null; }catch(e){}
