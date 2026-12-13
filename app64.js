@@ -26,7 +26,14 @@
     var f = {};
     var m;
     if((m = q.match(/01\d{9}/))){ f.phone = m[0]; }
+    var shortPhone = false;
+    if(!f.phone && (m = q.match(/(?:رقم|رقمه|تليفونه|تليفون|موبايله|موبايل|واتساب)\s*(\d{3,10})(?!\d)/))){
+      f.phone = m[1];
+      shortPhone = true;
+      q = q.replace(m[0], " ");
+    }
     var rest = q.replace(/01\d{9}/g, " ");
+    if(shortPhone) rest = rest.replace(f.phone, " ");
     if((m = rest.match(/(?:دفع|دفعت|مدفوع)\s*(\d{1,6})(?!\d)/))){
       f.paid = parseInt(m[1], 10);
       rest = rest.replace(m[0], " ");
@@ -170,7 +177,8 @@
   window.__app64multi = splitMulti;
   function looksRich(q){
     if(!q || q.split(" ").length < 4) return false;
-    var hasPhone = /01\d{9}/.test(q);
+    var hasPhone = /01\d{9}/.test(q) ||
+      /(?:رقم|رقمه|تليفونه|تليفون|موبايله|موبايل|واتساب)\s*\d{3,10}(?!\d)/.test(q);
     var hasAdd = /(ضيف|اضف|اضيف|سجل|اشترك|مسجل|عميل|اشتراك)/.test(q);
     return hasPhone && hasAdd;
   }
@@ -198,6 +206,17 @@
         chatMessages.push(dq);
         if(typeof renderChatMessages === "function") renderChatMessages();
         return;
+      }
+      /* رسالة جديدة فيها أمر إضافة صريح = طلب جديد، مش إجابة على سؤال
+         قديم. بنمسح أي نية معلّقة عشان ميتسرّبش من رسالة فاتت. */
+      if(/^(ضيف|اضيف|أضيف|اضف|أضف|سجل|سجللي|احدف|امسح|احذف)\s/.test(q) ||
+         /^(عايز|عاوز|محتاج|ممكن)\s+(اضيف|أضيف|اسجل|أسجل|تضيف|تسجل)/.test(q)){
+        try{
+          if(typeof aiPendingAdd !== "undefined") aiPendingAdd = null;
+          if(typeof aiPendingPay !== "undefined") aiPendingPay = null;
+          if(typeof aiPendingSale !== "undefined") aiPendingSale = null;
+          if(typeof chatAsk !== "undefined") chatAsk = null;
+        }catch(e){}
       }
       if(!looksRich(q)) return orig.apply(this, arguments);
       var multi = null;
