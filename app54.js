@@ -56,23 +56,34 @@
       return best;
     }catch(e){ return null; }
   }
+  function fromFinance(from, to){
+    try{
+      if(typeof financeTotals !== "function") return null;
+      var t = financeTotals({ from:from, to:to, label:"فترة" });
+      return { sales:t.sales, paid:t.paid, cnt:t.rows.length, exp:t.expTotal, cost:t.costTotal, net:t.profit };
+    }catch(e){ return null; }
+  }
   function dayStats(day){
+    var f = fromFinance(day, day);
+    if(f) return f;
     var sales = 0, paid = 0, cnt = 0, exp = 0;
     (state.sales || []).forEach(function(x){
       if(x.date !== day) return;
       cnt++; sales += n(x.amount); paid += n(x.paid);
     });
     (state.expenses || []).forEach(function(x){ if(x.date === day) exp += n(x.amount); });
-    return { sales:sales, paid:paid, cnt:cnt, exp:exp };
+    return { sales:sales, paid:paid, cnt:cnt, exp:exp, cost:0, net:sales - exp };
   }
   function monthStats(month){
+    var f = fromFinance(month + "-01", month + "-31");
+    if(f) return f;
     var sales = 0, paid = 0, cnt = 0, exp = 0;
     (state.sales || []).forEach(function(x){
       if(mk(x.date) !== month) return;
       cnt++; sales += n(x.amount); paid += n(x.paid);
     });
     (state.expenses || []).forEach(function(x){ if(mk(x.date) === month) exp += n(x.amount); });
-    return { sales:sales, paid:paid, cnt:cnt, exp:exp };
+    return { sales:sales, paid:paid, cnt:cnt, exp:exp, cost:0, net:sales - exp };
   }
   function prevMonth(key){
     var y = Number(key.slice(0, 4)), mo = Number(key.slice(5, 7)) - 1;
@@ -123,7 +134,7 @@
       "• " + delta(a.sales, b.sales, "المبيعات") + "\n" +
       "• " + delta(a.paid, b.paid, "المحصّل") + "\n" +
       "• " + delta(a.exp, b.exp, "المصروفات") + "\n" +
-      "• " + delta(a.sales - a.exp, b.sales - b.exp, "الصافي");
+      "• " + delta(a.net, b.net, "الصافي");
   }
   function needsFollowUp(){
     var today = todayS(), lines = [];
