@@ -1063,7 +1063,7 @@ const DIALOGUES = [
     { q: 'تمام', exp: 'text' }
   ] },
   { id: 'T205', name: 'تذكيرات', turns: [
-    { q: 'فكرني لما اشتراك محمود يخلص', exp: 'text' },
+    { q: 'فكرني لما اشتراك محمود يخلص', exp: 'num:daysLeftMahmoud' },
     { q: 'قبلها بيوم', exp: 'text' },
     { q: 'في تذكيرات تانية', exp: 'text' },
     { q: 'تمام', exp: 'text' }
@@ -1106,6 +1106,48 @@ const DIALOGUES = [
   { id: 'T212', name: 'ضمير من غير سياق', turns: [
     { q: 'كام عليه', exp: 'any' },
     { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T213', name: 'تلات عملاء في جملة', turns: [
+    { q: 'خالد ومحمود وسارة عليهم كام', exp: 'num:totalOwed' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T214', name: 'تذكير بالحساب', turns: [
+    { q: 'نبهني قبل ما الحساب يخلص', exp: 'text' },
+    { q: 'وكام حساب عندي', exp: 'num:accounts' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T215', name: 'تذكير بالاشتراك', turns: [
+    { q: 'فكرني بمحمود قبل ما يخلص', exp: 'num:daysLeftMahmoud' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T216', name: 'النسخة الاحتياطية', turns: [
+    { q: 'اخر نسخة احتياطية امتى', exp: 'text' },
+    { q: 'وإزاي أعمل واحدة دلوقتي', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T217', name: 'مقارنة عميلين', turns: [
+    { q: 'مين عليه أكتر خالد ولا محمود', exp: 'text' },
+    { q: 'وكام عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T218', name: 'سؤال عن الدخل', turns: [
+    { q: 'كام دخل النهارده', exp: 'num:salesToday' },
+    { q: 'وكام اتحصل فعلاً', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T219', name: 'طلب غير مفهوم', turns: [
+    { q: 'اعمل الحاجة', exp: 'text' },
+    { q: 'انت فاهم حاجة', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T220', name: 'اشتراك جديد لعميل موجود', turns: [
+    { q: 'عايز أضيف لمحمود اشتراك نتفليكس شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
     { q: 'تمام', exp: 'text' }
   ] },
 ];
