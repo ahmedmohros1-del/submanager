@@ -830,7 +830,14 @@ function parseChatDate(q){
     return chatRange(today, addDays(today,n),
       "خلال " + n + " يوم (من " + fmtDate(today) + " لحد " + fmtDate(addDays(today,n)) + ")");
   }
-  if(hasAny(q, ["خلال اسبوع","الاسبوع ده","الاسبوع الحالي","الاسبوع الجاي","اسبوع كامل"]))
+  if(hasAny(q, ["الاسبوع الجاي","الاسبوع القادم","الاسبوع اللي جاي"])){
+    var nowW = new Date();
+    var sinceSat = (nowW.getDay() + 1) % 7;          /* الأسبوع بيبدأ السبت */
+    var nextSat = addDays(today, 7 - sinceSat);
+    return chatRange(nextSat, addDays(nextSat,6),
+      "الأسبوع الجاي (من " + fmtDate(nextSat) + " لحد " + fmtDate(addDays(nextSat,6)) + ")");
+  }
+  if(hasAny(q, ["خلال اسبوع","الاسبوع ده","الاسبوع الحالي","اسبوع كامل"]))
     return chatRange(today, addDays(today,7),
       "الأسبوع ده (من " + fmtDate(today) + " لحد " + fmtDate(addDays(today,7)) + ")");
   if(hasAny(q, ["الاسبوع اللي فات","الاسبوع الماضي"]))
@@ -1060,7 +1067,7 @@ function unpaidAnswer(platform, account, onlyIds){
       (!onlyIds || onlyIds.indexOf(s.id) >= 0);
   }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
   if(!subs.length)
-    return "تمام ✅ مفيش حد لسه مدفعش" +
+    return "مفيش حد لسه مدفعش" +
       (account ? " على حساب " + account.name : (platform ? " في " + platform.name : "")) + ".";
   var total = 0, custIds = {};
   var lines = subs.map(function(s){
@@ -2158,6 +2165,24 @@ function answerQuestion(raw){
      عشان الشاشة والبوت يقولوا نفس الكلام. */
   if(/(هيخلص|هتخلص|يخلص|ينتهي|تنتهي|خلصان)/.test(q) &&
      /(قريب|قربت|قربوا|خلال|الايام الجايه|الأيام الجاية|الايام اللي جايه)/.test(q)){
+    /* لو قال فترة صريحة («خلال شهر»، «خلال 10 أيام»، «الأسبوع الجاي»)
+       بنستخدمها هي، مش الـ5 أيام الافتراضية. */
+    var rngSoon = null;
+    try{ rngSoon = (typeof parseChatDate === "function") ? parseChatDate(q) : null; }catch(e){ rngSoon = null; }
+    if(rngSoon && !rngSoon.invalid && rngSoon.from && rngSoon.to){
+      var todayS = (typeof todayStr === "function") ? todayStr() : rngSoon.from;
+      var inRange = (state.subscriptions || []).filter(function(x){
+        return x && x.end && x.end >= rngSoon.from && x.end <= rngSoon.to;
+      }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+      if(!inRange.length) return "مفيش اشتراك هيخلص " + rngSoon.label + ".";
+      return "هيخلص " + rngSoon.label + " (" + inRange.length + "):\n" +
+        inRange.map(function(x){
+          var c = (state.customers || []).filter(function(y){ return y.id === x.customerId; })[0];
+          var dd = (typeof diffDays === "function") ? diffDays(todayS, x.end) : 0;
+          return "• " + ((c && c.name) || "عميل") + " — " + ((typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك") +
+            " — " + (dd <= 0 ? "النهاردة" : "فاضل " + dd + " يوم") + " (" + fmtDate(x.end) + ")";
+        }).join("\n");
+    }
     var soonList = (typeof subsExpiringSoon === "function") ? subsExpiringSoon() : [];
     if(!soonList.length) return "مفيش اشتراك هيخلص خلال 5 أيام الجايين.";
     return "هيخلص خلال 5 أيام (" + soonList.length + "):\n" +
@@ -2521,4 +2546,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-       }
+                }
