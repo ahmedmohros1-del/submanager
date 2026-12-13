@@ -45,11 +45,28 @@ function financeSalesRows(){
           cost:num(s.cost), notes:"" });
       return;
     }
+    /* الدفعات بتتسجل في history كسطور «دفع» منفصلة، وسطر الاشتراك نفسه
+       بيفضل مدفوع 0. عشان كده بنحمّل مدفوعات الفترة الحالية على آخر
+       سطر اشتراك، وإلا الباقي على العميل يطلع أكبر من الحقيقة. */
+    var periodRows = [];
     hist.forEach(function(h, i){
       if(String(h.type || "") === "دفع") return;
-      rows.push({ kind:"sub", id:s.id + "-" + i, date:h.date || "",
+      periodRows.push({ h:h, i:i });
+    });
+    var paidSoFar = 0;
+    periodRows.forEach(function(pr, idx){
+      var h = pr.h;
+      var isLast = (idx === periodRows.length - 1);
+      var rowPaid = num(h.paid);
+      if(isLast){
+        rowPaid = Math.max(0, num(s.paid) - paidSoFar);
+      } else {
+        paidSoFar += rowPaid;
+      }
+      var rowAmount = cancelled ? rowPaid : num(h.price);
+      rows.push({ kind:"sub", id:s.id + "-" + pr.i, date:h.date || "",
         customer:name, service:plat + (h.type ? " · " + h.type : ""),
-        amount:(cancelled ? num(h.paid) : num(h.price)), paid:num(h.paid),
+        amount:rowAmount, paid:rowPaid,
         cost:(h.cost != null ? num(h.cost) : num(s.cost)), notes:"" });
     });
   });
