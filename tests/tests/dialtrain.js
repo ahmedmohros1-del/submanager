@@ -1688,6 +1688,31 @@ const DIALOGUES = [
     { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T323', name: 'المدفوع والباقي لعميل', turns: [
+    { q: 'خالد دفع كام لحد دلوقتي', exp: 'num:paidKhaled' },
+    { q: 'وكام لسه عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T324', name: 'مين دفع النهاردة', turns: [
+    { q: 'مين دفع النهاردة', exp: 'text' },
+    { q: 'وكام دفع', exp: 'text' }
+  ] },
+  { id: 'T325', name: 'اشتراك خلص امتى', turns: [
+    { q: 'الاشتراك اللي خلص امتى', exp: 'text' },
+    { q: 'وكام كان بـ', exp: 'text' }
+  ] },
+  { id: 'T326', name: 'عميل باشتراكين', turns: [
+    { q: 'ضيف اشتراك لمحمود شاهد شهر بـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'محمود عنده كام اشتراك', exp: 'text' },
+    { q: 'وكام عليه', exp: 'text' }
+  ] },
+  { id: 'T327', name: 'تعديل مصروف ومسحه في نفس المحادثة', turns: [
+    { q: 'جدد اشتراك محمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'امسح مصروف الإعلانات', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
