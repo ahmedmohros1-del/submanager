@@ -1572,6 +1572,31 @@ const DIALOGUES = [
     { q: 'وكام مكسبي', exp: 'num:profitMonth' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T303', name: 'بيعين في جملة', turns: [
+    { q: 'سجل بيع لخالد ٥٠٠ شاهد وسجل بيع لسارة ٣٠٠ شاهد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T304', name: 'دفعتين', turns: [
+    { q: 'خالد دفع ١٠٠ ومحمود دفع ٥٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T305', name: 'مصروفين', turns: [
+    { q: 'سجل مصروف ١٠٠ نت وسجل مصروف ٥٠ كهربا', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T306', name: 'بيع ومصروف مع بعض', turns: [
+    { q: 'سجل بيع لخالد ٥٠٠ شاهد وسجل مصروف ١٠٠ نت', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T307', name: 'بيع ودفعة مع بعض', turns: [
+    { q: 'سجل بيع لخالد ٦٠٠ شاهد ودفع ٢٠٠', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
