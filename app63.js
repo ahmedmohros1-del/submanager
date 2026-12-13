@@ -44,17 +44,30 @@
       var tToday = (typeof todayStr === "function") ? todayStr() : "";
       var allRows = (typeof financeSalesRows === "function" ? financeSalesRows() : (state.sales || []))
         .filter(function(r){ return r && r.date; });
-      var byMonth = /(الشهر|شهر|شهري)/.test(q) && !/(النهارده|النهاردة|اليوم|دلوقتي)/.test(q);
-      var sel = byMonth
-        ? allRows.filter(function(r){ return String(r.date).slice(0,7) === tToday.slice(0,7); })
-        : allRows.filter(function(r){ return r.date === tToday; });
+      var hasToday = /(النهارده|النهاردة|اليوم|دلوقتي)/.test(q);
+      var hasMonth = /(الشهر|شهر|شهري)/.test(q);
+      var byMonth = hasMonth && !hasToday;
+      /* لو السؤال حدد منصة، نعدّ مبيعاتها هي بس */
+      var platQ = "";
+      try{ platQ = (typeof aiMatchService === "function") ? (aiMatchService(q) || "") : ""; }catch(e){}
+      /* منصة من غير فترة = كل الفترة، مش النهاردة */
+      var allTime = !!platQ && !hasMonth && !hasToday;
+      var sel;
+      if(allTime) sel = allRows;
+      else if(byMonth) sel = allRows.filter(function(r){ return String(r.date).slice(0,7) === tToday.slice(0,7); });
+      else sel = allRows.filter(function(r){ return r.date === tToday; });
+      if(platQ){
+        sel = sel.filter(function(r){
+          return norm(r.service || "") === norm(platQ) || norm(r.service || "").indexOf(norm(platQ)) >= 0;
+        });
+      }
       var n = sel.length;
       var tot = sel.reduce(function(a, r){ return a + (typeof num === "function" ? num(r.amount) : (+r.amount||0)); }, 0);
       var pd = sel.reduce(function(a, r){ return a + (typeof num === "function" ? num(r.paid) : (+r.paid||0)); }, 0);
-      var when = byMonth ? "الشهر ده" : "النهاردة";
-      if(!n) return "مفيش أي بيع مسجل " + when + ".";
+      var when = allTime ? "لحد دلوقتي" : (byMonth ? "الشهر ده" : "النهاردة");
+      if(!n) return "مفيش أي بيع مسجل " + (platQ ? "على " + platQ + " " : "") + when + " (0).";
       var countTxt = n === 1 ? "بيع واحد" : (n === 2 ? "بيعين" : n + (n >= 3 && n <= 10 ? " مبيعات" : " بيع"));
-      return when.charAt(0) + when.slice(1) + " عملت " + countTxt + " بإجمالي " +
+      return (platQ ? "على " + platQ + " " : "") + when + " عملت " + countTxt + " بإجمالي " +
         (typeof money === "function" ? money(tot) : tot) + "، اتدفع منها " +
         (typeof money === "function" ? money(pd) : pd) + " والباقي " +
         (typeof money === "function" ? money(tot - pd) : (tot - pd)) + ".";
