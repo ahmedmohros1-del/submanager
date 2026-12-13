@@ -2102,6 +2102,40 @@ function aiTryLocalAction(text){
      /(اشتراك|اشتراكات)/.test(q) &&
      !/(\d)/.test(q) && !/(شهر|شهور|يوم|ايام|سنه)/.test(q) &&
      !/(^|\s)(ضيف|اضف|أضف|سجل|جدد)(\s|$)/.test(q)) return false;
+  /* «ضيف حساب نتفليكس بيتجدد بـ ١٠٠ لمدة شهر»: حساب رئيسي، مش اشتراك
+     لعميل اسمه «حساب». */
+  var accAddQ = q.match(/^(?:ضيف|ضيفلي|اضف|أضف|اعمل|سجل)\s+(?:لي\s+)?(?:حساب|اكونت|أكونت)(?:\s+رئيسي)?(?:\s+(.+))?$/);
+  if(accAddQ){
+    var accRest = String(accAddQ[1] || "").trim();
+    var accPlatGuess = accRest ? aiMatchService(accRest) : null;
+    var accCostM = accRest.match(/(?:بيتجدد|تجديد|بـ|ب)\s*(\d{2,6})/);
+    var accCost = accCostM ? parseInt(accCostM[1], 10) : null;
+    var accDurM = accRest.match(/(\d+)\s*(?:شهر|شهور|أشهر|اشهر)/);
+    var accMonths = accDurM ? parseInt(accDurM[1], 10) : null;
+    if(!accMonths){
+      if(/شهرين/.test(accRest)) accMonths = 2;
+      else if(/(^|\s)(شهر|لمدة شهر)(\s|$)/.test(accRest)) accMonths = 1;
+    }
+    if(!accPlatGuess){
+      chatMessages.push({ who:"bot", text:"الحساب الرئيسي على أنهي منصة؟" });
+      renderChatMessages();
+      return true;
+    }
+    if(!accCost && accCost !== 0){
+      chatMessages.push({ who:"bot", text:"تجديد حساب " + accPlatGuess + " بكام؟" });
+      renderChatMessages();
+      return true;
+    }
+    if(!accMonths){
+      chatMessages.push({ who:"bot", text:"الحساب بيتجدد كل قد إيه؟ شهر ولا كام؟" });
+      renderChatMessages();
+      return true;
+    }
+    aiEmitAction({ type:"add_account", platform:accPlatGuess,
+      name:accPlatGuess + " رئيسي", end:addMonths(todayStr(), accMonths),
+      seats:5, renewalCost:accCost });
+    return true;
+  }
   /* كلام أدب قبل الأمر: «لو سمحت عايز أسجل مصروف» = «عايز أسجل مصروف» */
   var politeQ = q.replace(/^(لو سمحت|ممكن|معلش|من فضلك|بعد اذنك|بعد إذنك|لو تكرمت)\s+/, "");
   if(politeQ && politeQ !== q && (aiTryLocalAction(politeQ) || aiCompoundAddRun(politeQ))) return true;
@@ -3103,4 +3137,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-  }
+}
