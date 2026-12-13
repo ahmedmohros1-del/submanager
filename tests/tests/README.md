@@ -29,7 +29,7 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   surviving a reload, the bot's provider/keys/models saved with key fields masked, deleting one key leaving
   the other, the running build version shown, and a plan edit reaching the subscription without touching the
   customer's agreed price.
-- `dialtrain.js` — 164 realistic multi-turn dialogues (466 turns): greeting, order, correction, follow-up on what
+- `dialtrain.js` — 172 realistic multi-turn dialogues (508 turns): greeting, order, correction, follow-up on what
   was just recorded, subject change and return. Every turn is judged as a person would (a card of the right
   type, a question, a number equal to the store, or a sensible sentence) and cards are confirmed or cancelled
   inside the dialogue, so later turns see the result. `ONLY=T2,T18` runs a subset.
@@ -90,7 +90,7 @@ to run the same cases against production.
 | advcases | 10 | 10 pass |
 | numrun (numbers traced to the store) | 20 | 20 pass |
 | caserun (training log + export) | 6 | 6 pass |
-| dialtrain (multi-turn dialogues) | 466 turns | 466 pass |
+| dialtrain (multi-turn dialogues) | 508 turns | 508 pass |
 | settingsrun (settings point by point) | 10 | 10 pass |
 | cornersrun (long names, many rows, 320px) | 20 | 20 pass |
 | financerun (money screen via its buttons) | 6 | 6 pass |
