@@ -1759,6 +1759,26 @@ function confirmChatAction(actionId){
     return;
   }
   if(depState.pending) return;
+  /* بطاقتين متطابقتين مش ورا بعض: لو واحدة منهم اتنفذت، التانية متتنفذش
+     تاني — كانت ممكن تتأكد مرتين وتعني كتابة مكررة. */
+  try{
+    var keyOf = function(a){
+      if(!a || !a.type) return "";
+      return [a.type, a.customer || a.name || a.customerName || "", a.platformName || a.service || "",
+        a.amount != null ? a.amount : (a.price != null ? a.price : ""),
+        a.date || a.start || "", a.paid != null ? a.paid : (a.paidAmount != null ? a.paidAmount : "")].join("|");
+    };
+    var myKey = keyOf(msg.action);
+    var alreadyDone = (typeof chatMessages !== "undefined" ? chatMessages : []).some(function(x){
+      return x && x !== msg && x.action && x.actionState === "done" && keyOf(x.action) === myKey;
+    });
+    if(myKey && alreadyDone){
+      msg.actionState = "cancelled";
+      msg.text += "\n⚠️ فيه بطاقة زيها اتنفذت خلاص، فمش هتتنفذ تاني.";
+      renderChatMessages();
+      return;
+    }
+  }catch(e){}
   msg.actionState = "working";
   renderChatMessages();
   var generation = chatGeneration;
@@ -2121,4 +2141,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-    }
+}
