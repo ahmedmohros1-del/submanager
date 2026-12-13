@@ -63,7 +63,10 @@ function financeSalesRows(){
       } else {
         paidSoFar += rowPaid;
       }
-      var rowAmount = cancelled ? rowPaid : num(h.price);
+      /* فترة واحدة بس: سعر الاشتراك الحالي هو المستحق (التجديد بيضيف
+         الباقي القديم على السعر)، فلازم السطر يطابق رصيد العميل. */
+      var rowAmount = cancelled ? rowPaid
+        : (periodRows.length === 1 ? num(s.price) : num(h.price));
       rows.push({ kind:"sub", id:s.id + "-" + pr.i, date:h.date || "",
         customer:name, service:plat + (h.type ? " · " + h.type : ""),
         amount:rowAmount, paid:rowPaid,
