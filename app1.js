@@ -995,6 +995,9 @@ function accountInQuestion(q){
   return bestScore >= 40 && !tie ? best : null;
 }
 function customersInQuestion(q){
+  /* «محمود عليه كام؟»: «عليه» فيها «علي» فكانت تختار «محمود علي» بالغلط.
+     بنشيل ضمائر «على» قبل مطابقة الأسماء. */
+  q = String(q || "").replace(/عليه|عليها|عليهم|علينا|عليك|علية/g, " ٱ ");
   var tokens = q.split(" ");
   var generic = ["عميل","حساب","اشتراك","يوتيوب","نتفليكس","سبوتيفاي"];
   var exact = [], out = [];
@@ -2546,4 +2549,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                }
+}
