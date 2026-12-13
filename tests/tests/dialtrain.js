@@ -328,6 +328,43 @@ const DIALOGUES = [
     { q: 'احسبلي متوسط الاشتراك', exp: 'text' },
     { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
   ] },
+  { id: 'T69', name: 'غموض ثم رقم بس', turns: [
+    { q: 'ضيف بيع لخالد', exp: 'ask' },
+    { q: 'شاهد', exp: 'ask' },
+    { q: '٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام باقي على خالد', exp: 'num:owedKhaled' }
+  ] },
+  { id: 'T70', name: 'امبارح في أمر', turns: [
+    { q: 'سجل بيع لسارة شاهد ٣٠٠ امبارح', exp: 'card', act: 'cancel' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T71', name: 'نفس السؤال مرتين', turns: [
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'وكام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'تأكدلي كام مبيعات الشهر', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T72', name: 'سؤال بعد سؤال عن نفس العميل', turns: [
+    { q: 'محمود عليه كام', exp: 'num:owedMahmoud' },
+    { q: 'وكام باقي', exp: 'num:owedMahmoud' },
+    { q: 'وده كله من إيه', exp: 'text' }
+  ] },
+  { id: 'T73', name: 'أمر بصيغة سؤال', turns: [
+    { q: 'ممكن تسجل بيع لخالد شاهد ٦٠٠؟', exp: 'card', act: 'cancel' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T74', name: 'أرقام كبيرة', turns: [
+    { q: 'سجل بيع لخالد شاهد ١٥٠٠', exp: 'card', act: 'cancel' },
+    { q: 'وكام إجمالي المبيعات', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T75', name: 'بكرة', turns: [
+    { q: 'مين هيخلص بكرة', exp: 'text' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
+  { id: 'T76', name: 'طلب مرفوض', turns: [
+    { q: 'سجل مصروف من غير مبلغ', exp: 'ask' },
+    { q: 'بلاش', exp: 'text' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
