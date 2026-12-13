@@ -1580,6 +1580,11 @@ function aiOpenAnswer(q){
   if(/(اكتر|أكتر|أكثر).*(عليه|عليهم|مديون|عميل)/.test(q)){
     if(!debtors.length) return "مفيش حد عليه باقي دلوقتي، كل المبيعات المسجلة متسددة.";
     var topD = debtors[0];
+    /* الضمير بعد كده («وكام عليه») يرجع لأكبر واحد عليهم، مش لآخر اسم */
+    var topCust = state.customers.filter(function(c){
+      return normalizeChatText(c.name) === normalizeChatText(topD.name);
+    })[0];
+    if(topCust) rememberCtx({ intent:"debt", customerId:topCust.id });
     return topD.name + " عليه " + money(topD.owed) + " " + debtScope + "، وهو أكتر واحد." +
       (debtors[1] ? " بعده " + debtors[1].name + " بـ " + money(debtors[1].owed) + "." : "");
   }
@@ -1590,7 +1595,11 @@ function aiOpenAnswer(q){
       return d.name + " " + money(d.owed);
     });
     var restCount = debtors.length - debtList.length;
-    rememberCtx({ intent:"debt" });
+    /* أول اسم في القايمة هو أكبر واحد عليهم، والضمير بعده بيرجع له */
+    var firstCust = state.customers.filter(function(c){
+      return normalizeChatText(c.name) === normalizeChatText(debtors[0].name);
+    })[0];
+    rememberCtx({ intent:"debt", customerId: firstCust ? firstCust.id : null });
     return "عليهم فلوس " + debtScope + ": " + debtList.join("، ") +
       (restCount > 0 ? "، وفيه " + restCount + " كمان." : ".") +
       " الإجمالي " + money(debtTotal) + ".";
@@ -1857,6 +1866,29 @@ function answerQuestion(raw){
           subPlatformName(daysSubs[0]) + " (هيخلص " + fmtDate(daysSubs[0].end) + ").";
       }
     }
+  }
+
+  /* «فكرني/نبهني»: بنقول الميعاد بالظبط، وبعدها الطريق اللي بيعمل
+     تنبيه حقيقي (تصدير التقويم للحسابات الرئيسية). */
+  if(/(فكرني|فكرنى|نبهني|نبهنى|ذكرني|ذكرنى|تنبيه|تنبيهات)/.test(q)){
+    var remMatched = customersInQuestion(q);
+    var remLine = "";
+    if(remMatched.length){
+      var remCust = remMatched[0];
+      var remSubs = state.subscriptions.filter(function(x){
+        return x.customerId === remCust.id && String(x.status || "") !== "cancelled" && x.end >= todayStr();
+      }).sort(function(x, y){ return x.end < y.end ? -1 : 1; });
+      if(remSubs.length){
+        var remDays = Math.max(0, Math.round((parseDate(remSubs[0].end) - parseDate(todayStr())) / 86400000));
+        remLine = remCust.name + " اشتراكه في " + subPlatformName(remSubs[0]) +
+          " هيخلص " + fmtDate(remSubs[0].end) + " (باقي " + remDays + " يوم). ";
+        rememberCtx({ intent:"customer", customerId:remCust.id });
+      } else {
+        remLine = remCust.name + " معندوش اشتراك شغال لسه. ";
+      }
+    }
+    return remLine + "التنبيه نفسه بيتظبط للحسابات الرئيسية: حساباتي ← «تصدير للتقويم» " +
+      "بينزّل ملف فيه تنبيه قبل 3 أيام وقبل يوم، وتستورده في تقويم جوجل.";
   }
 
   var platform = platformInQuestion(q);
@@ -2255,4 +2287,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-     }
+           }
