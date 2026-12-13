@@ -1,6 +1,6 @@
 /* SubManager service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'submanager-087803';
+var CACHE = 'submanager-087804';
 var BUILD_DATE = '2025-12-13';
 var ASSETS = [
   './',
