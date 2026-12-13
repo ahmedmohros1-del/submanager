@@ -2249,6 +2249,27 @@ function aiTryLocalAction(text){
       return true;
     }
   }
+  /* «لا خليها ٦٠٠» بعد بيع/مصروف اتأكد: نعدّل آخر حركة بدل ما نجهل الكلام */
+  if(corr){
+    var lastDone = null;
+    for(var ld = chatMessages.length - 1; ld >= 0; ld--){
+      var dm = chatMessages[ld];
+      if(dm && dm.action && dm.actionState === "done" && dm.rawAction &&
+         (dm.rawAction.type === "add_sale" || dm.rawAction.type === "add_expense")){ lastDone = dm; break; }
+    }
+    if(lastDone){
+      var nv2 = parseInt(corr[1], 10);
+      var ra2 = lastDone.rawAction;
+      var editAct = (ra2.type === "add_sale")
+        ? { type:"edit_sale", customer:ra2.customer || "", service:ra2.service || "", amount:nv2 }
+        : { type:"edit_expense", title:ra2.title || "", amount:nv2 };
+      var em2 = { who:"bot", text:"" };
+      chatMessages.push(em2);
+      processBotReply(em2, "[[ACTION]]" + JSON.stringify(editAct) + "[[/ACTION]]");
+      renderChatMessages();
+      return true;
+    }
+  }
   /* «طب سجلها دلوقتي» بعد ما بطاقة اتلغت: نرجّع نفس البطاقة للتأكيد */
   if(/^(طب\s+)?(سجلها|سجلها دلوقتي|نفذها|نفّذها|اعملها|رجعها|رجّعها|ارجعها|هاتها)(\s|$)/.test(q) ||
      /^(تمام|طيب|ماشي|ايوه|أيوه)?\s*(سجل|سجّل|نفذ|نفّذ)\s+(الدفعة|الدفعه|البطاقة|البطاقه|الأمر|الامر)(\s|$)/.test(q)){
