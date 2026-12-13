@@ -747,6 +747,62 @@ const DIALOGUES = [
     { q: 'يعني أنا في مكسب ولا خسارة', exp: 'text' },
     { q: 'شكراً يا معلم', exp: 'text' }
   ] },
+  { id: 'T157', name: 'ضمير على مدى تلات أدوار', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'وده ليه', exp: 'text' },
+    { q: 'طيب هو دفع كام', exp: 'text' },
+    { q: 'كام فاضل عليه', exp: 'num:owedKhaled2' },
+    { q: 'ومحمود', exp: 'num:owedMahmoud' },
+    { q: 'وكام عليه هو كمان', exp: 'num:owedMahmoud' }
+  ] },
+  { id: 'T158', name: 'امبارح والنهارده', turns: [
+    { q: 'كام مبيعاتي امبارح', exp: 'text' },
+    { q: 'وكام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'ليه امبارح مفيش', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T159', name: 'تصحيح الرقم', turns: [
+    { q: 'سجل بيع لخالد ٨٠٠ شاهد', exp: 'card:add_sale', act: 'cancel' },
+    { q: 'سجل بيع لخالد ٣٠٠ شاهد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T160', name: 'مين اللي مدفعش', turns: [
+    { q: 'مين اللي مدفعش', exp: 'text' },
+    { q: 'وكام عليه', exp: 'num:owedMahmoud' },
+    { q: 'ومين أحسن عميل', exp: 'text' },
+    { q: 'وكام دفع محمود', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T161', name: 'طلب غريب', turns: [
+    { q: 'اعملي قهوة', exp: 'text' },
+    { q: 'طيب قولي نكتة', exp: 'text' },
+    { q: 'ههههه', exp: 'text' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'شكراً يا صاحبي', exp: 'text' }
+  ] },
+  { id: 'T162', name: 'تجديد ودفع', turns: [
+    { q: 'محمود عايز يجدد نتفليكس شهر', exp: 'any' },
+    { q: 'بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'وكام دفع', exp: 'text' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'فاضل لمحمود كام يوم', exp: 'num:daysLeftMahmoud' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T163', name: 'كلام ملخبط', turns: [
+    { q: 'انا مش عارف اقول ايه', exp: 'text' },
+    { q: 'يعني الفلوس بتمشي ازاي', exp: 'text' },
+    { q: 'طيب اعمل ايه', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T164', name: 'أسئلة متكررة', turns: [
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'وكام حساب', exp: 'num:accounts' },
+    { q: 'وكام اشتراك', exp: 'num:activeSubs' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
