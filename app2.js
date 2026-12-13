@@ -2391,7 +2391,9 @@ function aiTryLocalAction(text){
       return true;
     }
   }
-  if(payVerb && !payAmt && !saleVerb){
+  /* «وكام دفعت؟» سؤال عن المدفوع، مش بداية تسجيل دفعة */
+  var payAsk = /(كام|قد ايه|قدايه|اد ايه)/.test(q) && !payAmt;
+  if(payVerb && !payAmt && !saleVerb && !payAsk){
     chatMessages.push({ who:"bot", text:(known ? known.name + " دفع كام؟" : "استلمت من مين وكام؟") });
     renderChatMessages();
     return true;
