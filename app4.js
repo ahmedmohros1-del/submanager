@@ -1,4 +1,20 @@
 /* ---------- واجهة الشات ---------- */
+/* نص الرسالة بيتعرض بأمان: بنهرّب كل حاجة الأول، وبعدها **نص** يبقى
+   عريض حقيقي. أي ماركداون تاني الموديل ممكن يبعته (عناوين، قوايم،
+   علامات كود) بيتحوّل لنص عادي بدل ما يطلع علامات غريبة في الفقاعة. */
+function chatDisplayHtml(text){
+  var s = String(text == null ? "" : text);
+  s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  s = s.replace(/^\s{0,3}[-*+]\s+/gm, "• ");
+  s = s.replace(/`{1,3}([^`]+)`{1,3}/g, "$1");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/__([^_\n]+)__/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\*\*/g, "");
+  return s;
+}
 function renderChatMessages(){
   var box = $("#chatMessages");
   if(!box) return;
@@ -6,7 +22,7 @@ function renderChatMessages(){
   chatMessages.forEach(function(m){
     var div = document.createElement("div");
     div.className = "chat-msg " + m.who + (m.danger ? " danger" : "");
-    div.textContent = m.text;
+    div.innerHTML = chatDisplayHtml(m.text);
     if(m.action && m.actionState === "pending"){
       var depState = chatActionDependencyState(m);
       if(m.dependsOn && m.dependsOn.length &&
