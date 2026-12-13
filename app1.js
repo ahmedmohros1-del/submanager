@@ -1883,6 +1883,11 @@ function answerQuestion(raw){
      tokens[0] === "و" || q.charAt(0) === "و" ||
      (range && tokens.length <= 3));
   if(isFollowup && !platform && !account && !matched.length){
+    /* بعد سؤال عن رصيد عميل: «وكام باقي» = نفس الرصيد */
+    if(chatCtx.intent === "debt" && chatCtx.customerId && /(باقي|فاضل|متبقي|متبقى|عليه)/.test(q)){
+      var dCust = findCustomer(chatCtx.customerId);
+      if(dCust) return customerDebtAnswer(dCust);
+    }
     /* بعد سؤال عن أرصدة العملاء: «وكام الإجمالي» = إجمالي المستحق */
     if(chatCtx.intent === "debt" && /(اجمالي|إجمالي|الكلي|الكل|كله|كلهم)/.test(q)){
       var owedAllNow = 0;
@@ -1910,6 +1915,10 @@ function answerQuestion(raw){
         ? accountExpiryAnswer(q, range, cPlat)
         : customerExpiryAnswer(q, range, cPlat);
     }
+    /* سؤال عن عدد الاشتراكات الشغالة: عدد من البيانات، مش قايمة قديمة */
+    if(wantsCount && /(شغال|شغاله|شغالة|فعال|موجود)/.test(q) &&
+       hasAny(q, ["اشتراك","اشتراكات"]))
+      return countsAnswer(q, platform);
     if(wantsCount && chatCtx.subIds)
       return "دول " + chatCtx.subIds.length + " اشتراك.";
   }
@@ -2092,4 +2101,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                            }
+  }
