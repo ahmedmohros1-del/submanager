@@ -2408,6 +2408,25 @@ function answerQuestion(raw){
   if(account && (wantsWhen || expiryWords || hasAny(q, ["بيانات","معلومات","اخبار"])))
     return accountInfoAnswer(account);
 
+  /* «عندي كام مشترك» سؤال عدد مش مواعيد انتهاء: كان بيرد بقايمة اللي
+     هيخلص النهاردة لما السؤال فيه «النهاردة». العدد بيتحسب من
+     الاشتراكات الشغالة (اللي لسه ما خلصتش وملغيتش). */
+  if(wantsCount && !expiryWords && !wantsWhen &&
+     hasAny(q, ["مشترك","مشتركين","مشتركه","مشتركة"]) &&
+     !/(هيخلص|ينتهي|تنتهي|امتى|امتي|فاضل|باقي|قرب|تجديد)/.test(q)){
+    var actSubs = state.subscriptions.filter(function(s){
+      return s.status !== "cancelled" && s.end >= todayStr() &&
+        (!platform || subPlatformName(s) === platform.name);
+    });
+    var actCust = {};
+    actSubs.forEach(function(s){ actCust[s.customerId] = 1; });
+    var nActCust = Object.keys(actCust).length;
+    if(!actSubs.length)
+      return "مفيش مشتركين شغالين" + (platform ? " في " + platform.name : "") + " دلوقتي.";
+    return "عندك " + nActCust + " مشترك شغال" + (platform ? " في " + platform.name : "") +
+      (actSubs.length !== nActCust ? " (" + actSubs.length + " اشتراك)" : "") + ".";
+  }
+
   /* انتهاء في تاريخ / فترة */
   if(expiryWords || wantsWhen || (range && (wantsWho || wantsCount || customerWords || accountWords))){
     var eRange = range || defaultChatRange(q);
@@ -2453,4 +2472,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-     }
+       }
