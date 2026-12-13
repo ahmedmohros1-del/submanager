@@ -96,6 +96,75 @@
         }
       }
     }
+    /* ٦) «ناقصلي كام من X» = باقي العميل */
+    var dm2 = q.match(/(ناقصلي|ناقص|فاضل|باقي)\s+(كام|قد ايه|قدايه)\s+(من|علي|على)\s+([^\s]{2,20})/);
+    if(dm2 && typeof customerDebtAnswer === "function"){
+      var cn2 = dm2[4];
+      var cu2 = (state.customers || []).filter(function(c){
+        return norm(c.name) === norm(cn2) || norm(c.name).indexOf(norm(cn2)) === 0;
+      })[0];
+      if(cu2) return customerDebtAnswer(cu2);
+    }
+
+    /* ٧) «ولو دفع X» بعد جواب فيه باقي: نحسب الباقي الجديد */
+    var wm = q.match(/ولو\s+(?:هو\s+)?دفع\s+(\d{1,6})/);
+    if(wm){
+      var prevT = lastBotText();
+      var rm = prevT.match(/(?:فاضل|باقي)\s+عليه\s+([\d,]+(?:\.\d+)?)/) ||
+               prevT.match(/عليه\s+([\d,]+(?:\.\d+)?)/);
+      if(rm){
+        var owedNow = parseFloat(String(rm[1]).replace(/,/g, ""));
+        var paid = parseInt(wm[1], 10);
+        if(isFinite(owedNow)){
+          var after = Math.max(0, owedNow - paid);
+          return "لو دفع " + (typeof money === "function" ? money(paid) : paid) + "، يبقى فاضل عليه " +
+            (typeof money === "function" ? money(after) : after) +
+            (after === 0 ? " — يعني خلص حسابه ✅" : "") + ".";
+        }
+      }
+    }
+
+    /* ٨) «بقاله قد إيه مشترك» */
+    var sm = q.match(/^([^\s]{2,20})\s+بقاله\s+(قد ايه|قدايه|كام)\s+(مشترك|مشتركه|مشتركين)/);
+    if(sm){
+      var cu3 = (state.customers || []).filter(function(c){ return norm(c.name) === norm(sm[1]); })[0];
+      if(cu3){
+        var subs3 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === cu3.id && String(x.status || "") !== "cancelled";
+        }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+        if(!subs3.length) return cu3.name + " معندوش اشتراكات مسجلة.";
+        return subs3.map(function(x){
+          var start = x.start || "";
+          var days = "";
+          try{
+            if(start && typeof parseDate === "function"){
+              days = Math.max(0, Math.round((parseDate(todayStr()) - parseDate(start)) / 86400000));
+            }
+          }catch(e){}
+          return cu3.name + " مشترك في " + (typeof subPlatformName === "function" ? subPlatformName(x) : "") +
+            (days !== "" ? " من " + days + " يوم" : "") + "، وهيخلص " +
+            (typeof fmtDate === "function" ? fmtDate(x.end) : x.end) +
+            " (" + (typeof daysText === "function" ? daysText(x.end) : "") + ").";
+        }).join("\n");
+      }
+    }
+
+    /* ٩) مصاريف النهاردة */
+    if(/(مصروفي|مصاريفي|صرفت|مصاريف)\s*(النهارده|النهاردة)?\s*(كام|قد ايه|قدايه)/.test(q) &&
+       /(النهارده|النهاردة)/.test(q)){
+      var t2 = todayStr();
+      var todayExp = (state.expenses || []).filter(function(e){ return e && e.date === t2; });
+      var sum = todayExp.reduce(function(a,e){ return a + Number(e.amount || 0); }, 0);
+      if(!todayExp.length) return "مفيش مصاريف مسجلة النهاردة (0 جنيه).";
+      return "مصاريف النهاردة " + (typeof money === "function" ? money(sum) : sum) +
+        " من " + todayExp.length + " مصروف: " +
+        todayExp.slice(0, 5).map(function(e){ return (e.title || "مصروف"); }).join("، ") + ".";
+    }
+
+    /* ١٠) كلام عام عن النت/الشبكة: رد إنساني قصير */
+    if(/(النت|الشبكه|الشبكة|الموبايل)\s*(عندي\s*)?(وحش|بطيء|ضعيف|قطيع)/.test(q))
+      return "النت الوحش بيضيّع وقت الشغل. لو محتاج حاجة مني دلوقتي قولها وأنا أجهّزها، وتفتحها لما النت يرجع.";
+
     return "";
   }
   window.sendChat = function(text){
