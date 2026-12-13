@@ -19,6 +19,18 @@
     var t = String(text == null ? "" : text).trim().slice(0, 300);
     if(!t || typeof state === "undefined" || !state) return chain.apply(this, arguments);
     if(!hasKey() || typeof askAi !== "function") return chain.apply(this, arguments);
+    /* فيه سؤال معلّق من التطبيق (سعر/مدة/دفعة) أو بطاقة مستنية؟ الرد عليه
+       بيتفسّر محلياً ضد السؤال ده — مش نداء موديل ما يعرفش إن فيه حاجة
+       مستنية فيرد «قولي اسمه ورقمه» من الأول. */
+    var hasPendingAsk = false;
+    try{
+      hasPendingAsk = !!(
+        (typeof aiPendingAdd !== "undefined" && aiPendingAdd) ||
+        (typeof aiPendingPay !== "undefined" && aiPendingPay) ||
+        (typeof aiPendingSale !== "undefined" && aiPendingSale)
+      );
+    }catch(e){}
+    if(hasPendingAsk) return chain.apply(this, arguments);
     try{
       if(typeof chatBusy !== "undefined" && chatBusy &&
          chatMessages.some(function(m){ return m.thinking; })) return chain.apply(this, arguments);
