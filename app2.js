@@ -337,14 +337,11 @@ function aiNextMissingPiece(){
       if(!f.months && !f.days) return "المدة قد إيه؟";
     }
   }catch(e){}
-  return rotateReply([
-    "تحب أوضح نقطة معينة؟",
-    "قولي تحب أركز على إيه بالظبط؟",
-    "أقدر أفصّلك أكتر لو حابب، تحب في إيه؟",
-    "تحب نبص على حاجة تانية مع بعض؟",
-    "في حاجة معينة محتاج تتأكد منها؟",
-    "قولي وأنا أكمّل معاك."
-  ], "clarify");
+  /* قرار أحمد: مفيش جملة توضيح محفوظة. لو الموديل موجود هو اللي بيصيغ
+     السؤال (البرومبت + aiRepeatNudge بيطلبوا سؤال واحد عن الناقص)،
+     واللي هنا بس احتياطي لما الموديل يتكرر مرتين أو مفيش مفتاح:
+     جملة عادية بدون سؤال. */
+  return "محتاج توضيح أكتر منك عشان أكمل صح.";
 }
 function aiGuardReply(placeholder){
   try{
@@ -384,6 +381,13 @@ function aiGuardReply(placeholder){
           try{ askAi(placeholder, regenFallback); }catch(e){ finishAiReply(placeholder, null); }
         }, 0);
         return "regen";
+      }
+      /* لو رد الموديل نفسه فيه سؤال توضيحي، ده هو اللي يظهر: مفيش
+         لزوم نلزق جملة احتياطية وراه. */
+      var modelText = String(placeholder.text || "").trim();
+      if(/[؟?]/.test(modelText)){
+        placeholder.text = modelText;
+        return "";
       }
       var firstSentence = String(placeholder.text || "").split(/[.!؟\n]/)[0].trim();
       var piece = aiNextMissingPiece();
@@ -2217,4 +2221,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-     }
+                      }
