@@ -1615,6 +1615,12 @@ const DIALOGUES = [
     { q: 'ينفع أشتغل من غير نت', exp: 'text' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T311', name: 'مصروف ودفعة في جملة', turns: [
+    { q: 'سجل مصروف ٨٠ نت وخالد دفع ١٠٠', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
   { id: 'T312', name: 'تصحيح مبلغ بعد البيع', turns: [
     { q: 'سجل بيع ٥٠٠ شاهد لخالد', exp: 'card:add_sale', act: 'confirm' },
     { q: 'لا خليها ٦٠٠', exp: 'card', act: 'confirm' },
