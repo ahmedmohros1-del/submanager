@@ -13,7 +13,8 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
   a value computed from the seeded records, and a number that traces to nothing fails the case.
 - `tests/tests/settingsrun.js` — the settings screen point by point: every field present, auto-lock and
   country code saved and surviving a reload, the bot's provider/keys/models saved with the key fields masked,
-  deleting one key leaves the other, the running build version is shown, and a plan edit reaches the
+  deleting one key leaves the other, the running build version is shown, a settings screen with no key at all stays clean, a very long name
+  wraps instead of stretching the page, 320px has no sideways scroll, and a plan edit reaches the
   subscription on it without touching the customer's agreed price.
 - `tests/tests/dialtrain.js` — 92 multi-turn dialogues (256 turns) driven against the real app: each turn is
   judged as a person would (a card of the right type, a question, a number matching the store, or a sensible
