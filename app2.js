@@ -2460,6 +2460,15 @@ function aiTryLocalAction(text){
 
   /* «كام صرفت؟» و«لو صرفت ١٠٠» أسئلة، مش تسجيل مصروف */
   var expAsk = /(كام|قد\s*ايه|اد\s*ايه)/.test(q) || /(^|\s)(لو|اذا)(\s|$)/.test(q);
+  /* «اشتريت حاجات للشغل بـ ٢٥٠»: مصروف، مش دفعة من عميل */
+  var buyExp = q.match(/(?:اشتريت|شريت|جبت)\s+(.{2,40}?)\s*(?:بـ|ب)?\s*(\d{2,6})\s*$/);
+  if(buyExp && !known){
+    var buyTitle = String(buyExp[1] || "").replace(/\s+/g, " ").trim();
+    if(buyTitle && !/(^|\s)(من|لـ|ل)(\s|$)/.test(buyTitle)){
+      aiEmitAction({ type:"add_expense", title:buyTitle.slice(0, 40), amount:parseInt(buyExp[2], 10) });
+      return true;
+    }
+  }
   /* «سجل ٣٠٠ مواصلات» مصروف كمان، حتى من غير كلمة «مصروف» */
   var expVerb = /(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) ||
     (/(^|\s)(سجل|ضيف|اضف)(\s|$)/.test(q) && expenseWord);
