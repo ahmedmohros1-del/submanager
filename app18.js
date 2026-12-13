@@ -17,6 +17,8 @@
     if(typeof aiMatchService !== "function" || typeof customersInQuestion !== "function") return "";
     var q = norm(text);
     if(!/(^|\s)(دفع|دفعت|سدد|استلمت|خدت)(\s|$)/.test(q)) return "";
+    /* أمر إضافة/اشتراك مش دفعة، حتى لو فيه «دفع» جوه الجملة */
+    if(/(اشترك|اشتراك جديد|سجل اشتراك|ضيف اشتراك|جدد)/.test(q)) return "";
     if(!/\d/.test(q)) return "";
     var svc = aiMatchService(q);
     if(!svc) return "";
