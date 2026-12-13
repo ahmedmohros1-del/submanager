@@ -40,9 +40,50 @@
     return base + " " + Date.now();
   }
 
+  function canonName(q, plat){
+    var d = plat.name;
+    try{
+      var c = (typeof aiMatchService === "function") ? aiMatchService(q) : "";
+      if(c) d = c;
+    }catch(e){}
+    return d;
+  }
   window.sendChat = function(text){
     try{
       var q = norm(text);
+      /* «امسح حساب نتفليكس» بيفتح بطاقة حذف الحساب الرئيسي على المنصة دي */
+      if(/(^|\s)(امسح|احذف|شيل|مسح|حذف)(\s|$)/.test(q) && /حساب/.test(q) &&
+         typeof aiEmitAction === "function"){
+        var delPlat = platformIn(q), hasCust = false;
+        try{
+          (state.customers || []).forEach(function(c){
+            var n = norm(c.name);
+            if(n && q.indexOf(n) >= 0) hasCust = true;
+          });
+        }catch(e){}
+        if(delPlat && !hasCust && !/عميل|اشتراك/.test(q)){
+          var dn = norm(canonName(q, delPlat));
+          var dacc = (state.accounts || []).filter(function(a){
+            var pn = "";
+            try{
+              pn = (typeof accountPlatformName === "function") ? accountPlatformName(a) : (a.platformName || "");
+            }catch(e){ pn = a.platformName || ""; }
+            return norm(pn) === dn || norm(a.name || "").indexOf(dn) >= 0;
+          });
+          if(!dacc.length){
+            pushBot("مفيش حساب رئيسي على " + canonName(q, delPlat) + " عندك.");
+            return;
+          }
+          if(dacc.length > 1){
+            pushBot("عندك " + dacc.length + " حسابات رئيسية على " + canonName(q, delPlat) +
+              ": " + dacc.map(function(a){ return "«" + a.name + "»"; }).join("، ") +
+              ". اكتب اسم الحساب اللي عايز تمسحه.");
+            return;
+          }
+          aiEmitAction({ type: "delete_account", account: dacc[0].name });
+          return;
+        }
+      }
       if(/(^|\s)(ضيف|اضف|أضف|عايز اضيف|محتاج اضيف)(\s|$)/.test(q) &&
          /حساب/.test(q) && !/جدد|تجديد/.test(q) &&
          typeof aiEmitAction === "function"){
@@ -59,11 +100,7 @@
         var end = (typeof addMonths === "function" && typeof todayStr === "function")
           ? addMonths(todayStr(), 1) : "";
         /* الاسم يتبع اسم المنصة المعروض في البطاقة، مش الاسم العربي */
-        var display = plat.name;
-        try{
-          var canon = (typeof aiMatchService === "function") ? aiMatchService(q) : "";
-          if(canon) display = canon;
-        }catch(e){}
+        var display = canonName(q, plat);
         aiEmitAction({ type: "add_account", platform: plat.name, name: uniqueName(display),
           end: end, seats: 5, renewalCost: cost });
         return;
