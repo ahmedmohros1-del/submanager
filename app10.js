@@ -74,7 +74,9 @@ function buildGroqRequest(includeReasoning, snap, modelOverride){
     model: model,
     messages: messages,
     temperature: (typeof snap.temperature === "number" ? snap.temperature : 0.2),
-    max_tokens: 800
+    /* ١٢٠٠ مش ٨٠٠: موديلات التفكير (qwen/gpt-oss) بتاكل من نفس الميزانية،
+       ورد حقيقي اتقطع عند ٨٠٠ على سؤال بسيط. */
+    max_tokens: 1200
   };
   var reasoningEffort = /qwen/i.test(model) ? "low"
     : (/gpt-oss/i.test(model) ? "low" : "");
