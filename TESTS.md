@@ -11,6 +11,9 @@ The runners and the training corpus live in this repo at **`tests/tests/`**:
 - `tests/tests/corpusrun.js` — runs the corpus through the real chat pipeline and prints per-category pass rates.
 - `tests/tests/numrun.js` — 20 numeric questions on a seeded dataset; every number in every answer must equal
   a value computed from the seeded records, and a number that traces to nothing fails the case.
+- `tests/tests/financerun.js` — the money screen from its own buttons: add a sale and an expense through the
+  form, pay part of a sale, switch between this month / last month / all, and check every figure against
+  financeTotals with no NaN on screen.
 - `tests/tests/cornersrun.js` — screen corners: every view empty, very long names on every view, 60 customers
   and 60 sales with search, and all views again at 320px; no sideways scroll, no NaN, no blank screen.
 - `tests/tests/settingsrun.js` — the settings screen point by point: every field present, auto-lock and
@@ -36,6 +39,7 @@ URL=http://localhost:8310/ node tests/tests/caserun.js
 URL=http://localhost:8310/ node tests/tests/dialtrain.js
 URL=http://localhost:8310/ node tests/tests/settingsrun.js
 URL=http://localhost:8310/ node tests/tests/cornersrun.js
+URL=http://localhost:8310/ node tests/tests/financerun.js
 ```
 
 The runners need `puppeteer-core` and a Chrome binary; the two paths to adjust are at the top of each file.
