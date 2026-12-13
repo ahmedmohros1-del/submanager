@@ -1405,9 +1405,12 @@ function priceAnswer(q, customer, platform, account){
    كل سؤال بياخد إجابة على قد اللي اتسأل، ومفيش جملة واحدة بترد
    على كل حاجة. بترجع "" لو السؤال مش من النوع ده. */
 function aiMoneyAnswer(q, range){
+  /* «أكتر حاجة صرفت فيها» ليها إجابة تفصيلية في مكان تاني، مش ملخص فلوس */
+  if(/(اكتر|أكتر).*(صرفت|مصروف|بند)|صرفت اكتر|فين.*صرفت/.test(q)) return "";
   if(!(typeof financeTotals === "function" &&
      hasAny(q, ["مبيعات","مبيعاتي","مصروف","مصروفات","مصاريف","ربح","مكسب","ارباح",
-       "صافي","ايراد","دخل","دخلت","كسبت","اتحصل","محصل","تحصيل"]))) return "";
+       "صافي","ايراد","دخل","دخلت","كسبت","صرفت","صرف",
+       "اتحصل","محصل","تحصيل"]))) return "";
     /* «الشهر ده» في الفلوس معناها الشهر كله من أوله، مش من النهارده،
        عشان تتفق مع شاشة المالية. */
     var finRange;
@@ -1431,13 +1434,23 @@ function aiMoneyAnswer(q, range){
     var finLabel = finRange.label || "الفترة دي";
     /* سؤال افتراضي: «لو وقفت المصاريف» — بياخد الأرقام ويحسب الفرق،
        مش بيرد بأرقام الشهر الحالي زي ما هو. */
+    /* «لو صرفت ١٠٠ كمان»: بنحسب الفرق ونقول الرقم، ومش بنسجل حاجة */
+    var hypoExp = q.match(/(?:لو|اذا)\s*(?:صرفت|دفعت|حطيت|زودت|صرف)\s*(\d[\d,]*)/);
+    if(hypoExp){
+      var hv = parseFloat(String(hypoExp[1]).replace(/,/g, ""));
+      if(!isNaN(hv))
+        return "لو صرفت " + money(hv) + " كمان، المصروفات تبقى " +
+          money(num(fin.expTotal) + hv) + " والمكسب يبقى " +
+          money(num(fin.profit) - hv) + ". مش هسجل حاجة غير لما تقولي «سجل مصروف».";
+    }
     if(/(لو|اذا|إذا)\s*(وقفت|بطلت|شلت|لغيت|مش|مفيش)|لو.*مصاريف.*(وقفت|بطلت)|من غير مصاريف/.test(q)){
       return "لو وقفت المصاريف، الربح يبقى " + money(fin.sales - num(fin.costTotal)) +
         " بدل " + money(fin.profit) + "، على مبيعات " + money(fin.sales) +
         " وتكلفة اشتراكات " + money(fin.costTotal) + "، والمصاريف اللي بتوفرها " + money(fin.expTotal) + ".";
     }
-    var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي"]);
-    var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف"]);
+    var wantsProfitNow = hasAny(q, ["ربح","مكسب","ارباح","صافي",
+      "كسبت","هكسب","اكسب","كسبان","خسرت","خسران"]);
+    var wantsExpNow = hasAny(q, ["مصروف","مصروفات","مصاريف","صرفت","صرف"]);
     var wantsSalesNow = hasAny(q, ["مبيعات","مبيعاتي","ايراد","دخل","دخلت"]);
     rememberCtx({ intent:"income", range:finRange });
     /* الكلام بيتكوّن من الأرقام نفسها وبصياغات مختلفة، مش جملة محفوظة. */
@@ -1750,6 +1763,17 @@ function chatGreetingReply(q){
 function answerQuestion(raw){
   if(!state) return "افتح التطبيق بكلمة المرور الأول.";
   var q = normalizeChatText(raw);
+  /* كلمة إنجليزي وسط كلام عربي: بنفهمها زي مرادفها العربي في نفس
+     مكانها، عشان «كام sales النهارده» تبقى زي «كام مبيعاتي النهارده». */
+  if(/[a-z]/.test(q)){
+    var enWords = [["subscriptions","اشتراكات"],["subscription","اشتراك"],
+      ["customers","عملاء"],["customer","عميل"],["expenses","مصروفات"],
+      ["expense","مصروف"],["revenue","ايراد"],["income","دخل"],
+      ["profit","مكسب"],["sales","مبيعات"],["sale","مبيعات"],["subs","اشتراك"]];
+    enWords.forEach(function(pair){
+      q = q.replace(new RegExp("\\b" + pair[0] + "\\b", "g"), pair[1]);
+    });
+  }
   if(!q) return chatHelp();
   /* تحية: دي آخر احتياطي بس (مفيش مفتاح أو المزوّد فشل). الرد بيتغير كل
      مرة وبيسأل سؤال، عشان ما يبقاش نفس الجملة كل مرة. */
@@ -2145,4 +2169,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-           }
+                                                                              }
