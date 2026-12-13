@@ -120,6 +120,39 @@
       }catch(e){}
     }
 
+    /* ٣ل) «حساب فلان على منصة هيخلص امتى» — الحساب الرئيسي مش اشتراك العميل،
+       ولازم يحترم المنصة لو اتقالت، ويسأل لو فيه أكتر من حساب بنفس الاسم. */
+    if(/(حساب|حسابات)/.test(q) && /(هيخلص|هتخلص|ينتهي|تنتهي|امتي|امتى|فاضل|موعد|ميعاد)/.test(q)){
+      var accs = (state.accounts || []).filter(function(a){ return a && a.status !== "paused"; });
+      if(accs.length){
+        var platName = "";
+        try{
+          if(typeof platformInQuestion === "function"){
+            var pobj = platformInQuestion(q);
+            if(pobj && pobj.name) platName = norm(pobj.name);
+          }
+          if(!platName && typeof aiMatchService === "function") platName = norm(aiMatchService(q) || "");
+        }catch(e){}
+        var named = accs.filter(function(a){ return a.name && q.indexOf(norm(a.name)) >= 0; });
+        if(!named.length) named = accs.slice();
+        var byPlat = platName ? named.filter(function(a){
+          var an = norm(a.platformName || (typeof accountPlatformName === "function" ? accountPlatformName(a) : "") || "");
+          return an && (an.indexOf(platName) >= 0 || platName.indexOf(an) >= 0);
+        }) : named;
+        if(byPlat.length === 1){
+          var A = byPlat[0];
+          var dEnd = A.end ? Math.max(0, Math.round(((typeof parseDate === "function" ? parseDate(A.end) : new Date(A.end)) - (typeof parseDate === "function" ? parseDate((typeof todayStr === "function" ? todayStr() : A.end)) : new Date())) / 86400000)) : null;
+          var platA = A.platformName || (typeof accountPlatformName === "function" ? accountPlatformName(A) : "");
+          return "حساب " + A.name + " (" + platA + ") هيخلص " + fmt(A.end) +
+            (dEnd != null ? " (باقي " + dEnd + " يوم)" : "") + ".";
+        }
+        if(byPlat.length > 1){
+          return "فيه " + byPlat.length + " حساب باسم «" + (byPlat[0].name || "") + "» — على أنهي منصة؟ " +
+            byPlat.map(function(a){ return (a.platformName || accountPlatformName(a) || "") + " (هيخلص " + fmt(a.end) + ")"; }).join(" ولا ") + "؟";
+        }
+      }
+    }
+
     /* ٣و) «رقم فلان كام» */
     if(/^رقم\s+/.test(q) || /(رقم|تليفون|موبايل)\s+(\S+)\s+(كام|ايه|إيه)/.test(q)){
       var who = (q.match(/^رقم\s+(\S+)/) || q.match(/(?:رقم|تليفون|موبايل)\s+(\S+)/) || [])[1] || "";
