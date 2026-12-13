@@ -35,10 +35,13 @@ function financeSalesRows(){
     var name = cust ? cust.name : (s.customerName || "");
     var plat = subPlatformName(s);
     var hist = (s.history || []);
+    /* اشتراك ملغي: اللي اتدفع بيفضل دخل مسجل، والباقي مش مستحق
+       على العميل، عشان أرصدة العملاء والإجمالي يطلعوا نفس الحاجة. */
+    var cancelled = String(s.status || "") === "cancelled";
     if(!hist.length){
       if(s.start)
         rows.push({ kind:"sub", id:s.id, date:s.start, customer:name,
-          service:plat, amount:num(s.price), paid:num(s.paid),
+          service:plat, amount:(cancelled ? num(s.paid) : num(s.price)), paid:num(s.paid),
           cost:num(s.cost), notes:"" });
       return;
     }
@@ -46,7 +49,7 @@ function financeSalesRows(){
       if(String(h.type || "") === "دفع") return;
       rows.push({ kind:"sub", id:s.id + "-" + i, date:h.date || "",
         customer:name, service:plat + (h.type ? " · " + h.type : ""),
-        amount:num(h.price), paid:num(h.paid),
+        amount:(cancelled ? num(h.paid) : num(h.price)), paid:num(h.paid),
         cost:(h.cost != null ? num(h.cost) : num(s.cost)), notes:"" });
     });
   });
