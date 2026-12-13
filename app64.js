@@ -182,12 +182,57 @@
     var hasAdd = /(ضيف|اضف|اضيف|سجل|اشترك|مسجل|عميل|اشتراك)/.test(q);
     return hasPhone && hasAdd;
   }
+  /* «بيفكر…» عالقة (طلب موديل اتعلّق أو اتقطع) كانت بتقفل الإرسال:
+     أي رسالة جديدة بترفض وتفضل في خانة الكتابة. بنفكّها لو عدّى وقت
+     معقول من غير أي تحديث. */
+  function clearStuckThinking(){
+    try{
+      if(typeof chatMessages === "undefined" || !chatMessages) return;
+      var now = Date.now(), stale = false, think = [];
+      chatMessages.forEach(function(m){
+        if(m && m.thinking){
+          think.push(m);
+          if(!m.__t0) m.__t0 = now;
+          if(now - m.__t0 > 40000) stale = true;
+        }
+      });
+      if(!think.length){
+        if(typeof chatBusy !== "undefined" && chatBusy){
+          chatBusy = false;
+          if(typeof setChatBusy === "function") setChatBusy(false);
+        }
+        return;
+      }
+      if(!stale) return;
+      chatMessages = chatMessages.filter(function(m){
+        if(!m || !m.thinking) return true;
+        return String(m.text || "").trim() !== "" && String(m.text || "").indexOf("بيفكر") < 0;
+      });
+      if(typeof chatBusy !== "undefined") chatBusy = false;
+      if(typeof setChatBusy === "function") setChatBusy(false);
+      if(typeof renderChatMessages === "function") renderChatMessages();
+    }catch(e){}
+  }
+  window.__smClearStuck = clearStuckThinking;
+  /* لما app64 بيجاوب بنفسه، لازم يعمل نفس اللي sendChat الأصلي بيعمله:
+     يضيف رسالة المستخدم في الشات ويفضّي خانة الكتابة. */
+  function startUser(t){
+    try{
+      if(window.__smNoUserEcho) return;
+      chatMessages.push({ who:"user", text:String(t || "") });
+      var inp = document.getElementById("chatInput");
+      if(inp) inp.value = "";
+      if(typeof renderChatMessages === "function") renderChatMessages();
+    }catch(e){}
+  }
   window.sendChat = function(text){
+    try{ clearStuckThinking(); }catch(e){}
     try{
       var q = norm(text);
       /* نفي الإضافة: «مش عايز أضيف حاجة، بس قولي كام عميل عندي» —
          مينفعش يتعمل عميل من جملة فيها نفي. بنجاوب السؤال بس. */
       if(/(مش عايز|مش عاوز|مش محتاج|مش هضيف|مش هسجل|بلاش|متبلاش|مفيش داعي)\s*(أضيف|اضيف|تضيف|نسجل|تسجل|أسجل|اسجل)/.test(q)){
+        startUser(text);
         var negReply = "";
         if(/كام عميل|عدد العملاء|كام واحد/.test(q)){
           var nc = (state.customers || []).length;
@@ -202,6 +247,7 @@
       /* «عايز أمسح عميل» من غير اسم: نسأل عن الاسم محلياً بدل رسالة
          «محتاج البوت الذكي» — المسح نفسه بيتم ببطاقة تأكيد على الجهاز. */
       if(/^(عايز|عاوز|محتاج|ممكن|نفسي|خليني|عايزه)?\s*(امسح|احذف|احدف|شيل|الغي)\s*(عميل|اشتراك|مصروف|حساب|حاجه)?\s*$/.test(q)){
+        startUser(text);
         var dq = { who:"bot", text:"تحب أمسح مين؟ اكتب اسم العميل أو الاشتراك وأنا أطلعلك بطاقة تأكيد قبل أي مسح." };
         chatMessages.push(dq);
         if(typeof renderChatMessages === "function") renderChatMessages();
@@ -226,6 +272,7 @@
           return x.name && x.name.split(" ").length <= 4 && x.service && x.price != null;
         });
         if(good.length < 2 || good.length !== multi.length){
+          startUser(text);
           var mq = { who:"bot", text:"الرسالة فيها " + multi.length + " أرقام — أسجل كل عميل لوحده. أبدأ بمين؟ اكتب اسمه ورقمه." };
           chatMessages.push(mq);
           if(typeof renderChatMessages === "function") renderChatMessages();
@@ -238,6 +285,7 @@
           return;
         }
         if(good.length >= 2 && good.length === multi.length){
+          startUser(text);
           good.forEach(function(x){
             aiEmitAction({ type:"add_customer", name:x.name, phone:x.phone || "", force:longerVariant(x.name) });
             if(x.service && x.price != null){
@@ -255,6 +303,7 @@
       var f = parse(text);
       if(!f.name){
         if(f.service || f.months || f.paid != null){
+          startUser(text);
           try{
             aiPendingAdd = { fields:{ phone:f.phone || "", service:f.service,
               months:f.months || undefined, days:f.days || undefined,
@@ -273,6 +322,7 @@
       }
       /* عميل + اشتراك مع بعض */
       if(f.service || f.months || f.days || f.paid != null){
+        startUser(text);
         if(!f.service){
           aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:false });
           var m1 = { who:"bot", text:"تمام، " + f.name + " ضفته. الاشتراك على أنهي منصة؟" };
@@ -306,7 +356,8 @@
         return;
       }
       /* عميل بس */
-      aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:false });
+      startUser(text);
+      aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:longerVariant(f.name) });
       return;
     }catch(e){}
     return orig.apply(this, arguments);
