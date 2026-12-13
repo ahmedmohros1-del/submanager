@@ -248,7 +248,7 @@ const DIALOGUES = [
     { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
   ] },
   { id: 'T50', name: 'امسح آخر بيع', turns: [
-    { q: 'امسح آخر بيع', exp: 'text' },
+    { q: 'امسح آخر بيع', exp: 'card', act: 'cancel' },
     { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
   ] },
   { id: 'T51', name: 'إنهاء الكلام', turns: [
@@ -1300,6 +1300,23 @@ const DIALOGUES = [
   { id: 'T249', name: 'اشتريت والمبلغ الأول', turns: [
     { q: 'اشتريت بـ ١٥٠ بلاستيك', exp: 'card', act: 'confirm' },
     { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T250', name: 'تعديل مبلغ بيع', turns: [
+    { q: 'عدل بيع خالد لـ ٩٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T251', name: 'حذف آخر بيع', turns: [
+    { q: 'احذف آخر بيع', exp: 'card', act: 'cancel' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T252', name: 'حذف آخر بيع وتنفيذ', turns: [
+    { q: 'احذف آخر بيع', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
     { q: 'تمام', exp: 'text' }
   ] },
 ];
