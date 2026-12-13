@@ -2061,6 +2061,9 @@ function aiMergeAskAnswer(prev, answer){
 function aiTryLocalAction(text){
   var q = aiWordNumbers(normalizeChatText(text));
   if(!q) return false;
+  /* كلام أدب قبل الأمر: «لو سمحت عايز أسجل مصروف» = «عايز أسجل مصروف» */
+  var politeQ = q.replace(/^(لو سمحت|ممكن|معلش|من فضلك|بعد اذنك|بعد إذنك|لو تكرمت)\s+/, "");
+  if(politeQ && politeQ !== q && (aiTryLocalAction(politeQ) || aiCompoundAddRun(politeQ))) return true;
   /* «... لا خلاص ...»: آخر نية في الرسالة هي اللي تتنفذ */
   var selfFix = q.split(/(?:لا خلاص|لأ خلاص|لا بلاش|بلاش خلاص|لا كده)/);
   if(selfFix.length > 1){
