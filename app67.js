@@ -8,6 +8,8 @@
   window.__app67 = 1;
   var chain = window.sendChat;
   if(typeof chain !== "function") return;
+  /* ذاكرة آخر قائمة في الشات (عناصرها وعدد اللي اتقال منها) */
+  var listState = null;
   function norm(t){
     try{ return (typeof normalizeChatText === "function") ? normalizeChatText(String(t||"")) : String(t||""); }
     catch(e){ return String(t||""); }
@@ -81,6 +83,27 @@
       }catch(e){}
     }
 
+    /* ٣هـ) «وبعده؟» بعد قائمة: العنصر اللي بعد اللي اتقال */
+    if(/^(و?\s*(بعده|بعدها|اللي بعده|اللي بعدها|وطب اللي بعده|وطب بعده|والباقي|وكمان)(\s|\?|؟|$))/.test(q)){
+      var lst = listState;
+      if(lst && lst.items && lst.items.length){
+        if(lst.shown < lst.items.length){
+          var item = lst.items[lst.shown];
+          lst.shown++;
+          /* مفيش تكرار لنفس العنصر حتى لو الحالة اتعادت */
+          while(lst.lastItem === item && lst.shown < lst.items.length){
+            item = lst.items[lst.shown];
+            lst.shown++;
+          }
+          if(lst.lastItem === item) return "مفيش عناصر تانية في آخر قائمة (" + lst.items.length + " عنصر).";
+          lst.lastItem = item;
+          return item + "\n(باقي " + (lst.items.length - lst.shown) + " من " + lst.items.length + ")";
+        }
+        return "مفيش عناصر تانية في آخر قائمة (" + lst.items.length + " عنصر).";
+      }
+      return "مفيش قائمة قبلها أرد منها. اسألني «مين عليه فلوس» أو «اللي هيخلص قريب».";
+    }
+
     /* ٣د) «نفذتها؟» — حالة البطاقة الأخيرة من الشات نفسه */
     if(/(نفذت|نفّذت|اتنفذ|اتنفّذ|تم التنفيذ|عملتها|نفذتها ولا لا)/.test(q)){
       try{
@@ -134,6 +157,18 @@
         return;
       }
     }catch(e){}
-    return chain.apply(this, arguments);
+    var r = chain.apply(this, arguments);
+    try{
+      var lastBot = null;
+      for(var bi = chatMessages.length - 1; bi >= 0; bi--){
+        var mm = chatMessages[bi];
+        if(mm && mm.who === "bot" && !mm.thinking && !mm.action){ lastBot = mm; break; }
+      }
+      if(lastBot){
+        var lines = String(lastBot.text || "").split("\n").filter(function(l){ return /^•/.test(l.trim()); });
+        listState = (lines.length >= 2) ? { items: lines, shown: Math.min(2, lines.length) } : null;
+      }
+    }catch(e){}
+    return r;
   };
 })();
