@@ -610,8 +610,32 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
       placeholder.text = "النت مش واصل للبوت (0)، فجاوبتك من الجهاز:\n" + fb.text();
     else if(kind === "empty")
       placeholder.text = "معرفتش أجاوب على ده، جرّب تسأل بطريقة تانية." + fb.suffix();
-    else
-      placeholder.text = groqErrorText(status, aiLastErrorBody) + fb.suffix();
+    else {
+      /* خطأ من المزوّد (حصة/مفتاح/نموذج): لازم جواب الجهاز يظهر مع سبب
+         الخطأ، مش سبب الخطأ لوحده على سؤال بيانات. */
+      var errLocal = "";
+      try{ errLocal = String(fb.text() || ""); }catch(e){ errLocal = ""; }
+      /* لو الاحتياطي رجع فاضي، بنسأل المحلي مباشرة بنفس السؤال */
+      if(!errLocal || errLocal.replace(/[\s.…]/g, "").length <= 4){
+        try{
+          var qNow = "";
+          for(var qi = chatMessages.length - 1; qi >= 0; qi--){
+            var qm = chatMessages[qi];
+            if(qm && qm.who === "user" && !qm.thinking){ qNow = String(qm.text || ""); break; }
+          }
+          if(qNow && typeof answerQuestion === "function"){
+            var direct = String(answerQuestion(qNow) || "");
+            var isHelp2 = typeof HELP_REPLIES !== "undefined" &&
+              HELP_REPLIES.indexOf(direct.trim()) >= 0;
+            if(direct && !isHelp2) errLocal = direct;
+          }
+        }catch(e){}
+      }
+      var errHead = groqErrorText(status, aiLastErrorBody);
+      placeholder.text = (errLocal && errLocal.replace(/[\s.…]/g, "").length > 4)
+        ? errHead + "\nفجاوبتك من الجهاز:\n" + errLocal
+        : errHead + fb.suffix();
+    }
     finishAiReply(placeholder, snap);
   }
   var correctiveTried = false;
@@ -2221,4 +2245,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-                      }
+     }
