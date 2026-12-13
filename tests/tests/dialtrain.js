@@ -1774,6 +1774,18 @@ const DIALOGUES = [
     { q: 'الغي اشتراكها', exp: 'card', act: 'confirm' },
     { q: 'كام اشتراك شغال', exp: 'num:activeSubs' }
   ] },
+  { id: 'T338', name: 'أسئلة عادية عن العملاء والمدفوعات', turns: [
+    { q: 'كام عميل عندي على نتفليكس', exp: 'text' },
+    { q: 'مين دفع آخر واحد', exp: 'text' },
+    { q: 'الاشتراكات اللي لسه مدفوعة', exp: 'text' },
+    { q: 'كام فلوس دخلت النهاردة', exp: 'text' }
+  ] },
+  { id: 'T339', name: 'عميل دفع كل اللي عليه', turns: [
+    { q: 'خالد دفع كل اللي عليه', exp: 'card', act: 'confirm' },
+    { q: 'فاضل على خالد كام', exp: 'num:owedKhaled' },
+    { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
