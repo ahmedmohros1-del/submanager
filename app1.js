@@ -1129,6 +1129,23 @@ function customerDebtAnswer(cust){
     (owedSub && owedSale ? " (" + money(owedSub) + " اشتراكات و" + money(owedSale) + " مبيعات)" :
      owedSale ? " (باقي مبيعات)" : "") + ".";
 }
+function customerPaidAnswer(cust){
+  if(!cust) return "";
+  var billed = 0, paid = 0;
+  (state.subscriptions || []).forEach(function(s){
+    if(s.customerId !== cust.id || String(s.status || "") === "cancelled") return;
+    billed += num(s.price); paid += num(s.paid);
+  });
+  try{
+    (state.sales || []).forEach(function(x){
+      if(normalizeChatText(x.customerName || "") !== normalizeChatText(cust.name)) return;
+      billed += num(x.amount); paid += num(x.paid);
+    });
+  }catch(e){}
+  var rest = Math.max(0, billed - paid);
+  return cust.name + " دفع " + money(paid) + " من " + money(billed) +
+    (rest > 0 ? "، وفاضل عليه " + money(rest) + "." : "، ودافع كل حاجة ✅");
+}
 function customerAnswer(c){
   var subs = state.subscriptions.filter(function(s){ return s.customerId === c.id; })
     .sort(function(a,b){ return a.end < b.end ? -1 : 1; });
@@ -1845,10 +1862,15 @@ function answerQuestion(raw){
   }
   if(justName && prevUserMoney){
     var jc = customersInQuestion(justName[1]);
-    if(jc.length === 1) return customerDebtAnswer(jc[0]);
+    if(jc.length === 1){
+      rememberCtx({ intent:"debt", customerId:jc[0].id });
+      return customerDebtAnswer(jc[0]);
+    }
   }
-  if(!matched.length &&
-     /(^|\s)(منه|منها|منهم|عنه|عنها|عليه|عليها|ليه|ليها)(\s|$)/.test(q)){
+  var pronounMoney = /(^|\s)(منه|منها|منهم|عنه|عنها|عليه|عليها|ليه|ليها)(\s|$)/.test(q) ||
+    (/(^|\s)(هو|هي|هما)(\s|$)/.test(q) &&
+     /(دفع|دفعت|سدد|عليه|باقي|فاضل|متبقي)/.test(q));
+  if(!matched.length && pronounMoney){
     var pCust = (chatCtx && chatCtx.customerId) ? findCustomer(chatCtx.customerId) : null;
     /* مفيش سياق محفوظ؟ آخر عميل اتذكر في الكلام اللي فات */
     if(!pCust && typeof chatMessages !== "undefined"){
@@ -1861,12 +1883,21 @@ function answerQuestion(raw){
     }
     if(pCust){
       matched = [pCust];
+      rememberCtx({ intent:"customer", customerId:pCust.id });
+      /* «دفع كام؟» بالضمير: المدفوع من السجلات، مش عدد العملاء */
+      if(/(كام|قد ايه|قدايه|اد ايه|مبلغ)/.test(q) &&
+         /(دفع|دفعت|سدد|سددت)/.test(q) &&
+         !/(باقي|فاضل|متبقي|متبقى)/.test(q) &&
+         !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ|ساعه|ساعة)/.test(q))
+        return customerPaidAnswer(pCust);
       /* سؤال عن الرصيد بالضمير: بنجاوب من نفس مكان الرصيد على طول،
          عشان مسار المتابعة مبيخطفش السؤال. */
       if(/(كام|قد ايه|قدايه|اد ايه|مبلغ)/.test(q) &&
          /(باقي|فاضل|متبقي|متبقى|عليه|عليها|دفع)/.test(q) &&
-         !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ|ساعه|ساعة)/.test(q))
+         !/(يوم|ايام|أيام|هيخلص|ينتهي|تنتهي|امتى|امتي|تاريخ|ساعه|ساعة)/.test(q)){
+        rememberCtx({ intent:"debt", customerId:pCust.id });
         return customerDebtAnswer(pCust);
+      }
     }
   }
   var range = parseChatDate(q);
@@ -2169,4 +2200,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-                                                                              }
+         }
