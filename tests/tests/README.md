@@ -23,6 +23,10 @@ They drive the real app in headless Chrome against a local mock of the AI provid
   collections, top debtor, a price. Every number in each answer must equal a value computed here from the
   seeded rows — the runner never calls `financeTotals`, so a bug in the totals shows up too. A number in a
   reply that traces to no stored record fails the case.
+- `settingsrun.js` — settings point by point: every field present, auto-lock and country code saved and
+  surviving a reload, the bot's provider/keys/models saved with key fields masked, deleting one key leaving
+  the other, the running build version shown, and a plan edit reaching the subscription without touching the
+  customer's agreed price.
 - `dialtrain.js` — 78 realistic multi-turn dialogues (225 turns): greeting, order, correction, follow-up on what
   was just recorded, subject change and return. Every turn is judged as a person would (a card of the right
   type, a question, a number equal to the store, or a sensible sentence) and cards are confirmed or cancelled
@@ -85,6 +89,7 @@ to run the same cases against production.
 | numrun (numbers traced to the store) | 20 | 20 pass |
 | caserun (training log + export) | 6 | 6 pass |
 | dialtrain (multi-turn dialogues) | 225 turns | 225 pass |
+| settingsrun (settings point by point) | 7 | 7 pass |
 
 ### تكلفة الاشتراكات rule (owner's decision, Dec 12)
 
