@@ -1786,6 +1786,19 @@ const DIALOGUES = [
     { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T340', name: 'أسئلة عادية عن المدفوع والمصروف', turns: [
+    { q: 'كام عميل لسه مدفعش', exp: 'text' },
+    { q: 'الاشتراكات اللي على شاهد', exp: 'text' },
+    { q: 'مين دفع آخر مرتين', exp: 'text' },
+    { q: 'كام مصروف الشهر ده', exp: 'num:expensesMonth' }
+  ] },
+  { id: 'T341', name: 'تعديل مصروف ودفعة ومسح بيع', turns: [
+    { q: 'عدل مصروف الإعلانات لـ ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'خالد دفع ١٠٠', exp: 'card', act: 'confirm' },
+    { q: 'امسح آخر بيع', exp: 'card', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
