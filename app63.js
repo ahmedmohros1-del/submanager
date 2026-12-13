@@ -69,12 +69,19 @@
     }
 
     /* ٤) «فلان دفع كام» لعميل معروف: من بياناته حتى لو صفر */
-    var dm = q.match(/^([^\s]{2,20})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
+    /* «العميل أحمد دفع كام» / «أحمد محمد دفع كام» / «خالد دفع كام» */
+    var dm = q.match(/^(?:العميل|العميله|الاستاذ|المهندس|مدام|مستر|المهندسه)?\s*([\u0600-\u06FF\w]{2,20}(?:\s+[\u0600-\u06FF\w]{2,20}){0,2})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
     if(dm && typeof customerPaidAnswer === "function"){
       var cname = dm[1];
-      var cust = (state.customers || []).filter(function(c){
-        return norm(c.name) === norm(cname) || norm(c.name).indexOf(norm(cname)) === 0;
-      })[0];
+      var words = norm(cname).split(" ");
+      var cust = null;
+      for(var wi = words.length; wi >= 1 && !cust; wi--){
+        var tryName = words.slice(0, wi).join(" ");
+        cust = (state.customers || []).filter(function(c){
+          return norm(c.name) === tryName || norm(c.name).indexOf(tryName) === 0;
+        })[0];
+      }
+      cname = cust ? cust.name : cname;
       if(cust) return customerPaidAnswer(cust);
       return "مفيش عميل عندي اسمه «" + cname + "». تحب أشوفلك قايمة العملاء؟";
     }
