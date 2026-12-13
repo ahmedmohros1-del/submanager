@@ -433,6 +433,20 @@ function prepareChatAction(a){
   if(type === "delete_sale"){
     var delService = actionText(a.service, 120);
     var delCust = actionText(a.customer, 120);
+    if(actionBool(a.latest, false) && !delService && !delCust){
+      var allSales = (state.sales || []).slice().sort(function(x, y){
+        return (y.date || "") < (x.date || "") ? -1 : 1;
+      });
+      if(!allSales.length) return actionQuestion("مفيش مبيعات مسجلة أمسحها.");
+      var lastSale = allSales[0];
+      return { ok:true, danger:true, confirmLabel:"امسح",
+        action:{ type:type, saleId:lastSale.id, prevAmount:num(lastSale.amount),
+          prevPaid:num(lastSale.paid) },
+        summary:"أمسح آخر بيع؟\nالخدمة: " + (lastSale.service || "") +
+          (lastSale.customerName ? "\nالعميل: " + lastSale.customerName : "") +
+          "\nالمبلغ: " + money(lastSale.amount) +
+          "\nالتاريخ: " + fmtDate(lastSale.date) };
+    }
     var delCands = (state.sales || []).filter(function(x){
       if(delService){
         var ns = normalizeChatText(delService), xs = normalizeChatText(x.service || "");
@@ -457,6 +471,29 @@ function prepareChatAction(a){
         (delSale.customerName ? "\nالعميل: " + delSale.customerName : "") +
         "\nالمبلغ: " + money(delSale.amount) +
         "\nالتاريخ: " + fmtDate(delSale.date) };
+  }
+  if(type === "edit_sale"){
+    var edSaleCust = actionText(a.customer, 120);
+    var edSaleSvc = actionText(a.service, 120);
+    var edSaleAmt = num(a.amount);
+    var edSaleCands = (state.sales || []).filter(function(x){
+      if(edSaleCust && normalizeChatText(x.customerName || "") !== normalizeChatText(edSaleCust)) return false;
+      if(edSaleSvc){
+        var ns = normalizeChatText(edSaleSvc), xs = normalizeChatText(x.service || "");
+        if(xs.indexOf(ns) < 0 && ns.indexOf(xs) < 0) return false;
+      }
+      return true;
+    }).sort(function(x, y){ return (y.date || "") < (x.date || "") ? -1 : 1; });
+    if(!edSaleCands.length)
+      return actionQuestion("مفيش بيع مسجل بالوصف ده. تحب أقولك آخر المبيعات؟");
+    if(!edSaleAmt) return actionQuestion("المبلغ الجديد كام؟");
+    var edSale = edSaleCands[0];
+    return { ok:true, action:{ type:"edit_sale", saleId:edSale.id,
+        customer:edSale.customerName || "", service:edSale.service || "",
+        amount:edSaleAmt, prevAmount:num(edSale.amount), date:edSale.date },
+      summary:"أعدّل البيع ده؟\nالخدمة: " + (edSale.service || "") +
+        (edSale.customerName ? "\nالعميل: " + edSale.customerName : "") +
+        "\nمن " + money(edSale.amount) + " لـ " + money(edSaleAmt) };
   }
   if(type === "delete_expense"){
     var delExpTitle = normalizeChatText(actionText(a.title));
@@ -1300,6 +1337,16 @@ function executeChatAction(action){
     state.expenses = state.expenses.filter(function(e){ return e.id !== action.expenseId; });
     return "اتمسح مصروف " + (goneExp.title || "") + " ✅";
   }
+  if(action.type === "edit_sale"){
+    var edSaleNow = (state.sales || []).filter(function(x){ return x.id === action.saleId; })[0];
+    if(!edSaleNow) throw new Error("البيع ده مش موجود دلوقتي، اطلب التعديل تاني.");
+    if(num(edSaleNow.amount) !== num(action.prevAmount))
+      throw new Error("البيع ده اتغيّر من ساعة ما البطاقة ظهرت، فمنفّذتش حاجة. اطلب التعديل تاني.");
+    edSaleNow.amount = num(action.amount);
+    return "اتعدّل بيع " + (edSaleNow.service || "") +
+      (edSaleNow.customerName ? " لـ " + edSaleNow.customerName : "") +
+      " لـ " + money(edSaleNow.amount) + " ✅";
+  }
   if(action.type === "edit_expense"){
     var edExpNow = (state.expenses || []).filter(function(e){ return e.id === action.expenseId; })[0];
     if(!edExpNow) throw new Error("المصروف ده مش موجود دلوقتي، اطلب التعديل تاني.");
@@ -2034,4 +2081,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-  }
+       }
