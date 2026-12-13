@@ -10,6 +10,7 @@
   if(typeof chain !== "function") return;
   /* ذاكرة آخر قائمة في الشات (عناصرها وعدد اللي اتقال منها) */
   var listState = null;
+  var comboActions = [];
   window.__smListState = function(){ return listState; };
   function norm(t){
     try{ return (typeof normalizeChatText === "function") ? normalizeChatText(String(t||"")) : String(t||""); }
@@ -26,10 +27,93 @@
     if(/^(السلام عليكم|سلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|اهلا|أهلا|هاي|هلا)(\s|$)/.test(q) ||
        /^(السلام عليكم ورحمه الله وبركاته|السلام عليكم ورحمة الله وبركاته)$/.test(q))
       return "وعليكم السلام ورحمة الله وبركاته يا أحمد 🙌 تحب أعمل إيه؟";
-    if(/^(تمام|ماشي|اوك|أوك|أوكي|اوكي|حاضر|خلاص)(\s|$)/.test(q) && q.split(" ").length <= 3)
+    /* «تمام» لوحدها بس — «تمام سجّل الدفعة» أمر مش تأكيد */
+    if(/^(تمام|ماشي|اوك|أوك|أوكي|اوكي|حاضر|خلاص|تم)\s*[.!✅]*$/.test(q))
       return "تمام ✅ لو محتاج حاجة أنا هنا.";
     if(/^(شكرا|شكراً|متشكر|تسلم|ربنا يكرمك)(\s|$)/.test(q) && q.split(" ").length <= 3)
       return "العفو يا أحمد 🙌";
+
+    /* ١ج) رسالة فيها أكتر من طلب: مصروف + بيع + سؤال في الآخر.
+       قبل كده كانت بتاخد أول رقم كأنه المبلغ وتسأل «السعر كام؟» أو «المدة قد إيه؟»
+       وتسيب الطلب كله من غير تنفيذ. */
+    var hasExp = /(مصروف|مصاريف)/.test(q);
+    var hasSale = /(^|\s)بيع(\s|$)|بيعه(\s|$)/.test(q);
+    var hasAsk = /(كام|مين|قد ايه|قدايه|ايه رايك|ازاي)/.test(q);
+    if(hasExp && /\d/.test(q) && (hasSale || (hasAsk && q.split(" ").length > 5))){
+      var expM = q.match(/(?:مصروف|مصاريف)\s+(?:ال)?([\u0600-\u06FF]{2,20})?\s*(\d{1,6})(?!\d)/);
+      var expTitle = "", expAmt = null;
+      if(expM){
+        expAmt = parseInt(expM[2], 10);
+        var rawTitle = (expM[1] || "").replace(/^(و|ثم|بعدين|وكمان)$/, "");
+        expTitle = rawTitle || "مصروف";
+        try{
+          var canon = (typeof aiMatchService === "function") ? aiMatchService(rawTitle) : "";
+          if(canon) expTitle = canon;
+        }catch(e){}
+      }
+      var saleCust = "", saleSvc = "", saleAmt = null;
+      if(hasSale){
+        var seg = q.match(/بيع\s+([^\d]{1,60}?)\s*(\d{1,6})(?!\d)/);
+        if(seg){
+          saleAmt = parseInt(seg[2], 10);
+          var toks = seg[1].split(/\s+/).filter(function(w){ return w && !/^(و|ضيف|اضف|أضف|سجل|سجللي|كمان|وكمان)$/.test(w); });
+          var custToks = [], svcToks = [];
+          toks.forEach(function(w, i){
+            if(i === 0 && /^ل./.test(w)) custToks.push(w.replace(/^ل/, ""));
+            else svcToks.push(w);
+          });
+          saleCust = custToks.join(" ").trim();
+          saleSvc = svcToks.join(" ").trim();
+          try{
+            var canonSvc = (typeof aiMatchService === "function") ? aiMatchService(saleSvc || saleCust) : "";
+            if(canonSvc) saleSvc = canonSvc;
+          }catch(e){}
+          if(!saleSvc) saleSvc = saleCust;
+        }
+      }
+      if(expAmt != null || saleAmt != null){
+        var asked = "";
+        var qm = q.match(/(?:و)?(?:قولي|قوللي|قولى)\s+(.+)$/);
+        if(qm) asked = qm[1];
+        else {
+          var qm2 = q.match(/((?:و)?(?:كام|مين|قد ايه|قدايه)\s.+)$/);
+          if(qm2) asked = qm2[1];
+        }
+        asked = String(asked || "").replace(/^(و)/, "").trim();
+        var ans = "";
+        if(asked){
+          if(/(مكسبي|ربحي|كسبت|كسبان|صافي|الربح)/.test(asked)){
+            try{
+              var t0x = (typeof todayStr === "function") ? todayStr() : "";
+              var ftx = (typeof financeTotals === "function") ? financeTotals({ from:t0x, to:t0x, label:"النهاردة" }) : null;
+              if(ftx){
+                var base = +ftx.profit || 0;
+                var proj = base + (saleAmt || 0) - (expAmt || 0);
+                ans = "مكسبك النهارده دلوقتي " + money(base) + "، وبعد ما أسجلهم هيبقى " + money(proj) + ".";
+              }
+            }catch(e){}
+          } else if(/(كام عميل|عدد العملاء|عملائي)/.test(asked)){
+            var cn = customers().length;
+            ans = "عندك " + cn + (cn === 1 ? " عميل." : (cn === 2 ? " عميلين." : " عملاء."));
+          }
+          if(!ans){
+            try{ ans = answer(asked) || ""; }catch(e){ ans = ""; }
+          }
+        }
+        var items = [];
+        if(expAmt != null) items.push("مصروف «" + expTitle + "» " + money(expAmt));
+        if(saleAmt != null) items.push("بيع لـ" + (saleCust || "العميل") + " على " + saleSvc + " بـ " + money(saleAmt));
+        var head = "هسجل " + items.join(" و") + ".";
+        comboActions = [];
+        if(expAmt != null) comboActions.push({ type:"add_expense", title:expTitle, amount:expAmt });
+        if(saleAmt != null){
+          var sAct = { type:"add_sale", service:saleSvc, amount:saleAmt, paidAmount:0 };
+          if(saleCust) sAct.customer = saleCust;
+          comboActions.push(sAct);
+        }
+        return head + (ans ? "\n" + ans : "") + "\nأكد تحت وأنا أسجلهم على طول.";
+      }
+    }
 
     /* ٣) نفي: «كام عميل مش هيخلص بكره» */
     if(/(مش|مش هيخلص|مش هتخلص|لا)/.test(q) && /(هيخلص|هتخلص|ينتهي|تنتهي)/.test(q) &&
@@ -85,7 +169,7 @@
     }
 
     /* ٣هـ) «وبعده؟» بعد قائمة: العنصر اللي بعد اللي اتقال */
-    if(/^(و?\s*(بعده|بعدها|اللي بعده|اللي بعدها|وطب اللي بعده|وطب بعده|والباقي|وكمان)(\s|\?|؟|$))/.test(q)){
+    if(/^(و?\s*(بعده|بعدها|اللي بعده|اللي بعدها|وطب اللي بعده|وطب بعده)(\s|\?|؟|$))/.test(q)){
       var lst = listState;
       if(lst && lst.items && lst.items.length){
         if(lst.shown < lst.items.length){
@@ -106,7 +190,8 @@
     }
 
     /* ٣د) «نفذتها؟» — حالة البطاقة الأخيرة من الشات نفسه */
-    if(/(نفذت|نفّذت|اتنفذ|اتنفّذ|تم التنفيذ|عملتها|نفذتها ولا لا)/.test(q)){
+    if(/(نفذت|نفّذت|اتنفذ|اتنفّذ|تم التنفيذ|نفذتها ولا لا)/.test(q) ||
+       (/عملتها/.test(q) && q.split(" ").length <= 4 && !/كام|بيع|مبيعات|مصروف/.test(q))){
       try{
         var lastCard = null;
         for(var ci = chatMessages.length - 1; ci >= 0; ci--){
@@ -118,6 +203,24 @@
         if(lastCard.actionState === "cancelled") return "لأ، «" + what + "» اتلغت.";
         return "لسه مستنية تأكيدك — «" + what + "». دوس تنفيذ أو إلغاء.";
       }catch(e){}
+    }
+
+    /* ٣م) «إيه اللي محتاج أجدد» */
+    if(/(محتاج|لازم|عايز)\s*(اجدد|أجدد|جدد|نجدد)/.test(q) || /(ايه|إيه)\s*(اللي|اللى)\s*(محتاج|لازم)\s*(اجدد|أجدد)/.test(q)){
+      var td0 = (typeof todayStr === "function") ? todayStr() : "";
+      var need = (state.subscriptions || []).filter(function(x){
+        if(!x || !x.end || String(x.status||"") === "cancelled") return false;
+        var d = (typeof diffDays === "function") ? diffDays(td0, x.end) : 0;
+        return d <= 7;
+      }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+      if(!need.length) return "مفيش اشتراك محتاج تجديد دلوقتي (مفيش حاجة خلصت أو هتخلص في 7 أيام).";
+      return "محتاج تجدد " + need.length + ":\n" + need.map(function(x){
+        var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+        var d2 = (typeof diffDays === "function") ? diffDays(td0, x.end) : 0;
+        return "• " + ((c && c.name) || "عميل") + " — " + ((typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك") +
+          " — " + (d2 < 0 ? "خلص من " + Math.abs(d2) + " يوم" : (d2 === 0 ? "بيخلص النهاردة" : "فاضل " + d2 + " يوم")) +
+          " (" + fmt(x.end) + ")";
+      }).join("\n");
     }
 
     /* ٣ل) «حساب فلان على منصة هيخلص امتى» — الحساب الرئيسي مش اشتراك العميل،
@@ -263,6 +366,31 @@
     return "";
   }
   window.sendChat = function(text){
+    /* «طب نفّذ اللي قلت عليه» بعد ما ظهرت البطاقات: تأكيد كل المعلّق */
+    try{
+      var rawT = String(text || "");
+      var qq = norm(rawT).replace(/\s+/g, " ").trim();
+      if(/^(طب |طيب |تمام |ماشي |ايوه |أيوه )?(نفذ|نفّذ|أكد|اكد|وافق|اعملهم|اعملها|سجلهم)\s*(اللي|كل اللي|اللي قلت( عليه| عليها)?|البطاقات|البطاقتين|كله|دلوقتي|البطاقة|البطاقه)?\s*[.!]?$/.test(qq)){
+        var pend = [];
+        for(var pi = chatMessages.length - 1; pi >= 0; pi--){
+          var pm = chatMessages[pi];
+          if(pm && pm.action && pm.actionState === "pending") pend.push(pm);
+        }
+        if(pend.length){
+          chatMessages.push({ who:"user", text:rawT });
+          var inp0 = document.getElementById("chatInput"); if(inp0) inp0.value = "";
+          var done = 0;
+          pend.reverse().forEach(function(pm){
+            try{ if(typeof confirmChatAction === "function"){ confirmChatAction(pm.actionId); done++; } }catch(e){}
+          });
+          var okMsg = done ? "تمام، سجلت " + done + (done === 1 ? " حاجة" : " حاجات") + " ✅" : "مش قدرت أنفّذ، جرّب من البطاقة نفسها.";
+          if(typeof aiSayBot === "function") aiSayBot(okMsg, "local");
+          else chatMessages.push({ who:"bot", text:okMsg, source:"local" });
+          if(typeof renderChatMessages === "function") renderChatMessages();
+          return;
+        }
+      }
+    }catch(e){}
     try{
       var a = answer(text);
       if(a){
@@ -272,6 +400,13 @@
         if(typeof aiSayBot === "function") aiSayBot(a, "local");
         else { chatMessages.push({ who:"bot", text:a, source:"local" }); }
         if(typeof renderChatMessages === "function") renderChatMessages();
+        if(comboActions.length){
+          var acts = comboActions.slice();
+          comboActions = [];
+          acts.forEach(function(act){
+            try{ if(typeof aiEmitAction === "function") aiEmitAction(act); }catch(e){}
+          });
+        }
         return;
       }
     }catch(e){}
