@@ -1615,6 +1615,12 @@ const DIALOGUES = [
     { q: 'ينفع أشتغل من غير نت', exp: 'text' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T312', name: 'تصحيح مبلغ بعد البيع', turns: [
+    { q: 'سجل بيع ٥٠٠ شاهد لخالد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'لا خليها ٦٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] }
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
