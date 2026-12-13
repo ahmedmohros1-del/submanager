@@ -1597,6 +1597,24 @@ const DIALOGUES = [
     { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T308', name: 'أسئلة عادية عن الشغل', turns: [
+    { q: 'ازاي أضيف عميل جديد', exp: 'text' },
+    { q: 'وكام عميل عندي دلوقتي', exp: 'num:customers' },
+    { q: 'الاشتراك بتاع نتفليكس بكام', exp: 'text' },
+    { q: 'تمام شكراً', exp: 'text' }
+  ] },
+  { id: 'T309', name: 'تلات بيعات في جملة', turns: [
+    { q: 'سجل بيع ٣٠٠ شاهد لخالد وسجل بيع ٤٠٠ شاهد لمحمود وسجل بيع ٢٠٠ شاهد لسارة', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'مين أكتر واحد عليه فلوس', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T310', name: 'أسئلة عن التطبيق نفسه', turns: [
+    { q: 'ازاي أعمل باك أب للبيانات', exp: 'text' },
+    { q: 'النسخة كام', exp: 'text' },
+    { q: 'ينفع أشتغل من غير نت', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
