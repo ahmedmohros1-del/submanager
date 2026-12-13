@@ -2088,6 +2088,12 @@ function aiTryLocalAction(text){
   /* كلام أدب قبل الأمر: «لو سمحت عايز أسجل مصروف» = «عايز أسجل مصروف» */
   var politeQ = q.replace(/^(لو سمحت|ممكن|معلش|من فضلك|بعد اذنك|بعد إذنك|لو تكرمت)\s+/, "");
   if(politeQ && politeQ !== q && (aiTryLocalAction(politeQ) || aiCompoundAddRun(politeQ))) return true;
+  /* «لا مش بقالة سجل ٣٠٠ مواصلات»: الأمر اللي بعد النفي هو المطلوب */
+  var negCmdIdx = q.search(/(^|\s)(سجل|ضيف|اضف|أضف|امسح|احذف|عدل|خد|بعت|بيع)(\s|$)/);
+  if(negCmdIdx > 0 && /(^|\s)(لا|لأ)\s+مش(\s|$)/.test(q.slice(0, negCmdIdx))){
+    var negTail = q.slice(negCmdIdx).trim();
+    if(/\d/.test(negTail) && (aiTryLocalAction(negTail) || aiCompoundAddRun(negTail))) return true;
+  }
   /* «... لا خلاص ...»: آخر نية في الرسالة هي اللي تتنفذ */
   var selfFix = q.split(/(?:لا خلاص|لأ خلاص|لا بلاش|بلاش خلاص|لا كده)/);
   if(selfFix.length > 1){
@@ -2454,6 +2460,9 @@ function aiTryLocalAction(text){
 
   /* «كام صرفت؟» و«لو صرفت ١٠٠» أسئلة، مش تسجيل مصروف */
   var expAsk = /(كام|قد\s*ايه|اد\s*ايه)/.test(q) || /(^|\s)(لو|اذا)(\s|$)/.test(q);
+  /* «سجل ٣٠٠ مواصلات» مصروف كمان، حتى من غير كلمة «مصروف» */
+  var expVerb = /(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) ||
+    (/(^|\s)(سجل|ضيف|اضف)(\s|$)/.test(q) && expenseWord);
   /* مصروف من غير مبلغ: نسأل عن المبلغ بدل ما ندي ملخص فلوس */
   if(/(^|\s)(صرفت|مصروف|مصاريف)(\s|$)/.test(q) && !known && !/(\d)/.test(q) && !expAsk){
     chatMessages.push({ who:"bot", text:"المصروف بكام؟" });
@@ -2461,7 +2470,7 @@ function aiTryLocalAction(text){
     return true;
   }
   /* مصروف: صرفت 60 على نت / سجل مصروف اعلانات 150 */
-  if(/(^|\s)(صرفت|مصروف|دفعت|مصاريف)(\s|$)/.test(q) && !known && !expAsk){
+  if(expVerb && !known && !expAsk){
     var eAmt = q.match(/(\d{1,6})/);
     if(eAmt){
       var title = q.replace(/\d+/g, " ")
