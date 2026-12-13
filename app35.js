@@ -2,6 +2,12 @@
    «مش فاضي»، نصيحة شغل، والعميل اللي مش بيرد. قبل كده كان بيرد بقائمة
    قدرات، وده مش كلام حد بيقوله لحد. */
 (function(){
+  if(typeof document !== "undefined" && !window.__app36){
+    window.__app36 = 1;
+    var sc = document.createElement("script");
+    sc.src = "app36.js"; sc.async = false;
+    document.head.appendChild(sc);
+  }
   if(typeof window === "undefined") return;
   var orig = window.sendChat;
   if(typeof orig !== "function") return;
@@ -26,9 +32,11 @@
       return "ابعتله رسالة واحدة قصيرة وواضحة، واستنى يومين. لو مردّش، سجّل ملاحظة عليه وكمّل شغلك بدل ما تعلّق عليه.";
     return "";
   }
+
   window.sendChat = function(text){
     try{
-      var out = reply(norm(text));
+      var q = norm(text);
+      var out = reply(q);
       if(out){ say(out); return; }
     }catch(e){}
     return orig.apply(this, arguments);
