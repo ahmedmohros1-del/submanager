@@ -2133,6 +2133,26 @@ function aiTryLocalAction(text){
       }
     }
   }
+  /* تصحيح بطاقة اتلغت لعميل تاني: «لا استنى، خليها لسارة» */
+  var corrCust = q.match(/^(?:لا|لأ)?\s*(?:استني|استنى|استنه)?\s*(?:خليها|خليه|خليهم)\s+ل(?:لعميل\s+)?(\S+)$/);
+  if(corrCust){
+    var ccList = customersInQuestion(corrCust[1]);
+    var lastC = null;
+    for(var lc = chatMessages.length - 1; lc >= 0; lc--){
+      var lcm = chatMessages[lc];
+      if(lcm && lcm.action && lcm.actionState === "cancelled" && lcm.rawAction){ lastC = lcm; break; }
+    }
+    if(ccList.length === 1 && lastC){
+      var moved = JSON.parse(JSON.stringify(lastC.rawAction));
+      moved.customer = ccList[0].name;
+      if(moved.createCustomer) delete moved.createCustomer;
+      var mm3 = { who:"bot", text:"" };
+      chatMessages.push(mm3);
+      processBotReply(mm3, "[[ACTION]]" + JSON.stringify(moved) + "[[/ACTION]]");
+      renderChatMessages();
+      return true;
+    }
+  }
   /* تصحيح بطاقة اتلغت: «لا خليها ٤٥٠» يرجّع نفس البطاقة بالمبلغ الجديد */
   var corr = q.match(/^(?:لا|لأ|لاء)?\s*(?:خليها|خليه|خليهم|خلي|خليها)\s*(\d{2,6})$/);
   if(corr){
