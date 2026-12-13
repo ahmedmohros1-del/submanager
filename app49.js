@@ -22,15 +22,12 @@
     /* فيه سؤال معلّق من التطبيق (سعر/مدة/دفعة) أو بطاقة مستنية؟ الرد عليه
        بيتفسّر محلياً ضد السؤال ده — مش نداء موديل ما يعرفش إن فيه حاجة
        مستنية فيرد «قولي اسمه ورقمه» من الأول. */
-    var hasPendingAsk = false;
+    /* القاعدة واحدة ومكتوبة في app66: الجهاز بيملك الدور لو فيه سؤال
+       معلّق أو كتابة/حذف أو مفيش مفتاح، والموديل بيصيغ الباقي. */
     try{
-      hasPendingAsk = !!(
-        (typeof aiPendingAdd !== "undefined" && aiPendingAdd) ||
-        (typeof aiPendingPay !== "undefined" && aiPendingPay) ||
-        (typeof aiPendingSale !== "undefined" && aiPendingSale)
-      );
+      if(typeof window.SM_routeTurn === "function" && window.SM_routeTurn(t).route === "device")
+        return chain.apply(this, arguments);
     }catch(e){}
-    if(hasPendingAsk) return chain.apply(this, arguments);
     try{
       if(typeof chatBusy !== "undefined" && chatBusy &&
          chatMessages.some(function(m){ return m.thinking; })) return chain.apply(this, arguments);
