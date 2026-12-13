@@ -1150,7 +1150,22 @@ function customerAnswer(c){
   var subs = state.subscriptions.filter(function(s){ return s.customerId === c.id; })
     .sort(function(a,b){ return a.end < b.end ? -1 : 1; });
   var head = c.name + (c.phone ? " — " + c.phone : "");
-  if(!subs.length) return head + "\nمعندوش اشتراكات مسجلة لسه.";
+  /* رصيد المبيعات جزء من صورة العميل: بطاقة الاشتراكات لوحدها كانت
+     بتقول «مدفعش» أو «معندوش اشتراكات» وتسيب باقي البيع مخفي. */
+  var saleTotal = 0, salePaid = 0, saleOwed = 0;
+  try{
+    (state.sales || []).forEach(function(x){
+      if(normalizeChatText(x.customerName || "") !== normalizeChatText(c.name)) return;
+      saleTotal += num(x.amount); salePaid += num(x.paid);
+      saleOwed += Math.max(0, num(x.amount) - num(x.paid));
+    });
+  }catch(e){}
+  var saleLine = saleTotal > 0
+    ? (saleOwed > 0 ? "\n• مبيعات: " + money(saleTotal) + "، دفع منها " + money(salePaid) +
+        "، باقي عليه " + money(saleOwed) + "."
+      : "\n• مبيعات: " + money(saleTotal) + "، متدفعة كلها ✅")
+    : "";
+  if(!subs.length) return head + "\nمعندوش اشتراكات مسجلة لسه." + saleLine;
   var lines = subs.map(function(s){
     var rest = num(s.price) - num(s.paid);
     var pay = s.status === "cancelled" ? "ملغي"
@@ -1158,7 +1173,7 @@ function customerAnswer(c){
     return "• " + subPlatformName(s) + " — هيخلص " + fmtDate(s.end) +
       " (" + daysText(s.end) + ") — " + money(s.price) + " — " + pay;
   });
-  return head + "\n" + capList(lines, 20).join("\n");
+  return head + "\n" + capList(lines, 20).join("\n") + saleLine;
 }
 function incomeAnswer(q, range){
   var offset = hasAny(q, ["الشهر اللي فات","الشهر الماضي"]) ? -1 : 0;
@@ -2472,4 +2487,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-       }
+          }
