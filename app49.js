@@ -55,8 +55,13 @@
               if(typeof setChatBusy === "function") setChatBusy(false);
               var before = chatMessages.slice();
               window.sendChat = chain;
+              /* نمنع إعادة نداء الموديل جوه الاحتياطي: الرد المحلي هو اللي
+                 المفروض يوصل، مش رسالة خطأ من غير جواب. */
+              window.__smForceLocal = 1;
               try{ chain.call(window, t); }catch(e){}
+              window.__smForceLocal = 0;
               window.sendChat = self;
+              window.__smUserEcho = 0;
               window.__smNoUserEcho = 0;
               /* اللي السلسلة ضافته: بنشيله ونرجّع نصه (والبطاقات تفضل) */
               var added = chatMessages.filter(function(m){ return before.indexOf(m) < 0; });
