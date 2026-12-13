@@ -1856,6 +1856,33 @@ function answerQuestion(raw){
   if(isChatGreeting(q)) return chatGreetingReply(q);
   if(hasAny(q, ["تقدر تعمل ايه","بتعمل ايه","مساعده","ساعدني","ازاي استخدمك","تعرف تعمل ايه"]))
     return chatHelp();
+  /* «مين عليه ملاحظة»: قايمة الملاحظات، مش قايمة الفلوس */
+  if(/(ملاحظه|ملاحظة|ملاحظات)/.test(q) && /(مين|فين|اللي|عليه|عليهم|عندي)/.test(q) &&
+     !/(ضيف|اضف|سجل|عدل|امسح|احذف)/.test(q)){
+    var noted = state.customers.filter(function(c){
+      return String(c.notes || "").trim().length > 0;
+    });
+    if(!noted.length) return "مفيش ملاحظات مسجلة على أي عميل لسه.";
+    return "عندك " + noted.length + " عميل عليهم ملاحظات:\n" +
+      noted.slice(0, 10).map(function(c){
+        return "• " + c.name + " — " + String(c.notes || "").trim();
+      }).join("\n");
+  }
+  /* «عندي كام رقم مسجل»: عدد الأرقام */
+  if(/(كام|قد ايه|قدايه)/.test(q) && /(رقم|ارقام|أرقام|موبايل|تليفون|تليفونات)/.test(q) &&
+     !/(رقم خالد|رقمه|رقمها)/.test(q)){
+    var withPhone = state.customers.filter(function(c){
+      return String(c.phone || "").replace(/\D/g, "").length >= 8;
+    });
+    return "عندك " + withPhone.length + " عميل من " + state.customers.length +
+      " عليهم أرقام موبايل مسجلة.";
+  }
+  /* طلب نسخة احتياطية بكلام أمر، مش «إزاي» */
+  if(/(نسخه|نسخة|باكاب|احتياطي|احتياطيه)/.test(q) &&
+     /(عايز|عاوز|طلع|أطلع|اطلع|اعمل|خد|محتاج|اعملي)/.test(q)){
+    return "النسخة الاحتياطية من الإعدادات ⚙️ → «نسخة احتياطية» → «تصدير»: هينزل ملف على الموبايل. " +
+      "و«استيراد» بيرجّعها على أي جهاز بنفس كلمة المرور. اعملها قبل أي تحديث كبير.";
+  }
   /* «كلمة المرور بتاعتي إيه»: مفيش طريقة نقولها، وبنقول ده صريح */
   if(/(كلمه المرور|كلمة المرور|الباسورد|باسورد|password)/.test(q) &&
      /(ايه|إيه|كام|قولي|فكرني|نسيتها|عايز)/.test(q) &&
@@ -2387,4 +2414,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-       }
+}
