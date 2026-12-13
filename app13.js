@@ -82,6 +82,17 @@ function visibleStreamText(raw){
   text = text.replace(/\*\*/g, "");
   return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+/* محاولة جديدة (إعادة أو مزوّد بديل) لازم تبدأ من نص فاضي، وإلا بث
+   المحاولة التانية يتلزق في نص المحاولة الأولى ويطلع رد مخلوط. */
+function resetStream(placeholder){
+  try{
+    if(!placeholder) return;
+    placeholder.streamRaw = "";
+    placeholder.lastPaint = 0;
+    placeholder.text = "بيفكر…";
+    if(typeof renderChatMessages === "function") renderChatMessages();
+  }catch(e){}
+}
 function paintStream(placeholder, snap, piece){
   if(!placeholder || !aiSnapshotCurrent(snap)) return;
   placeholder.streamRaw = (placeholder.streamRaw || "") + piece;
