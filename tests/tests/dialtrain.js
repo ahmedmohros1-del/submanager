@@ -911,6 +911,60 @@ const DIALOGUES = [
     { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T181', name: 'الأسبوع', turns: [
+    { q: 'كام مبيعاتي الأسبوع ده', exp: 'num:salesWeek' },
+    { q: 'وكام مصروفات الأسبوع', exp: 'num:expensesWeek' },
+    { q: 'وكام مكسب الأسبوع', exp: 'num:profitWeek' },
+    { q: 'وكام الأسبوع اللي فات', exp: 'num:salesLastWeek' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T182', name: 'أسئلة في الإعدادات', turns: [
+    { q: 'إزاي أغير مزوّد الذكاء الاصطناعي', exp: 'text' },
+    { q: 'وإزاي أحط المفتاح', exp: 'text' },
+    { q: 'إزاي أعمل نسخة احتياطية', exp: 'text' },
+    { q: 'إزاي أمسح كل البيانات', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T183', name: 'أسئلة عن المنصات', turns: [
+    { q: 'عندي كام منصة', exp: 'text' },
+    { q: 'إيه أسعار نتفليكس', exp: 'text' },
+    { q: 'وكام اشتراك في نتفليكس', exp: 'num:activeSubs' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T184', name: 'طلب دفع ناقص', turns: [
+    { q: 'خد من خالد', exp: 'ask' },
+    { q: '٣٠٠', exp: 'any' },
+    { q: 'فاضل عليه كام', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T185', name: 'طلب بيع ناقص', turns: [
+    { q: 'سجل بيع', exp: 'ask' },
+    { q: 'لسارة ٤٠٠ شاهد', exp: 'any' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T186', name: 'سؤال عن الاشتراكات', turns: [
+    { q: 'مين اشتراكه قرب يخلص', exp: 'text' },
+    { q: 'فاضل لمحمود كام يوم', exp: 'num:daysLeftMahmoud' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T187', name: 'كلام سريع مختصر', turns: [
+    { q: 'مبيعاتي', exp: 'any' },
+    { q: 'النهارده', exp: 'any' },
+    { q: 'مصروفاتي', exp: 'any' },
+    { q: 'الشهر ده', exp: 'any' },
+    { q: 'مكسبي', exp: 'any' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T188', name: 'سؤال مش في تخصصه', turns: [
+    { q: 'تعرف تفتحلي واتساب', exp: 'text' },
+    { q: 'تعرف تحسبلي ضريبة', exp: 'text' },
+    { q: 'طيب اعمل فاتورة', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -981,6 +1035,14 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
     const owedOf = (name) => rows.filter(r => r.c === name).reduce((s, r) => s + Math.max(0, r.a - r.p), 0);
     const paidOf = (name) => rows.filter(r => r.c === name).reduce((s, r) => s + r.p, 0);
     const expAll = exp(() => true);
+    const wkFrom = addDays(t, -6), lwFrom = addDays(t, -13), lwTo = addDays(t, -7);
+    const sumW = (from, to) => rows.filter(r => r.date >= from && r.date <= to)
+      .reduce((o, r) => { o.a += r.a; o.p += r.p; return o; }, { a: 0, p: 0 });
+    const wNow = sumW(wkFrom, t), wPrev = sumW(lwFrom, lwTo);
+    const expW = (from, to) => state.expenses.filter(e => e.date >= from && e.date <= to)
+      .reduce((s, e) => s + num(e.amount), 0);
+    const expWeek = expW(wkFrom, t);
+    const costWeek = cost;
     const salesAll = rows.reduce((s, r) => s + r.a, 0);
     return {
       customers: state.customers.length,
@@ -997,7 +1059,9 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       profitToday: today.a - expT - cost, profitMonth: month.a - expM - cost,
       expensesToday: expT, expensesMonth: expM,
       owedSara: owedOf('سارة'), paidSara: paidOf('سارة'), paidKhaled: paidOf('خالد'),
-      salesAll: salesAll, profitAll: salesAll - expAll - cost
+      salesAll: salesAll, profitAll: salesAll - expAll - cost,
+      salesWeek: wNow.a, salesLastWeek: wPrev.a, expensesWeek: expWeek,
+      profitWeek: wNow.a - expWeek - costWeek
     };
   });
 
