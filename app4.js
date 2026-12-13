@@ -1056,6 +1056,17 @@ document.addEventListener("submit", function(ev){
       phone: String(fd.get("phone")||"").trim()
     };
     if(!cdata.name){ release(); toast("اكتب اسم العميل"); return; }
+    /* بند ٢١: نفس الاسم مرتين بيقسّم بيانات العميل على سجلين */
+    if(!id){
+      var dupC = state.customers.some(function(c){
+        return normalizeChatText(c.name) === normalizeChatText(cdata.name);
+      });
+      if(dupC){
+        release();
+        toast("فيه عميل اسمه «" + cdata.name + "» موجود أصلاً — افتحه وعدّله بدل ما تضيفه تاني.");
+        return;
+      }
+    }
     if(id){
       var c = findCustomer(id);
       if(c){
@@ -1083,6 +1094,7 @@ document.addEventListener("submit", function(ev){
       release(); toast("اكتب المنصة والتواريخ"); return;
     }
     if(end < start){ release(); toast("تاريخ الانتهاء قبل البداية، راجعه"); return; }
+    if(end === start){ release(); toast("تاريخ الانتهاء زي البداية، خلّيه بعدها بيوم على الأقل"); return; }
     if(price < 0){ release(); toast("السعر مينفعش يكون سالب"); return; }
     var plat2 = ensurePlatform(subPlatTyped);
     var existingSub = id ? findSub(id) : null;
