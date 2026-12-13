@@ -69,6 +69,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const check = (name, ok, detail) => results.push({ name, ok, detail });
 
   await seed();
+  /* الحالة العادية (من غير تجديد): الإجمالي لازم يساوي مجموع أرصدة العملاء */
+  const balOf = async (name) => {
+    const a = await ask('كام ' + name + ' عليه');
+    const n = nums(a);
+    if(!n.length) return null;
+    return n[n.length - 1];
+  };
+  let plainSum = 0, plainOk = true;
+  for(const nm of ['خالد','سارة','محمود']){
+    const v = await balOf(nm);
+    if(v == null) plainOk = false; else plainSum += v;
+  }
+  const plainTotals = await p.evaluate(() => {
+    const all = financeTotals(financeRange('all'));
+    return { owed: all.owed };
+  });
+  const plainAns = await ask('وكام إجمالي اللي ليا');
+  check('plain: chat total = sum of customer balances',
+    plainOk && has(plainAns, plainSum), plainAns.slice(0, 90) + ' | sum ' + plainSum);
+  check('plain: chat total = screen owed',
+    has(plainAns, plainTotals.owed), plainAns.slice(0, 90) + ' | screen ' + plainTotals.owed);
+
   /* تجديد غير مدفوع + اشتراك جديد غير مدفوع، من الشات نفسه */
   await p.evaluate(async () => {
     const n0 = chatMessages.length;
@@ -101,7 +123,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const owedAns = await ask('وكام إجمالي اللي ليا');
   check('chat total owed = screen owed', has(owedAns, totals.owedAll), owedAns.slice(0, 90) + ' | want ' + totals.owedAll);
 
+  let renSum = 0, renOk = true;
+  for(const nm of ['خالد','سارة','محمود']){
+    const v = await balOf(nm);
+    if(v == null) renOk = false; else renSum += v;
+  }
+  check('renewal: chat total owed = sum of customer balances',
+    renOk && has(owedAns, renSum), owedAns.slice(0, 90) + ' | sum ' + renSum);
+
   const screenText = await p.evaluate(() => { goto('finance'); return document.body.innerText.replace(/\s+/g, ' '); });
+  check('finance screen owed = chat total owed', has(screenText, totals.owedAll), 'want ' + totals.owedAll);
   check('finance screen shows the profit', has(screenText, totals.profit), 'want ' + totals.profit);
   check('finance screen has no NaN', !/NaN|undefined/.test(screenText), '');
 
