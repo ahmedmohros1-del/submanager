@@ -14,7 +14,19 @@
     var s = String(text == null ? "" : text);
     /* ١) جملة تفكير إنجليزي (بين قوسين أو مفتوحة) */
     s = s.replace(THINK, " ");
-    /* ٢) سطر إنجليزي بحروف لاتينية كتير وسط رد عربي = تفكير مش رد */
+    /* ٢) أي أرجومنتس أو JSON أو أثر استدعاء أداة ميتعرضش خالص:
+       مفاتيح بين علامات اقتباس، isNewCustomer=false، أقواس، باك-تيك. */
+    s = s.split("\n").filter(function(ln){
+      var t = String(ln || "");
+      if(/"[A-Za-z_][A-Za-z0-9_]*"\s*:/.test(t)) return false;               /* "key": value */
+      if(/\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*(true|false|null|\d+)/i.test(t)) return false; /* key=false */
+      if(/[{}]/.test(t) && /["':]/.test(t)) return false;                       /* قوسين + مفاتيح */
+      if(/(function_call|tool_call|arguments|tool_calls|"type"\s*:)/i.test(t)) return false;
+      if((t.match(/`/g) || []).length >= 2 && /[A-Za-z]/.test(t)) return false;  /* `code` */
+      return true;
+    }).join("\n");
+    s = s.replace(/`+/g, "");
+    /* ٣) سطر إنجليزي بحروف لاتينية كتير وسط رد عربي = تفكير مش رد */
     s = s.split("\n").filter(function(ln){
       var L = latinCount(ln), A = arabicCount(ln);
       if(L >= 12 && L > A * 2) return false;
@@ -51,6 +63,39 @@
     return truncated ? body + "\n" + TRUNC + "، اسألني أكمّل أو اختصر السؤال." : body;
   }
   window.__smCleanModelText = sanitize;
+  /* رد بمدة بس بعد بطاقة «أضيف عميل؟»: بنكمّل سؤال الاشتراك بدل ما نعيد
+     السؤال نفسه، ومن غير أي كتابة قبل زر تنفيذ. */
+  var origSend = window.sendChat;
+  if(typeof origSend === "function"){
+    window.sendChat = function(text){
+      try{
+        var q = (typeof normalizeChatText === "function")
+          ? normalizeChatText(String(text || "")).replace(/\s+/g, " ").trim()
+          : String(text || "").trim();
+        if(/^(شهر|شهرين|تلات شهور|3 شهور|ثلاث شهور|ست شهور|6 شهور|سنه|سنة|سنتين|سنه كامله|12 شهر|اسبوع|أسبوع)$/.test(q)){
+          var card = null;
+          for(var i = chatMessages.length - 1; i >= 0; i--){
+            var m = chatMessages[i];
+            if(m && m.action){ card = m; break; }
+          }
+          if(card && card.actionState === "pending" && card.action && card.action.type === "add_customer"){
+            var nm = String(card.action.name || "");
+            var months = /شهرين/.test(q) ? 2 : (/(3|تلات|ثلاث)/.test(q) ? 3 : (/(6|ست)/.test(q) ? 6 : 1));
+            try{
+              aiPendingAdd = { fields:{ name:nm, phone:String(card.action.phone || ""), months:months },
+                mode:"subscription", asked:"الخدمة والسعر" };
+            }catch(e){}
+            chatMessages.push({ who:"bot", source:"local",
+              text:"تمام، " + (nm || "العميل") + " اشتراكه إيه وبكام؟ (المدة " +
+                (months === 1 ? "شهر" : months + " شهور") + ")\nوبطاقة العميل فوق مستنية ضغطة تنفيذ." });
+            if(typeof renderChatMessages === "function") renderChatMessages();
+            return;
+          }
+        }
+      }catch(e){}
+      return origSend.apply(this, arguments);
+    };
+  }
   var orig = window.finishAiReply;
   if(typeof orig === "function"){
     window.finishAiReply = function(placeholder, snap){
