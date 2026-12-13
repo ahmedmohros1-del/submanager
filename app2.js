@@ -2147,6 +2147,15 @@ function aiTryLocalAction(text){
       return true;
     }
   }
+  /* «عدل سعر اشتراك محمود لـ ٥٠٠»: تعديل سعر بس، من غير مدة */
+  var editPrice = q.match(/^عدل\s+(?:سعر\s+)?(?:اشتراك|الاشتراك)?\s*(.+?)\s*(?:ل|ب)?\s*(\d{2,6})\s*$/);
+  if(editPrice && /(سعر|الاشتراك|اشتراك)/.test(q)){
+    var epCust = aiKnownCustomerIn(editPrice[1]) || customersInQuestion(editPrice[1])[0];
+    if(epCust){
+      aiEmitAction({ type:"edit_subscription", customer:epCust.name, price:parseInt(editPrice[2], 10) });
+      return true;
+    }
+  }
   /* «امسح مصروف إعلانات»: بطاقة حذف مصروف بتأكيد */
   var delExpQ = q.match(/^(?:امسح|احذف|أحذف|شيل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+)$/);
   if(delExpQ){
