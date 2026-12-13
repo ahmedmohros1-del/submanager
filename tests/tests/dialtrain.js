@@ -1319,6 +1319,36 @@ const DIALOGUES = [
     { q: 'كام عميل عندي', exp: 'num:customers' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T253', name: 'الفرق بين الإلغاء والمسح', turns: [
+    { q: 'ايه الفرق بين الإلغاء والمسح', exp: 'text' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T254', name: 'إلغاء اشتراك', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'كام إجمالي اللي ليا', exp: 'num:totalOwed' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T255', name: 'مسح اشتراك', turns: [
+    { q: 'امسح اشتراك محمود', exp: 'card', act: 'cancel' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T256', name: 'تعديل دفعة', turns: [
+    { q: 'عدل الدفعة بتاعة خالد لـ ٢٠٠', exp: 'text' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T257', name: 'المسح ولا الإلغاء', turns: [
+    { q: 'المسح ولا الإلغاء أفضل', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T258', name: 'اشتراك خلص', turns: [
+    { q: 'اشتراك محمود خلص خلاص', exp: 'text' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
