@@ -1747,6 +1747,19 @@ const DIALOGUES = [
     { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T334', name: 'أسئلة عادية عن الدفع والإلغاء والمواعيد', turns: [
+    { q: 'مين دفع أكتر من ١٠٠ النهاردة', exp: 'text' },
+    { q: 'كام اشتراك ملغي', exp: 'num:cancelledSubs' },
+    { q: 'الاشتراك اللي هيخلص بكرة', exp: 'text' },
+    { q: 'لو محمود دفع ٢٠٠ كمان يبقى عليه كام', exp: 'text' }
+  ] },
+  { id: 'T335', name: 'تعديل رقم عميل وإلغاء اشتراكه', turns: [
+    { q: 'غير رقم محمود لـ 01234567899', exp: 'card', act: 'confirm' },
+    { q: 'رقم محمود كام', exp: 'text' },
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
