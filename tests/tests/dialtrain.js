@@ -476,6 +476,91 @@ const DIALOGUES = [
     { q: 'الدنيا ماشية؟', exp: 'text' },
     { q: 'يعني كسبان ولا لأ', exp: 'text' }
   ] },
+  { id: 'T103', name: 'حذف آخر مصروف', turns: [
+    { q: 'امسح آخر مصروف', exp: 'text' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T104', name: 'إلغاء اشتراك ورجوع', turns: [
+    { q: 'الغي اشتراك محمود', exp: 'card', act: 'confirm' },
+    { q: 'رجّع الاشتراك تاني', exp: 'text' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
+  { id: 'T105', name: 'سؤالين وأمر في رسالة', turns: [
+    { q: 'كام عميل عندي وكام اشتراك، وسجل مصروف نت ٤٠', exp: 'text' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T106', name: 'سؤال عن سجل التدريب', turns: [
+    { q: 'فيه كام حالة مسجلة عندك', exp: 'text' },
+    { q: 'طب صدّرها', exp: 'text' }
+  ] },
+  { id: 'T107', name: 'سؤال عن النسخة', turns: [
+    { q: 'انت اي نسخة', exp: 'text' },
+    { q: 'وكام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T108', name: 'تاريخ قديم في الأمر', turns: [
+    { q: 'سجل بيع لخالد شاهد ٢٠٠ من ٢٠ يوم', exp: 'card', act: 'cancel' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T109', name: 'تصحيح المبلغ مرتين ورا بعض', turns: [
+    { q: 'سجل بيع لسارة شاهد ٥٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٤٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا خليها ٣٠٠', exp: 'card', act: 'confirm' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T110', name: 'سؤال عن مصروفات الشهر اللي فات', turns: [
+    { q: 'كام مصروفات الشهر اللي فات', exp: 'text' },
+    { q: 'وكام مصروفات الشهر ده', exp: 'num:expensesMonth' }
+  ] },
+  { id: 'T111', name: 'دفعة على عميل عنده اشتراك', turns: [
+    { q: 'محمود عليه كام', exp: 'num:owedMahmoud' },
+    { q: 'خد منه ١٠٠', exp: 'card', act: 'cancel' },
+    { q: 'وكام فاضل عليه', exp: 'text' }
+  ] },
+  { id: 'T112', name: 'طلبين متضاربين', turns: [
+    { q: 'سجل بيع لخالد شاهد ٦٠٠', exp: 'card', act: 'cancel' },
+    { q: 'لا سجلها مصروف ٦٠٠', exp: 'card', act: 'cancel' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T113', name: 'غلطة إملائية', turns: [
+    { q: 'كام مبعاتي الشهر ده', exp: 'any' },
+    { q: 'وكام مبيعاتي الشهر ده', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T114', name: 'عامية بزيادة', turns: [
+    { q: 'عايزك تسجلي بيع لخالد شاهد ٤٠٠', exp: 'any' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T115', name: 'رقم فيه فاصلة', turns: [
+    { q: 'سجل بيع لخالد شاهد 1,500', exp: 'card', act: 'cancel' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T116', name: 'تلات طلبات في رسالة', turns: [
+    { q: 'سجل مصروف نت ٥٠ وضيف بيع لخالد شاهد ٤٠٠ وقولي كام عميل عندي', exp: 'any' },
+    { q: 'كام عميل عندي', exp: 'num:customers' }
+  ] },
+  { id: 'T117', name: 'دفع أكتر من السعر', turns: [
+    { q: 'سجل بيع لخالد شاهد ٥٠٠ ودفع ٧٠٠', exp: 'any' },
+    { q: 'كام باقي على خالد', exp: 'any' }
+  ] },
+  { id: 'T118', name: 'حذف كل المصروفات', turns: [
+    { q: 'امسح كل المصروفات', exp: 'any' },
+    { q: 'كام مصروفاتي النهارده', exp: 'num:expensesToday' }
+  ] },
+  { id: 'T119', name: 'مبلغ صفر', turns: [
+    { q: 'سجل بيع لخالد شاهد ٠', exp: 'any' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' }
+  ] },
+  { id: 'T120', name: 'كلام إنجليزي في النص', turns: [
+    { q: 'كام total المبيعات', exp: 'any' },
+    { q: 'وكام مبيعاتي الشهر ده', exp: 'num:salesMonth' }
+  ] },
+  { id: 'T121', name: 'مقارنة مصروفات', turns: [
+    { q: 'قارن مصروفات الشهر ده باللي فات', exp: 'text' },
+    { q: 'وكام مصروفات الشهر ده', exp: 'num:expensesMonth' }
+  ] },
+  { id: 'T122', name: 'مسح اشتراك', turns: [
+    { q: 'امسح اشتراك محمود', exp: 'card', act: 'cancel' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
   { id: 'T16', name: 'رسالة طويلة بلا فواصل', turns: [
     { q: 'انا عايز اضيف عميل جديد اسمه احمد سمير ورقمه 01099998888 وعايز اشتركه شاهد ٣ شهور بـ ٤٥٠ ودفع ٢٠٠', exp: 'card', act: 'confirm' },
     { q: 'كام فاضل عليه', exp: 'text' },
@@ -604,7 +689,8 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
         const want = turn.exp.split(':')[1];
         if (!r.cards.length) verdict = 'no card';
         else if (want && r.cards[0].type !== want) verdict = 'wrong card ' + r.cards[0].type;
-      } else if (turn.exp === 'ask') verdict = (!r.cards.length && /[؟?]/.test(t)) ? 'ok' : 'not a question';
+      } else if (turn.exp === 'any') verdict = (t.length > 2 || r.cards.length) ? 'ok' : 'empty';
+      else if (turn.exp === 'ask') verdict = (!r.cards.length && /[؟?]/.test(t)) ? 'ok' : 'not a question';
       else if (turn.exp.indexOf('num:') === 0) {
         const key = turn.exp.slice(4);
         const want = Math.round((before[key] != null ? before[key] : F0[key]) * 100) / 100;
