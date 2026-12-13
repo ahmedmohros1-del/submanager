@@ -1150,6 +1150,61 @@ const DIALOGUES = [
     { q: 'فاضل على محمود كام', exp: 'num:owedMahmoud' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T221', name: 'تذكير بحساب معين', turns: [
+    { q: 'فكرني قبل ما حساب نتفليكس يخلص', exp: 'text' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T222', name: 'حاجتين فلوس في جملة', turns: [
+    { q: 'كام مبيعاتي وكام مصروفاتي الشهر ده', exp: 'text' },
+    { q: 'وكام مكسبي', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T223', name: 'مصروف معين', turns: [
+    { q: 'صرفت كام على الإعلانات', exp: 'text' },
+    { q: 'وكام إجمالي مصروفاتي', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T224', name: 'طلب مراجعة', turns: [
+    { q: 'راجعلي حسابات الشهر', exp: 'text' },
+    { q: 'كام مبيعاتي الشهر ده', exp: 'num:salesMonth' },
+    { q: 'وكام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T225', name: 'مصروف بكلام ملخبط', turns: [
+    { q: 'النهارده اشتريت حاجات للشغل بـ ٢٥٠', exp: 'any' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T226', name: 'عميل جديد ودفعة', turns: [
+    { q: 'ضيف عميل اسمه ياسر ورقمه 01234567894', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'ياسر دفع ٢٠٠', exp: 'any' },
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T227', name: 'الحساب الرئيسي', turns: [
+    { q: 'الحساب الرئيسي بتاعي امتى بيخلص', exp: 'text' },
+    { q: 'وكام تكلفة تجديده', exp: 'text' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T228', name: 'كلام فيه أمل', turns: [
+    { q: 'أنا عايز أزود الأرباح', exp: 'text' },
+    { q: 'أعمل إيه', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T229', name: 'بند مصروف بعينه', turns: [
+    { q: 'سجل مصروف ٥٠٠ إيجار', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'صرفت كام على الإعلانات', exp: 'num:expAds' },
+    { q: 'وكام إجمالي مصروفاتي', exp: 'num:expensesMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T230', name: 'تكلفة تجديد الحساب', turns: [
+    { q: 'كام تكلفة تجديد الحساب', exp: 'text' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
@@ -1248,6 +1303,8 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
       expensesToday: expT, expensesMonth: expM,
       owedSara: owedOf('سارة'), paidSara: paidOf('سارة'), paidKhaled: paidOf('خالد'),
       salesAll: salesAll, profitAll: salesAll - expAll - cost,
+      expAds: state.expenses.filter(e => String(e.title || '').indexOf('إعلان') >= 0)
+        .reduce((t, e) => t + num(e.amount), 0),
       salesWeek: wNow.a, salesLastWeek: wPrev.a, expensesWeek: expWeek,
       profitWeek: wNow.a - expWeek - costWeek
     };
