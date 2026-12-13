@@ -1119,7 +1119,7 @@ var AI_ACTION_TYPES = { add_customer:1, edit_customer:1, delete_customer:1,
   add_account:1, edit_account:1, delete_account:1,
   add_subscription:1, edit_subscription:1, cancel_subscription:1,
   delete_subscription:1, renew_subscription:1, record_payment:1,
-  add_sale:1, sale_payment:1, add_expense:1, delete_expense:1, delete_sale:1,
+  add_sale:1, sale_payment:1, add_expense:1, delete_expense:1, edit_expense:1, delete_sale:1,
   add_platform:1, edit_platform:1, delete_platform:1,
   add_plan:1, edit_plan:1, delete_plan:1 };
 /* لو التصحيح فشل كمان، بنسأل سؤال محدد على قد اللي فهمناه،
@@ -2153,6 +2153,12 @@ function aiTryLocalAction(text){
       return true;
     }
   }
+  /* «عدل مصروف الإعلانات لـ ٣٠٠»: تعديل مبلغ مصروف */
+  var editExpQ = q.match(/^(?:عدل|غير|عدّل)\s+(?:مصروف|مصاريف|مصروفات)\s+(.+?)\s*(?:ل|ب)?\s*(\d{2,6})\s*$/);
+  if(editExpQ){
+    aiEmitAction({ type:"edit_expense", title:editExpQ[1].trim(), amount:parseInt(editExpQ[2], 10) });
+    return true;
+  }
   /* «عدل سعر اشتراك محمود لـ ٥٠٠»: تعديل سعر بس، من غير مدة */
   var editPrice = q.match(/^عدل\s+(?:سعر\s+)?(?:اشتراك|الاشتراك)?\s*(.+?)\s*(?:ل|ب)?\s*(\d{2,6})\s*$/);
   if(editPrice && /(سعر|الاشتراك|اشتراك)/.test(q)){
@@ -2461,11 +2467,21 @@ function aiTryLocalAction(text){
   /* «كام صرفت؟» و«لو صرفت ١٠٠» أسئلة، مش تسجيل مصروف */
   var expAsk = /(كام|قد\s*ايه|اد\s*ايه)/.test(q) || /(^|\s)(لو|اذا)(\s|$)/.test(q);
   /* «اشتريت حاجات للشغل بـ ٢٥٠»: مصروف، مش دفعة من عميل */
-  var buyExp = q.match(/(?:اشتريت|شريت|جبت)\s+(.{2,40}?)\s*(?:بـ|ب)?\s*(\d{2,6})\s*$/);
+  /* «اشتريت حاجات للشغل» من غير مبلغ: نسأل المبلغ بدل رد عام */
+  if(/(^|\s)(اشتريت|شريت|جبت)(\s|$)/.test(q) && !/\d/.test(q) && !known){
+    chatMessages.push({ who:"bot", text:"اشتريت إيه وبكام؟ أقدر أسجله مصروف." });
+    renderChatMessages();
+    return true;
+  }
+  var buyExp = q.match(/(?:اشتريت|شريت|جبت)\s+(.{2,40}?)\s*(?:بـ|ب)?\s*(\d{2,6})\s*$/) ||
+    q.match(/(?:اشتريت|شريت|جبت)\s*(?:بـ|ب)?\s*(\d{2,6})\s+(.{2,40})$/);
   if(buyExp && !known){
-    var buyTitle = String(buyExp[1] || "").replace(/\s+/g, " ").trim();
+    /* الصيغتين: «اشتريت نت بـ ١٢٠» و«اشتريت بـ ١٥٠ بلاستيك» */
+    var buyNum = /^\d+$/.test(String(buyExp[1])) ? buyExp[1] : buyExp[2];
+    var buyWord = /^\d+$/.test(String(buyExp[1])) ? buyExp[2] : buyExp[1];
+    var buyTitle = String(buyWord || "").replace(/\s+/g, " ").trim();
     if(buyTitle && !/(^|\s)(من|لـ|ل)(\s|$)/.test(buyTitle)){
-      aiEmitAction({ type:"add_expense", title:buyTitle.slice(0, 40), amount:parseInt(buyExp[2], 10) });
+      aiEmitAction({ type:"add_expense", title:buyTitle.slice(0, 40), amount:parseInt(buyNum, 10) });
       return true;
     }
   }
@@ -2941,4 +2957,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-                        }
+                       }
