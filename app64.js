@@ -264,6 +264,27 @@
           if(typeof chatAsk !== "undefined") chatAsk = null;
         }catch(e){}
       }
+      /* «سجل بيع لخالد شاهد 500 دفع 200» — بيع خدمة (جديدة أو قديمة) لعميل.
+         التطبيق كان بيتعامل معاها كدفعة على اشتراك، ولو العميل مش عنده
+         الخدمة دي كان يسأل «الدفعة على إيه؟» بدل ما يطلع بطاقة بيع. */
+      if(/(^|\s)بيع(\s|$)/.test(q) && /\d/.test(q)){
+        var sm = q.match(/(?:^|\s)ل(?:ـ)?\s*([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)?)(?=\s|$)/);
+        var svc = "";
+        try{ svc = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+        var paidM = q.match(/(?:دفع|دفعت|مدفوع)\s*(\d{1,6})(?!\d)/);
+        var paid = paidM ? parseInt(paidM[1], 10) : null;
+        var restNums = q.replace(paidM ? paidM[0] : "", " ").match(/\d{1,6}/g) || [];
+        var amount = restNums.length ? parseInt(restNums[0], 10) : null;
+        var custName = sm ? sm[1].trim().replace(/^ل/, "") : "";
+        if(custName && svc && norm(custName).indexOf(norm(svc)) === 0) custName = "";
+        if(svc && amount){
+          startUser(text);
+          var saleAct = { type:"add_sale", service:svc, amount:amount, paidAmount:paid == null ? 0 : paid };
+          if(custName) saleAct.customer = custName;
+          aiEmitAction(saleAct);
+          return;
+        }
+      }
       if(!looksRich(q)) return orig.apply(this, arguments);
       var multi = null;
       try{ multi = splitMulti(q); }catch(e){ multi = null; }
