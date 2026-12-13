@@ -1,6 +1,14 @@
 /* «ضيف حساب نتفليكس جديد» و«ضيف حساب نتفليكس تاني» كانوا بيتقروا كسؤال
    تجديد. دلوقتي بيفتحوا بطاقة حساب رئيسي جديد بنفس شكل الجملة الكاملة:
    المنصة، تاريخ الانتهاء، الأماكن، وتكلفة التجديد. */
+/* تحميل ملفات الردود الإضافية من غير ما نلمس index.html */
+(function(){
+  if(typeof document === "undefined" || window.__app35) return;
+  window.__app35 = 1;
+  var s = document.createElement("script");
+  s.src = "app35.js"; s.async = false;
+  document.head.appendChild(s);
+})();
 (function(){
   if(typeof window === "undefined") return;
   var orig = window.sendChat;
@@ -83,6 +91,19 @@
           aiEmitAction({ type: "delete_account", account: dacc[0].name });
           return;
         }
+      }
+      /* «غير ملاحظة خالد لـ بيدفع متأخر» / «امسح ملاحظة خالد» */
+      var raw = String(text == null ? "" : text).trim();
+      var mNote = raw.match(/^(?:غير|غيّر|غيًر|عدل|عدّل|بدل)\s+(?:ال)?ملاحظ[هة]\s+(?:ال)?(.+?)\s+(?:ل|ب|على|علي|الي|إلى|:)\s*(.{2,})$/);
+      if(mNote && typeof aiEmitAction === "function"){
+        aiEmitAction({ type: "edit_customer", customer: mNote[1].trim(),
+          notes: mNote[2].replace(/^[\u0640\-\s:]+/, "").trim() });
+        return;
+      }
+      var mNote2 = raw.match(/^(?:امسح|احذف|شيل)\s+(?:ال)?ملاحظ[هة]\s+(?:ال)?(.+?)\s*$/);
+      if(mNote2 && typeof aiEmitAction === "function"){
+        aiEmitAction({ type: "edit_customer", customer: mNote2[1].trim(), notes: "" });
+        return;
       }
       if(/(^|\s)(ضيف|اضف|أضف|عايز اضيف|محتاج اضيف)(\s|$)/.test(q) &&
          /حساب/.test(q) && !/جدد|تجديد/.test(q) &&
