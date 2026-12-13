@@ -1904,11 +1904,13 @@ function aiAddFields(text){
     var cutWords = {};
     ["الرقم","رقم","موبايل","تليفون","واتساب","الواتساب","منصه","منصة","باقة","باقه","اشتراك","الاشتراك",
      "دفع","دفعت","مدفعش","بس","لمده","لمدة","شهر","شهور","سنه","سنة","عايز","عاوز","باقي","والباقي",
-     "هيجدد","بكره","بكرة","اخوه","اخته","خلاص"].forEach(function(w){ cutWords[normalizeChatText(w)] = 1; });
+     "هيجدد","بكره","بكرة","اخوه","اخته","خلاص","رقمه","رقمها","تليفونه","تليفونها",
+     "موبايله","واتسابه","عنوانه","وعنوانه"].forEach(function(w){ cutWords[normalizeChatText(w)] = 1; });
     var keep = [];
     for(var si = 0; si < span.length; si++){
       var w2 = normalizeChatText(span[si]);
-      if(!w2 || cutWords[w2] || STOP[w2]) break;
+      var w2b = w2.replace(/^و(?=.{2,})/, "");
+      if(!w2 || cutWords[w2] || cutWords[w2b] || STOP[w2] || STOP[w2b]) break;
       keep.push(w2);
       if(keep.length >= 5) break;
     }
@@ -1926,6 +1928,19 @@ function aiAddFields(text){
   if(spanName) f.name = spanName;
   else if(nameWords.length >= 1 && nameWords.length <= 5)
     f.name = nameWords.join(" ");
+  /* «أشتركه»/«سجله» بعد ما ضفنا عميل: الضمير بيرجع لآخر عميل اتضاف،
+     مش عميل جديد اسمه «اشتركه». */
+  if(f.name && /^(اشتركه|اشتركها|اشتركهم|اسجله|سجله|جددله|جددلها|ضيفه)$/.test(normalizeChatText(String(f.name).trim()))){
+    var lastAddedName = "";
+    for(var la = chatMessages.length - 1; la >= 0; la--){
+      var lam = chatMessages[la];
+      if(lam && lam.action && lam.actionState === "done" && lam.rawAction &&
+         lam.rawAction.type === "add_customer" && lam.rawAction.name){
+        lastAddedName = lam.rawAction.name; break;
+      }
+    }
+    f.name = lastAddedName || "";
+  }
   /* لو الخدمة اتخمّنت من الجملة، الاسم هو اللي بعد «لـ» مش اللي قبله */
   if(typeof um !== "undefined" && um && um[2]) f.name = String(um[2]).trim() || f.name;
   /* آخر حماية: كلام سؤال مش اسم عميل */
@@ -2630,6 +2645,28 @@ function aiTryLocalAction(text){
     return true;
   }
 
+  /* «الغي اشتراكه» من غير اسم: الضمير بيرجع لآخر عميل اتكلمنا عنه */
+  if(!known && /^(الغ|ألغ|الغي|الغيه)\s+اشتراك(ه|ها)(\s|$)/.test(q)){
+    var pcName = "";
+    for(var ck = chatMessages.length - 1; ck >= 0 && !pcName; ck--){
+      var cmk = chatMessages[ck];
+      if(!cmk || cmk.thinking || cmk.who !== "bot") continue;
+      var ctxt = String(cmk.text || "");
+      if(!ctxt) continue;
+      /* آخر اسم اتقال في الرسالة الأخيرة هو صاحب الضمير */
+      for(var ci2 = 0; ci2 < (state.customers || []).length; ci2++){
+        var cc2 = state.customers[ci2];
+        if(!cc2 || !cc2.name) continue;
+        var at = ctxt.lastIndexOf(cc2.name);
+        if(at < 0) continue;
+        if(!pcName || at > ctxt.lastIndexOf(pcName)) pcName = cc2.name;
+      }
+    }
+    if(pcName){
+      var pcc2 = aiCustomerByName(pcName);
+      if(pcc2) known = pcc2;
+    }
+  }
   /* إلغاء اشتراك: الغ اشتراك خالد */
   if(/^(الغ|ألغ|الغي|الغيه)(\s|$)/.test(q) && /(اشتراك|الاشتراك)/.test(q) && known){
     aiEmitAction({ type:"cancel_subscription", customer:known.name });
@@ -3033,4 +3070,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-         }
+     }
