@@ -92,7 +92,15 @@
         wantName = false;
         try{ if(typeof aiPendingAdd !== "undefined") aiPendingAdd = null; }catch(e){}
         if(typeof aiEmitAction === "function"){
-          aiEmitAction({ type:"add_customer", name: text.trim(), phone:"" });
+          /* «اسمه ياسر» اسمه «ياسر» مش «اسمه ياسر» (بند ١٣) */
+          var nmRaw = String(text || "").trim();
+          var nmClean = nmRaw.replace(/^(?:الاسم|اسمه|اسمها|اسمي|اسمى|اسم)\s*[:：]?\s*/, "").trim();
+          if(!nmClean) nmClean = nmRaw;
+          try{
+            var af = (typeof aiAddFields === "function") ? aiAddFields(nmClean) : null;
+            if(af && af.name) nmClean = af.name;
+          }catch(e){}
+          aiEmitAction({ type:"add_customer", name: nmClean, phone:"" });
           return;
         }
       }
