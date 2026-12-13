@@ -1660,6 +1660,27 @@ const DIALOGUES = [
     { q: 'وكام إجمالي اللي ليا', exp: 'num:totalOwed' },
     { q: 'تمام شكراً', exp: 'text' }
   ] },
+  { id: 'T318', name: 'عميل من رقمه', turns: [
+    { q: 'مين صاحب الرقم 01275576643', exp: 'text' },
+    { q: 'هو عنده اشتراك ايه', exp: 'text' },
+    { q: 'وكام عليه', exp: 'text' }
+  ] },
+  { id: 'T319', name: 'دفعتين ورا بعض من نفس العميل', turns: [
+    { q: 'خالد دفع ١٠٠', exp: 'card', act: 'confirm' },
+    { q: 'خالد دفع ١٠٠ كمان', exp: 'card', act: 'confirm' },
+    { q: 'وكام خالد عليه', exp: 'num:owedKhaled' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T320', name: 'اشتراكات عميل وحذف آخر حركة', turns: [
+    { q: 'وريني اشتراكات محمود', exp: 'text' },
+    { q: 'امسح آخر حاجة سجلتها', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T321', name: 'أسئلة عادية عن البحث والتسجيل', turns: [
+    { q: 'ازاي ألاقي عميل برقمه', exp: 'text' },
+    { q: 'ينفع أسجل عميل من غير رقم', exp: 'text' },
+    { q: 'الاشتراك اللي خلص بيفضل في القايمة', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
