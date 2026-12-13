@@ -2209,6 +2209,19 @@ function aiTryLocalAction(text){
     aiEmitAction({ type:"delete_sale", latest:true });
     return true;
   }
+  /* «امسح بيع سارة»: حذف بيع عميل معروف من غير ما نحتاج البوت الذكي */
+  var delSaleQ = q.match(/^(?:احذف|امسح|أحذف|شيل)\s+(?:بيع|عمليه|عملية)\s+(.+)$/);
+  if(delSaleQ){
+    var dsaleWho = delSaleQ[1].trim();
+    var dsaleCust = aiKnownCustomerIn(dsaleWho) || customersInQuestion(dsaleWho)[0];
+    if(dsaleCust){
+      var dsaleAct = { type:"delete_sale", customer:dsaleCust.name };
+      var dsaleSvc = aiMatchService(dsaleWho);
+      if(dsaleSvc) dsaleAct.service = dsaleSvc;
+      aiEmitAction(dsaleAct);
+      return true;
+    }
+  }
   /* «عدل بيع خالد لـ ٩٠٠»: تعديل مبلغ بيع مسجل */
   var editSaleQ = q.match(/^(?:عدل|غير|عدّل)\s+(?:مبلغ\s+)?بيع\s+(.+?)\s*(?:ل|ب)?\s*(\d{2,6})\s*$/);
   if(editSaleQ){
@@ -3149,4 +3162,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-         }
+  }
