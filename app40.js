@@ -21,4 +21,18 @@
       return out;
     };
   }
+  /* ضغطة مرتين على نفس الرسالة (أو استدعاء مكرر في نفس اللحظة) متعملش
+     ردّين: بنتجاهل نفس النص لو جم في أقل من ١٢٠٠ مللي وأول واحد ردّ. */
+  var lastText = "", lastAt = 0, lastLen = 0;
+  var scOrig2 = window.sendChat;
+  if(typeof scOrig2 === "function"){
+    window.sendChat = function(text){
+      var now = Date.now();
+      var t = String(text == null ? "" : text).trim();
+      if(t && t === lastText && (now - lastAt) < 1200 &&
+         chatMessages.length > lastLen) return;
+      lastText = t; lastAt = now; lastLen = chatMessages.length;
+      return scOrig2.apply(this, arguments);
+    };
+  }
 })();
