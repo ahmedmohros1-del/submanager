@@ -481,6 +481,28 @@ function prepareChatAction(a){
         "\nالمبلغ: " + money(delExp.amount) + "\nالتاريخ: " + fmtDate(delExp.date) +
         (expHits.length > 1 ? "\n⚠️ فيه " + expHits.length + " مصروف بنفس الاسم، هيمسح الأحدث." : "") };
   }
+  if(type === "edit_expense"){
+    var edExpTitle = normalizeChatText(actionText(a.title));
+    if(!edExpTitle) return actionQuestion("المصروف اللي أعدّله اسمه إيه؟");
+    var edHits = (state.expenses || []).filter(function(e){
+      var t = normalizeChatText(e.title || "");
+      var c = normalizeChatText(e.category || "");
+      return t === edExpTitle || c === edExpTitle ||
+        t.indexOf(edExpTitle) >= 0 || edExpTitle.indexOf(t) >= 0;
+    });
+    if(!edHits.length) return actionQuestion("مفيش مصروف بالاسم ده. اسمه إيه بالظبط؟");
+    edHits = edHits.slice().sort(function(x, y){ return (y.date || "") < (x.date || "") ? -1 : 1; });
+    var edExp = edHits[0];
+    var edNew = num(a.amount);
+    if(!edNew) return actionQuestion("المبلغ الجديد كام؟");
+    return { ok:true, action:{ type:"edit_expense", expenseId:edExp.id,
+        title:edExp.title, amount:edNew, prevAmount:num(edExp.amount),
+        date:edExp.date },
+      summary:"أعدّل المصروف ده؟\n" + (edExp.title || "") +
+        (edExp.category ? " (" + edExp.category + ")" : "") +
+        "\nمن " + money(edExp.amount) + " لـ " + money(edNew) +
+        "\nالتاريخ: " + fmtDate(edExp.date) };
+  }
   if(type === "add_expense"){
     var expTitle = actionText(a.title, 120);
     if(!expTitle) return actionQuestion("المصروف ده اسمه إيه؟");
@@ -1278,6 +1300,14 @@ function executeChatAction(action){
     state.expenses = state.expenses.filter(function(e){ return e.id !== action.expenseId; });
     return "اتمسح مصروف " + (goneExp.title || "") + " ✅";
   }
+  if(action.type === "edit_expense"){
+    var edExpNow = (state.expenses || []).filter(function(e){ return e.id === action.expenseId; })[0];
+    if(!edExpNow) throw new Error("المصروف ده مش موجود دلوقتي، اطلب التعديل تاني.");
+    if(num(edExpNow.amount) !== num(action.prevAmount))
+      throw new Error("المصروف ده اتغيّر من ساعة ما البطاقة ظهرت، فمنفّذتش حاجة. اطلب التعديل تاني.");
+    edExpNow.amount = num(action.amount);
+    return "اتعدّل مصروف " + (edExpNow.title || "") + " لـ " + money(edExpNow.amount) + " ✅";
+  }
   if(action.type === "add_expense"){
     if(!state.expenses) state.expenses = [];
     state.expenses.push({
@@ -1795,7 +1825,7 @@ function chatActionProducerKeys(raw){
   } else if(type === "delete_sale"){
     pushEntityKey(keys, actionEntityKey("sale",
       actionText(raw.service) + "|" + actionText(raw.customer)));
-  } else if(type === "delete_expense" || type === "add_expense"){
+  } else if(type === "delete_expense" || type === "add_expense" || type === "edit_expense"){
     pushEntityKey(keys, actionEntityKey("expense", actionText(raw.title)));
   } else if(type === "add_sale"){
     pushEntityKey(keys, actionEntityKey("sale",
@@ -2004,4 +2034,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-        }
+  }
