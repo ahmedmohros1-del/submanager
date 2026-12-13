@@ -425,11 +425,22 @@ function aiGuardReply(placeholder){
       chatMessages = chatMessages.filter(function(x){ return x !== placeholder; });
       return;
     }
-    var f = (typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields) || {};
-    if(!f.name) placeholder.text = "تمام. اسم العميل الجديد إيه؟";
-    else if(!f.phone) placeholder.text = "و رقم موبايله إيه؟";
-    else if(!f.service) placeholder.text = "و نوع الاشتراك إيه؟";
-    else placeholder.text = "و السعر كام؟";
+    /* الرد المكرر ميتحوّلش لسؤال «اسم العميل الجديد إيه؟» غير لو فيه
+       إضافة فعلاً مستنية. غير كده نجاوب من الجهاز على السؤال نفسه. */
+    var pendF = (typeof aiPendingAdd !== "undefined" && aiPendingAdd && aiPendingAdd.fields) || null;
+    var addIntent = /(ضيف|اضف|اضيف|سجل|اشترك|عميل جديد)/.test(normalizeChatText(lastUser || ""));
+    if(pendF && (pendF.name || pendF.service || addIntent)){
+      var f = pendF;
+      if(!f.name) placeholder.text = "تمام. اسم العميل الجديد إيه؟";
+      else if(!f.phone) placeholder.text = "و رقم موبايله إيه؟";
+      else if(!f.service) placeholder.text = "و نوع الاشتراك إيه؟";
+      else placeholder.text = "و السعر كام؟";
+    } else {
+      var devAns = "";
+      try{ devAns = (typeof answerQuestion === "function") ? String(answerQuestion(lastUser || "") || "") : ""; }catch(e){ devAns = ""; }
+      placeholder.text = devAns || "مش لاقي حاجة جديدة أضيفها. اسألني عن العملاء أو الفلوس أو الاشتراكات وأنا أجبلك الأرقام.";
+      try{ placeholder.source = "local"; }catch(e){}
+    }
   }catch(e){}
   return "";
 }
@@ -2273,4 +2284,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-   }
+  }
