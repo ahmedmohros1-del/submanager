@@ -803,6 +803,64 @@ const DIALOGUES = [
     { q: 'وكام حساب', exp: 'num:accounts' },
     { q: 'وكام اشتراك', exp: 'num:activeSubs' }
   ] },
+  { id: 'T165', name: 'تلات أدوار ضمير مع تصحيح', turns: [
+    { q: 'سارة عليها كام', exp: 'text' },
+    { q: 'خالد', exp: 'text' },
+    { q: 'وكام عليه', exp: 'num:owedKhaled' },
+    { q: 'وده من إيه', exp: 'text' },
+    { q: 'كام دفع', exp: 'text' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T166', name: 'تصحيح بعد ما يقول رقم', turns: [
+    { q: 'خالد عليه كام', exp: 'num:owedKhaled' },
+    { q: 'لا قصدي محمود', exp: 'any' },
+    { q: 'كام عليه', exp: 'num:owedMahmoud' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T167', name: 'سؤال عن الأرقام بكلام ملخبط', turns: [
+    { q: 'الفلوس كلها بقت كام', exp: 'text' },
+    { q: 'وكام ليا عند الناس', exp: 'num:totalOwed' },
+    { q: 'وكام عليا مصاريف', exp: 'num:expensesMonth' },
+    { q: 'يعني أنا كسبت', exp: 'num:profitMonth' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T168', name: 'أسئلة عن الحسابات', turns: [
+    { q: 'كام حساب رئيسي عندي', exp: 'num:accounts' },
+    { q: 'وامتى بيخلص', exp: 'text' },
+    { q: 'وكام تكلفة تجديده', exp: 'text' },
+    { q: 'كام مكسبي الشهر ده', exp: 'num:profitMonth' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T169', name: 'مصروف ومبيعات في نفس اليوم', turns: [
+    { q: 'سجل مصروف ٧٥ مواصلات', exp: 'card:add_expense', act: 'confirm' },
+    { q: 'سجل بيع لسارة ٢٠٠ شاهد', exp: 'card:add_sale', act: 'confirm' },
+    { q: 'كام مصروفات النهارده', exp: 'num:expensesToday' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'وكام مكسبي النهارده', exp: 'num:profitToday' },
+    { q: 'تمام', exp: 'text' }
+  ] },
+  { id: 'T170', name: 'أسئلة مكررة بنفس المعنى', turns: [
+    { q: 'كام عميل عندي', exp: 'num:customers' },
+    { q: 'يعني عدد العملاء كام', exp: 'num:customers' },
+    { q: 'وكام عدد الاشتراكات الشغالة', exp: 'num:activeSubs' },
+    { q: 'وكام حساب', exp: 'num:accounts' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T171', name: 'كلام زعل', turns: [
+    { q: 'الشغل ماشي وحش', exp: 'text' },
+    { q: 'ليه', exp: 'text' },
+    { q: 'طيب أعمل إيه', exp: 'text' },
+    { q: 'كام مبيعاتي النهارده', exp: 'num:salesToday' },
+    { q: 'شكراً', exp: 'text' }
+  ] },
+  { id: 'T172', name: 'طلب مش واضح', turns: [
+    { q: 'هاتلي', exp: 'text' },
+    { q: 'اللي فات', exp: 'text' },
+    { q: 'كام مبيعات الشهر', exp: 'num:salesMonth' },
+    { q: 'وكام الشهر اللي فات', exp: 'num:salesLast' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
