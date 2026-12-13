@@ -40,7 +40,7 @@
   /* الملفات التانية بتتحمّل بعد ما الردود دي تتثبّت، عشان تلفّ عليها */
   if(typeof document !== "undefined" && !window.__app36){
     window.__app36 = 1;
-    ["app36.js", "app37.js", "app39.js", "app40.js", "app41.js", "app42.js", "app43.js", "app44.js", "app45.js", "app46.js", "app47.js", "app48.js", "app51.js", "app52.js", "app53.js", "app54.js", "app55.js", "app49.js", "app50.js"].forEach(function(f){
+    ["app36.js", "app37.js", "app39.js", "app40.js", "app41.js", "app42.js", "app43.js", "app44.js", "app45.js", "app46.js", "app47.js", "app48.js", "app51.js", "app52.js", "app53.js", "app54.js", "app55.js", "app56.js", "app49.js", "app50.js"].forEach(function(f){
       var sc = document.createElement("script");
       sc.src = f; sc.async = false;
       document.head.appendChild(sc);
