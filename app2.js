@@ -2080,6 +2080,11 @@ function aiTryLocalAction(text){
   if(!q) return false;
   /* «إزاي أضيف بيع» سؤال شرح مش أمر: نسيبه لمسار الإجابة */
   if(/^(و\s*)?(ازاي|إزاي|كيف|اعمل ايه عشان|اعمل ايه علشان)\s/.test(q)) return false;
+  /* «وكام اشتراك في نتفليكس؟» سؤال عدد، مش بداية إضافة اشتراك */
+  if(/(^|\s)(وكام|كام|قد ايه|قدايه|اد ايه)(\s|$)/.test(q) &&
+     /(اشتراك|اشتراكات)/.test(q) &&
+     !/(\d)/.test(q) && !/(شهر|شهور|يوم|ايام|سنه)/.test(q) &&
+     !/(^|\s)(ضيف|اضف|أضف|سجل|جدد)(\s|$)/.test(q)) return false;
   /* كلام أدب قبل الأمر: «لو سمحت عايز أسجل مصروف» = «عايز أسجل مصروف» */
   var politeQ = q.replace(/^(لو سمحت|ممكن|معلش|من فضلك|بعد اذنك|بعد إذنك|لو تكرمت)\s+/, "");
   if(politeQ && politeQ !== q && (aiTryLocalAction(politeQ) || aiCompoundAddRun(politeQ))) return true;
@@ -2739,7 +2744,7 @@ function aiCompoundAddRun(text){
     var knownHere = f.name ? aiCustomerByName(f.name) : null;
     if(wantsSub && (f.service || knownHere) && f.amount == null &&
        !f.months && !f.days && !f.phone && !/[?؟]/.test(String(text)) &&
-       !/(^|\s)(كام|مين|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)){
+       !/(^|\s)(وكام|كام|ومين|مين|وايه|ايه|إيه|فين|امتى|امتي|ليه|ازاي|ازاى)(\s|$)/.test(q)){
       var subWho = knownHere ? knownHere.name : (f.service ? "" : f.name);
       aiPendingAdd = { fields:f, asked:"amount" };
       chatMessages.push({ who:"bot", text:(f.service ? "اشتراك " + f.service + " " : "اشتراك ") +
@@ -2908,4 +2913,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-  }
+}
