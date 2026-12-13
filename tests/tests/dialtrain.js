@@ -1760,6 +1760,20 @@ const DIALOGUES = [
     { q: 'كام اشتراك شغال', exp: 'num:activeSubs' },
     { q: 'تمام', exp: 'text' }
   ] },
+  { id: 'T336', name: 'أسئلة عادية عن المواعيد والمديونية', turns: [
+    { q: 'كام اشتراك هيخلص الشهر الجاي', exp: 'text' },
+    { q: 'مين مديون أكتر من محمود', exp: 'text' },
+    { q: 'كام مرة دفعت لمحمود', exp: 'text' },
+    { q: 'الاشتراكات اللي على حساب Netflix', exp: 'text' }
+  ] },
+  { id: 'T337', name: 'عميلة جديدة ودفعتين وإلغاء', turns: [
+    { q: 'ضيف عميل اسمه هدى ورقمها 01234567892', exp: 'card:add_customer', act: 'confirm' },
+    { q: 'عايز أشتركها نتفليكس شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'هدى دفع ١٠٠', exp: 'card', act: 'confirm' },
+    { q: 'هدى دفع ١٠٠ كمان', exp: 'card', act: 'confirm' },
+    { q: 'الغي اشتراكها', exp: 'card', act: 'confirm' },
+    { q: 'كام اشتراك شغال', exp: 'num:activeSubs' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
