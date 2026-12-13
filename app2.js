@@ -2252,7 +2252,9 @@ function sendChat(text){
      المزوّد المختار ناقص أو وقع، التاني بيجرّب مرة واحدة لو مفتاحه موجود.
      ومن غير اعتماد على navigator.onLine: ممكن يقول مفيش نت رغم
      وجوده، فبنجرب الطلب نفسه ولو فشل بنجاوب من الجهاز. */
-  if(aiKey() || groqKey()){
+  /* __smForceLocal معناها: الموديل اتجرّب وفشل في نفس الرسالة دي،
+     فالاحتياطي لازم يجاوب من الجهاز بدل ما يعيد النداء ويضيّع الرد. */
+  if((aiKey() || groqKey()) && !window.__smForceLocal){
     var placeholder = { who:"bot", text:"بيفكر…", thinking:true };
     chatMessages.push(placeholder);
     setChatBusy(true);
@@ -2271,4 +2273,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-                               }
+   }
