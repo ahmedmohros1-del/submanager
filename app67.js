@@ -10,6 +10,7 @@
   if(typeof chain !== "function") return;
   /* ذاكرة آخر قائمة في الشات (عناصرها وعدد اللي اتقال منها) */
   var listState = null;
+  window.__smListState = function(){ return listState; };
   function norm(t){
     try{ return (typeof normalizeChatText === "function") ? normalizeChatText(String(t||"")) : String(t||""); }
     catch(e){ return String(t||""); }
@@ -117,6 +118,90 @@
         if(lastCard.actionState === "cancelled") return "لأ، «" + what + "» اتلغت.";
         return "لسه مستنية تأكيدك — «" + what + "». دوس تنفيذ أو إلغاء.";
       }catch(e){}
+    }
+
+    /* ٣و) «رقم فلان كام» */
+    if(/^رقم\s+/.test(q) || /(رقم|تليفون|موبايل)\s+(\S+)\s+(كام|ايه|إيه)/.test(q)){
+      var who = (q.match(/^رقم\s+(\S+)/) || q.match(/(?:رقم|تليفون|موبايل)\s+(\S+)/) || [])[1] || "";
+      who = norm(who);
+      if(who){
+        var hitC = null;
+        (customers() || []).forEach(function(c){
+          var cn = norm(c.name);
+          if(!hitC && cn && (cn === who || cn.indexOf(who) === 0 || cn.split(" ").indexOf(who) >= 0)) hitC = c;
+        });
+        if(hitC) return "رقم " + hitC.name + ": " + (hitC.phone || "مش مسجل");
+        return "مفيش عميل عندي اسمه «" + who + "».";
+      }
+    }
+
+    /* ٣ز) «أعلى مصروف» */
+    if(/(اعلي|أعلى|اكبر|أكبر)\s*(مصروف|مصاريف)/.test(q)){
+      var todayX = (typeof todayStr === "function") ? todayStr() : "";
+      var monthX = todayX.slice(0,7);
+      var wantMonth = /(الشهر|شهر)/.test(q) && !/(النهارده|النهاردة|اليوم)/.test(q);
+      var expX = (state.expenses || []).filter(function(e){
+        return e && e.date && (wantMonth ? String(e.date).slice(0,7) === monthX : e.date === todayX);
+      });
+      if(!expX.length) return "مفيش مصاريف مسجلة " + (wantMonth ? "الشهر ده" : "النهاردة") + ".";
+      expX.sort(function(a,b){ return (+b.amount||0) - (+a.amount||0); });
+      var top = expX[0];
+      return "أعلى مصروف " + (wantMonth ? "الشهر ده" : "النهاردة") + ": " + (top.title || "مصروف") +
+        " — " + money(top.amount) + " (" + (typeof fmtDate === "function" ? fmtDate(top.date) : top.date) + ").";
+    }
+
+    /* ٣ح) «فاضل في الشهر كام يوم» */
+    if(/فاضل\s*(في|ف)\s*(ال)?شهر\s*(كام|قد ايه|قدايه)?/.test(q) || /(باقي|فاضل)\s*كام\s*يوم\s*(في|ف)\s*(ال)?شهر/.test(q)){
+      var td = new Date();
+      var lastDay = new Date(td.getFullYear(), td.getMonth()+1, 0).getDate();
+      var left = lastDay - td.getDate();
+      return "فاضل في الشهر " + left + " يوم (النهاردة " + td.getDate() + " من " + lastDay + ").";
+    }
+
+    /* ٣ط) «مين اشترك أمس/النهاردة» */
+    if(/مين\s+(اشترك|سجل|ضاف)/.test(q)){
+      var target = null;
+      try{
+        var rng2 = (typeof parseChatDate === "function") ? parseChatDate(q) : null;
+        target = rng2 && rng2.from ? rng2.from : null;
+      }catch(e){}
+      if(!target){
+        var tnow = (typeof todayStr === "function") ? todayStr() : "";
+        target = /امس|أمس/.test(q) ? (typeof addDays === "function" ? addDays(tnow,-1) : tnow) : tnow;
+      }
+      var subsX = (state.subscriptions || []).filter(function(x){ return x && (x.start === target); });
+      if(!subsX.length) return "مفيش حد اشترك يوم " + (typeof fmtDate === "function" ? fmtDate(target) : target) + ".";
+      return "اللي اشتركوا يوم " + fmtDate(target) + " (" + subsX.length + "):\n" + subsX.map(function(x){
+        var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+        return "• " + ((c && c.name) || "عميل") + " — " + ((typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك");
+      }).join("\n");
+    }
+
+    /* ٣ي) «تكلفتها عليا كام» بعد أسعار الباقات */
+    if(/(تكلفتها|تكلفة|تكلفني|تكلفنى)/.test(q) && /(كام|قد ايه|قدايه)/.test(q) && !/مصروف/.test(q)){
+      try{
+        var tday = (typeof todayStr === "function") ? todayStr() : "";
+        var ftc = (typeof financeTotals === "function") ? financeTotals({ from:tday.slice(0,8)+"01", to:tday, label:"الشهر" }) : null;
+        if(ftc) return "تكلفة اشتراكات الشهر ده " + money(ftc.costTotal) + "، والمبيعات " + money(ftc.sales) + "، فالصافي " + money(ftc.profit) + ".";
+      }catch(e){}
+    }
+
+    /* ٣ك) «لو ضفت عميل على منصة هيكلفني كام» */
+    if(/(لو|اذا|إذا)\s*(ضفت|زودت|أضفت)\s*عميل/.test(q) && /(يكلفني|هيكلفني|تكلفة|تكلفني|هكسب)/.test(q)){
+      var platX = "";
+      try{ platX = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      if(platX){
+        var plans = (state.plans || []).filter(function(pl){
+          return norm(pl.platformName || "") === norm(platX) || norm(pl.name || "").indexOf(norm(platX)) >= 0;
+        });
+        var pl0 = plans[0];
+        if(pl0){
+          var pr = +pl0.price || 0, cs = +pl0.cost || 0;
+          return "لو ضفت عميل على " + platX + ": الباقة " + (pl0.name || "") + " بسعر " + money(pr) +
+            " وتكلفتها عليك " + money(cs) + "، يعني مكسبك " + money(pr - cs) + " للعميل.";
+        }
+        return "مفيش باقة مسجلة لـ " + platX + " لسه — ضيفها من الإعدادات وأنا أحسبها.";
+      }
     }
 
     /* ٤) نسبة التحصيل */
