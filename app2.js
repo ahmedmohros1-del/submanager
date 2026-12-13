@@ -2368,6 +2368,19 @@ function aiTryLocalAction(text){
     var ctxCust = findCustomer(chatCtx.customerId);
     if(ctxCust) known = ctxCust;
   }
+  /* جملة فيها مصروف/بيع + دفعة من عميل: نقسمها لأجزاء وننفذ كل جزء
+     («سجل مصروف ٨٠ نت وخالد دفع ١٠٠» = مصروف + دفعة، مش اشتراك). */
+  var mixedParts = q.split(/\s+و(?=(?:سجل|ضيف|بعت|اشتري|صرفت|دفعت)|[^\s]{2,}\s+(?:دفع|دفعت|صرف|صرفت))/);
+  if(mixedParts.length > 1 &&
+     mixedParts.some(function(x){ return /(بيع|مصروف|مصاريف|صرفت)/.test(x); })){
+    var allMixed = true;
+    for(var mp = 0; mp < mixedParts.length; mp++){
+      var mpart = String(mixedParts[mp] || "").trim();
+      if(!mpart) continue;
+      if(!aiTryLocalAction(mpart)) allMixed = false;
+    }
+    if(allMixed) return true;
+  }
   var payVerb = /(^|\s)(دفع|دفعت|سدد|استلمت|خدت|خد|حول|دفعه|دفعة|دفعلي)(\s|$)/.test(q);
   /* «سجل بيع لخالد ٥٠٠ دفع ٢٠٠» بيع وفيه دفعة، مش دفعة على اشتراك */
   var saleVerb = /(^|\s)(بيع|بعت|بعته|اشتري|اشترى|شرى|سجل بيع)(\s|$)/.test(q);
