@@ -1774,7 +1774,7 @@ var GREETING_REPLIES_BY_INTENT = {
     "الأخبار حلوة يا أحمد 🙌 إنت إيه الأخبار عندك؟",
     "كله تمام من ناحيتي، إنت أخبارك إيه؟",
     "مفيش جديد يقلق، قولي إنت أخبارك إيه؟",
-    "الأخبار زي الفل 😄 تحب نبص على حاجة في الشغل؟"
+    "الأخبار زي الفل 😄"
   ],
   hello: [
     "أهلاً بيك يا أحمد 👋 منوّر.",
@@ -2453,4 +2453,4 @@ function answerQuestion(raw){
   var openAns = aiOpenAnswer(q);
   if(openAns) return openAns;
   return chatHelp();
-         }
+     }
