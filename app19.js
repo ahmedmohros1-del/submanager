@@ -27,7 +27,9 @@
   }
   function answerBoth(text){
     var q = norm(text);
-    if(ACTION.test(q)) return "";
+    /* «كام دفع خالد وكام دفع محمود» فيها فعل دفع بس هي سؤال، مش أمر */
+    var startsQuestion = /^(كام|مين|فيه|هل|ايه|ازاي|امتي)(\s|$)/.test(q);
+    if(ACTION.test(q) && !startsQuestion) return "";
     if(!QWORD.test(q)) return "";
     var parts = split(text).filter(function(x){ return norm(x).split(" ").length >= 2; });
     if(parts.length < 2 || parts.length > 3) return "";
