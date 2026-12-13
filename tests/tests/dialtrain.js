@@ -1681,6 +1681,13 @@ const DIALOGUES = [
     { q: 'ينفع أسجل عميل من غير رقم', exp: 'text' },
     { q: 'الاشتراك اللي خلص بيفضل في القايمة', exp: 'text' }
   ] },
+  { id: 'T322', name: 'تجديد اشتراك وتجديد حساب', turns: [
+    { q: 'جدد اشتراك محمود شهر بـ ٤٠٠', exp: 'card', act: 'confirm' },
+    { q: 'جدد حساب نتفليكس', exp: 'text' },
+    { q: 'كام حساب عندي', exp: 'num:accounts' },
+    { q: 'وكام اشتراك شغال', exp: 'num:activeSubs' },
+    { q: 'تمام', exp: 'text' }
+  ] },
 ];
 
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
