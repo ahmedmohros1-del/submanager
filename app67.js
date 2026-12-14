@@ -33,6 +33,134 @@
     if(/^(شكرا|شكراً|متشكر|تسلم|ربنا يكرمك)(\s|$)/.test(q) && q.split(" ").length <= 3)
       return "العفو يا أحمد 🙌";
 
+    /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
+    if(/(ناقص|زائد|زايد|ضيف|طرح|يساوي|تساوي)/.test(q) && (q.match(/\d{1,7}/g)||[]).length >= 2 &&
+       !/(مصروف|مصاريف|بيع|عميل|اشتراك|مبيعات)/.test(q)){
+      var toksA = q.match(/\d{1,7}|ناقص|زائد|زايد|ضيف|طرح/g) || [];
+      var accA = null, opA = "+";
+      toksA.forEach(function(t){
+        if(/^\d+$/.test(t)){
+          var v = parseInt(t, 10);
+          if(accA == null) accA = v; else accA = (opA === "-" ? accA - v : accA + v);
+        } else if(/ناقص|طرح/.test(t)) opA = "-";
+        else opA = "+";
+      });
+      if(accA != null) return "الحساب: " + money(accA) + ".";
+    }
+
+    /* ١و) أكتر من مصروف في رسالة واحدة: «مصروف ٤٥ مواصلات و ٦٠ نت» */
+    if(/(مصروف|مصاريف)/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 2 &&
+       !/(^|\s)بيع(\s|$)/.test(q)){
+      var segsE = q.split(/\s+و\s+|\s+و(?=[\u0600-\u06FF])/);
+      var foundE = [];
+      segsE.forEach(function(sg){
+        var mE = sg.match(/(\d{1,6})(?!\d)\s*(.*)$/);
+        if(!mE) return;
+        var amtE = parseInt(mE[1], 10);
+        var titleE = (mE[2] || "").replace(/(قولي|قوللي|مجموع|مصاريف|مصروف|اليوم|النهارده|النهاردة|علي|على|سجل|سجللي)/g, " ").replace(/\s+/g," ").trim();
+        if(!titleE) return;
+        var canonE = "";
+        try{ canonE = (typeof aiMatchService === "function") ? aiMatchService(titleE) : ""; }catch(e){}
+        foundE.push({ title: canonE || titleE.slice(0, 20), amount: amtE });
+      });
+      if(foundE.length >= 2){
+        var sumE = foundE.reduce(function(a,x){ return a + x.amount; }, 0);
+        comboActions = foundE.map(function(x){ return { type:"add_expense", title:x.title, amount:x.amount }; });
+        var todayE = 0;
+        try{
+          var tE = (typeof todayStr === "function") ? todayStr() : "";
+          todayE = (state.expenses || []).filter(function(x){ return x && x.date === tE; })
+            .reduce(function(a,x){ return a + (+x.amount||0); }, 0);
+        }catch(e){}
+        return "هسجل " + foundE.length + " مصروف: " +
+          foundE.map(function(x){ return "«" + x.title + "» " + money(x.amount); }).join(" و") +
+          ".\nإجمالي مصاريف النهاردة بعدهم " + money(todayE + sumE) + ".\nأكد تحت وأنا أسجلهم على طول.";
+      }
+    }
+
+    /* ١ط) «العميل اللي معاه نتفلكس فاضل عليه كام» من غير اسم */
+    if(/(فاضل|باقي|عليه|عليهم)/.test(q) && !/^(مين)/.test(q)){
+      var platR = "";
+      try{ platR = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      var namedR = (customers() || []).some(function(c){
+        return q.indexOf(norm(c.name)) >= 0;
+      });
+      if(platR && !namedR){
+        var rowsR = [];
+        (state.subscriptions || []).forEach(function(x){
+          if(String(x.status||"") === "cancelled") return;
+          var pn = (typeof subPlatformName === "function") ? subPlatformName(x) : (x.platformName || "");
+          if(norm(pn) !== norm(platR) && norm(pn).indexOf(norm(platR)) < 0) return;
+          var rem = (+x.price||0) - (+x.paid||0);
+          if(rem > 0) rowsR.push({ name:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل", rem:rem });
+        });
+        (state.sales || []).forEach(function(x){
+          if(norm(x.service||"") !== norm(platR) && norm(x.service||"").indexOf(norm(platR)) < 0) return;
+          var rem2 = (+x.amount||0) - (+x.paid||0);
+          if(rem2 > 0) rowsR.push({ name:x.customerName || "عميل", rem:rem2 });
+        });
+        if(rowsR.length){
+          var totR = rowsR.reduce(function(a,x){ return a + x.rem; }, 0);
+          return "على " + platR + " فاضل " + money(totR) + ":\n" +
+            rowsR.map(function(x){ return "• " + x.name + " — " + money(x.rem); }).join("\n");
+        }
+        return "مفيش باقي على " + platR + " لحد دلوقتي.";
+      }
+    }
+
+    /* ١ي) حالة دفع عميل: «خالد دافع ولا لسه» / «باقي عليه ٢٠٠ صح؟» */
+    if(/(دافع|لسه|صح)/.test(q) && !/(^|\s)(بيع|مصروف)(\s|$)/.test(q) &&
+       (/(صح|لسه)/.test(q) || !/دفع\s*\d{1,6}|\d{1,6}\s*(جنيه)?\s*دفع/.test(q)) &&
+       !/(هيخلص|هتخلص|خلص|امتي|امتى|جدد|هيكلفني|تكلفني|يكلفني)/.test(q)){
+      var custS = null;
+      (customers() || []).some(function(c){
+        if(q.indexOf(norm(c.name)) >= 0){ custS = c; return true; }
+        return false;
+      });
+      if(custS){
+        var subsS = (state.subscriptions || []).filter(function(x){
+          return x.customerId === custS.id && String(x.status||"") !== "cancelled";
+        });
+        var salesS = (state.sales || []).filter(function(x){
+          return norm(x.customerName || "") === norm(custS.name);
+        });
+        var billedS = subsS.reduce(function(a,x){ return a + (+x.price||0); }, 0) +
+                      salesS.reduce(function(a,x){ return a + (+x.amount||0); }, 0);
+        var paidS = subsS.reduce(function(a,x){ return a + (+x.paid||0); }, 0) +
+                    salesS.reduce(function(a,x){ return a + (+x.paid||0); }, 0);
+        var remS = Math.max(0, billedS - paidS);
+        var asked = (q.match(/(\d{1,6})(?!\d)/)||[])[1];
+        if(asked != null){
+          var okS = Math.abs(parseInt(asked,10) - remS) < 1;
+          return (okS ? "أيوه صح، " : "لأ مش بالظبط، ") + custS.name + " عليه " + money(remS) +
+            " (دفع " + money(paidS) + " من " + money(billedS) + ").";
+        }
+        if(remS <= 0) return custS.name + " دافع كل حاجة ✅ (" + money(paidS) + " من " + money(billedS) + ").";
+        return custS.name + " دفع " + money(paidS) + " من " + money(billedS) +
+          "، وفاضل عليه " + money(remS) + " لسه.";
+      }
+    }
+
+    /* ١ك) مجموع عملاء جداد بمبالغ: «٣ عملاء: شاهد ١٠٠ ونتفلكس ٢٠٠ وسبوتيفاي ٥٠» */
+    if(/(عملاء|عملاء جداد|عملاء جدد|عملاء جدد|جداد|جدد)/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 3){
+      var pairsK = [];
+      q.split(/\s+و\s+|\s+و(?=[\u0600-\u06FF])|،/).forEach(function(sg){
+        var mK = sg.match(/(\d{1,6})(?!\d)/);
+        if(!mK) return;
+        var amtK = parseInt(mK[1], 10);
+        var platK = "";
+        try{ platK = (typeof aiMatchService === "function") ? aiMatchService(sg) : ""; }catch(e){}
+        /* الرقم اللي بعديه «عملاء» هو عدد العملاء مش سعر */
+        if(!platK) return;
+        pairsK.push({ plat: platK, amount: amtK });
+      });
+      if(pairsK.length >= 3){
+        var sumK = pairsK.reduce(function(a,x){ return a + x.amount; }, 0);
+        return "مجموع اللي هيجيبوه في الشهر " + money(sumK) + " (" +
+          pairsK.map(function(x){ return x.plat + " " + x.amount; }).join(" + ") + ").";
+      }
+    }
+
     /* ١ج) رسالة فيها أكتر من طلب: مصروف + بيع + سؤال في الآخر.
        قبل كده كانت بتاخد أول رقم كأنه المبلغ وتسأل «السعر كام؟» أو «المدة قد إيه؟»
        وتسيب الطلب كله من غير تنفيذ. */
