@@ -33,9 +33,81 @@
     });
     return t;
   }
+  function finTotals(){
+    try{
+      var t = (typeof todayStr === "function") ? todayStr() : "";
+      if(typeof financeTotals === "function")
+        return { month: financeTotals({ from:t.slice(0,8)+"01", to:t, label:"الشهر" }), today:t };
+    }catch(e){}
+    return null;
+  }
+  function emit(act){ try{ if(typeof aiEmitAction === "function") aiEmitAction(act); }catch(e){} }
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* ١) «لو ملت الأماكن الفاضية بعملاء بـ X» — توقّع دخل */
+    if(/(مليت|ملت|ملات|املا|أملا|ملأ|املأ)/.test(q) && /(مكان|اماكن|أماكن|فاضي)/.test(q) && /\d/.test(q)){
+      var price = parseInt((q.match(/(\d{2,6})(?!\d)/) || [])[0], 10);
+      var free = 0;
+      (state.accounts || []).forEach(function(a){
+        var seats = +(a.seats||0);
+        if(!seats) return;
+        var used = (state.subscriptions || []).filter(function(x){
+          return x.accountId === a.id && String(x.status||"") !== "cancelled";
+        }).length;
+        if(seats > used) free += (seats - used);
+      });
+      if(free && price){
+        var f0 = finTotals();
+        var cur = f0 && f0.month ? (+f0.month.sales||0) : 0;
+        return "عندك " + free + " مكان فاضي. لو مليتهم بـ " + money(price) + " للواحد: دخل زيادة " +
+          money(free * price) + " في الشهر، ويبقى إجمالي المبيعات " + money(cur + free*price) + " بدل " + money(cur) + ".";
+      }
+      return "مفيش أماكن فاضية مسجلة دلوقتي.";
+    }
+
+    /* ٢) «لو خالد دفع كل اللي عليه» — تحصيل متوقّع */
+    if(/(لو)\s+\S+\s+دفع\s+(كل|اللي عليه)/.test(q) || (/دفع كل اللي عليه/.test(q))){
+      var f1 = finTotals();
+      if(f1 && f1.month){
+        var paid1 = +f1.month.paid||0, owed1 = +f1.month.owed||0;
+        return "لو اتحصّل كل اللي على العملاء: المتحصّل يبقى " + money(paid1 + owed1) +
+          " بدل " + money(paid1) + "، ومفيش باقي على حد.";
+      }
+    }
+
+    /* ٣) مقارنة المصاريف بالشهر اللي فات */
+    if(/(المصاريف|مصاريفي|صرفت)/.test(q) && /(زادت|قلت|اكتر|أكتر|اقل|أقل|مقارنة|قارن|الشهر اللي فات|الشهر الماضي)/.test(q)){
+      try{
+        var t3 = (typeof todayStr === "function") ? todayStr() : "";
+        var curFrom = t3.slice(0,8) + "01";
+        var prevEnd = (typeof addDays === "function") ? addDays(curFrom, -1) : curFrom;
+        var prevFrom = prevEnd.slice(0,8) + "01";
+        if(typeof financeTotals === "function"){
+          var fPrev = financeTotals({ from:prevFrom, to:prevEnd, label:"الشهر اللي فات" });
+          var fCur = financeTotals({ from:curFrom, to:t3, label:"الشهر ده" });
+          var d = (+fCur.expTotal||0) - (+fPrev.expTotal||0);
+          return "المصاريف: " + money(fPrev.expTotal) + " الشهر اللي فات → " + money(fCur.expTotal) +
+            " الشهر ده (" + (d >= 0 ? "زيادة " : "نقص ") + money(Math.abs(d)) + ").";
+        }
+      }catch(e){}
+    }
+
+    /* ٤) سؤال + أمر في رسالة واحدة: «كام مبيعاتي وكمان سجل مصروف ٧٠ نت» */
+    var bothM = q.match(/(?:سجل|سجللي|ضيف|اضف)\s*(?:مصروف)?\s*(\d{1,6})\s*([\u0600-\u06FF]{2,20})?/);
+    if(bothM && /(كام|قد ايه|قدايه)/.test(q)){
+      var amt = parseInt(bothM[1], 10);
+      var ttl = (bothM[2] || "مصروف").replace(/^(و|كمان)$/, "");
+      var canon = "";
+      try{ canon = (typeof aiMatchService === "function") ? aiMatchService(ttl) : ""; }catch(e){}
+      emit({ type:"add_expense", title: canon || ttl || "مصروف", amount: amt });
+      var f2 = finTotals();
+      var salesTxt = "";
+      if(f2 && f2.month) salesTxt = "مبيعات الشهر ده " + money(f2.month.sales) + "، اتحصل منها " + money(f2.month.paid) + ".";
+      return (salesTxt ? salesTxt + "\n" : "") + "وجهزت مصروف «" + (canon || ttl || "مصروف") + "» " + money(amt) + " — أكد البطاقة.";
+    }
+
+
     if(!/(مش دافع|مدفعش|لسه مدفع|مش دفع|معندوش اشتراك|مفيش عنده اشتراك|من غير اشتراك|مش مشترك|اغلي عميل|أغلى عميل|اعلي عميل|أعلى عميل|اكبر عميل|أكبر عميل|مين دفع|اللي دفع)/.test(q)) return "";
     if(/(ضيف|اضف|أضف|سجل|سجللي|منصه|منصة|سعر|بكام)/.test(q)) return "";
     var pm = q.match(/دفع\s*(\d{1,6})(?!\d)/);
