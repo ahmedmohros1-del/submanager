@@ -192,7 +192,9 @@
         if(daysLeft(x.end) >= 0) actIds[x.customerId] = 1;
       });
       var actN = Object.keys(actIds).length;
-      return "عندك " + arCount(all, "عميل واحد", "عميلين", "عملاء") + "، منهم " + actN + " اشتراكهم شغال دلوقتي.";
+      if(!all) return "مفيش عملاء مسجلين لسه. تحب نضيف أول عميل؟";
+      if(!actN) return "عندك " + arCount(all, "عميل واحد", "عميلين", "عملاء") + "، ومفيش اشتراك شغال دلوقتي.";
+      return "عندك " + arCount(all, "عميل واحد", "عميلين", "عملاء") + "، منهم " + arCount(actN, "واحد اشتراكه", "اتنين اشتراكهم", "اشتراكهم") + " شغال دلوقتي.";
     }
 
     return "";
