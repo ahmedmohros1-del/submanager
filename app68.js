@@ -127,6 +127,122 @@
         "\nأو قولي «سجل مصروف ٥٠ نت امبارح» وأنا أعمله بتاريخه الصح.";
     }
 
+    /* ٠٧) «X مشترك في كام منصة» */
+    var multiM = q.match(/^(.{2,20})\s+مشترك في كام منصه|مشترك في كام منصه/);
+    if(/مشترك في كام منصه|مشترك في كام منصة|على كام منصه|على كام منصة/.test(q)){
+      var whoM = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) whoM = c; });
+      if(whoM){
+        var platsM = (state.subscriptions || []).filter(function(x){
+          return x.customerId === whoM.id && String(x.status||"") !== "cancelled";
+        }).map(function(x){ return (typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك"; });
+        return whoM.name + " مشترك في " + platsM.length + " منصة" +
+          (platsM.length ? ": " + platsM.join("، ") : ".");
+      }
+    }
+
+    /* ٠٧ب) «الاشتراك اللي بدأ قبل ١٠ ديسمبر» */
+    if(/(بدا|بدأ|بدات|بدأت|اشترك)/.test(q) && /(قبل|بعد|من|لحد)/.test(q) && /(ديسمبر|يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر|\d{1,2}\s*\/)/.test(q)){
+      var tB2 = (typeof todayStr === "function") ? todayStr() : "";
+      var mM2 = q.match(/(\d{1,2})\s*(ديسمبر|يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر)/);
+      if(mM2){
+        var map2 = {"يناير":"01","فبراير":"02","مارس":"03","ابريل":"04","أبريل":"04","مايو":"05","يونيو":"06","يوليو":"07","اغسطس":"08","أغسطس":"08","سبتمبر":"09","اكتوبر":"10","أكتوبر":"10","نوفمبر":"11","ديسمبر":"12"};
+        var d2 = mM2[1].length === 1 ? "0"+mM2[1] : mM2[1];
+        var cut = tB2.slice(0,4) + "-" + map2[mM2[2]] + "-" + d2;
+        var before = /قبل/.test(q);
+        var sel2 = (state.subscriptions || []).filter(function(x){
+          if(!x.start || String(x.status||"") === "cancelled") return false;
+          return before ? x.start < cut : x.start > cut;
+        });
+        if(!sel2.length) return "مفيش اشتراك " + (before ? "بدأ قبل " : "بدأ بعد ") + (typeof fmtDate === "function" ? fmtDate(cut) : cut) + ".";
+        return "اشتراكات " + (before ? "بدأت قبل " : "بدأت بعد ") + (typeof fmtDate === "function" ? fmtDate(cut) : cut) + " (" + sel2.length + "):\n" +
+          sel2.map(function(x){
+            var c = customers().filter(function(y4){ return y4.id === x.customerId; })[0];
+            return "• " + ((c && c.name) || "عميل") + " — بدأ " + (typeof fmtDate === "function" ? fmtDate(x.start) : x.start);
+          }).join("\n");
+      }
+    }
+
+    /* ٠٨) «اللي هتخلص قبل نهاية الشهر» / «قبل ١٠ ديسمبر» */
+    if(/(هتخلص|هينتهي|هتتجدد)/.test(q) && /(قبل|قبل نهاية|لحد|حتى)/.test(q)){
+      var t8 = (typeof todayStr === "function") ? todayStr() : "";
+      var endMonth = t8.slice(0,8) + "31";
+      var dM = q.match(/(\d{1,2})\s*(ديسمبر|يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر)/);
+      var limit8 = endMonth;
+      if(dM){
+        var mm = {"يناير":"01","فبراير":"02","مارس":"03","ابريل":"04","أبريل":"04","مايو":"05","يونيو":"06","يوليو":"07","اغسطس":"08","أغسطس":"08","سبتمبر":"09","اكتوبر":"10","أكتوبر":"10","نوفمبر":"11","ديسمبر":"12"}[dM[2]];
+        var dd = dM[1].length === 1 ? "0"+dM[1] : dM[1];
+        limit8 = t8.slice(0,4) + "-" + mm + "-" + dd;
+      }
+      var due8 = (state.subscriptions || []).filter(function(x){
+        return x && x.end && String(x.status||"") !== "cancelled" && x.end >= t8 && x.end <= limit8;
+      }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+      if(!due8.length) return "مفيش اشتراك هيخلص قبل " + (typeof fmtDate === "function" ? fmtDate(limit8) : limit8) + ".";
+      return "هيخلص قبل " + (typeof fmtDate === "function" ? fmtDate(limit8) : limit8) + " (" + due8.length + "):\n" +
+        due8.map(function(x){
+          var c = customers().filter(function(y3){ return y3.id === x.customerId; })[0];
+          return "• " + ((c && c.name) || "عميل") + " — " + (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+        }).join("\n");
+    }
+
+    /* ٠٩) آخر N أيام: كل اللي حصل */
+    if(/(اخر|آخر)\s*(\d{1,2})\s*(ايام|أيام|يوم)/.test(q)){
+      var n9 = parseInt((q.match(/(?:اخر|آخر)\s*(\d{1,2})/)||[])[1], 10) || 3;
+      var t9 = (typeof todayStr === "function") ? todayStr() : "";
+      var from9 = (typeof addDays === "function") ? addDays(t9, -n9) : t9;
+      var lines9 = [];
+      (state.sales || []).forEach(function(x){
+        if(x.date && x.date >= from9 && x.date <= t9)
+          lines9.push("• بيع: " + (x.customerName || "عميل") + " — " + money(x.amount) + " (" + (typeof fmtDate === "function" ? fmtDate(x.date) : x.date) + ")");
+      });
+      (state.expenses || []).forEach(function(x){
+        if(x.date && x.date >= from9 && x.date <= t9)
+          lines9.push("• مصروف: " + (x.title || "مصروف") + " — " + money(x.amount) + " (" + (typeof fmtDate === "function" ? fmtDate(x.date) : x.date) + ")");
+      });
+      if(!lines9.length) return "مفيش حركات مسجلة في آخر " + n9 + " يوم.";
+      return "آخر " + n9 + " يوم (" + lines9.length + " حركة):\n" + lines9.slice(0,10).join("\n");
+    }
+
+    /* ٠١٠) «X دفع كل حاجة؟» */
+    var allM = q.match(/(.{2,20})\s+دفع(?:ت)?\s+(كل حاجه|كل حاجة|كله|الكل)/);
+    if(allM){
+      var who10 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who10 = c; });
+      if(who10){
+        var ow10 = owedOf(who10), pd10 = paidOf(who10);
+        return ow10 <= 0
+          ? who10.name + " دفع كل حاجة ✅ (دفع " + money(pd10) + ")."
+          : "لأ، " + who10.name + " دفع " + money(pd10) + " وفاضل عليه " + money(ow10) + ".";
+      }
+    }
+
+    /* ٠١١) «مين دفع آخر دفعة» */
+    if(/(مين)\s*دفع\s*(اخر|آخر)\s*(دفعه|دفعة)/.test(q)){
+      var lastP = null;
+      (state.sales || []).forEach(function(x){
+        if((+x.paid||0) > 0 && x.date && (!lastP || x.date > lastP.date))
+          lastP = { date:x.date, who:x.customerName || "عميل", amount:+x.paid||0, kind:"بيع" };
+      });
+      (state.subscriptions || []).forEach(function(x){
+        if((+x.paid||0) > 0 && x.start && (!lastP || x.start > lastP.date))
+          lastP = { date:x.start, who:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل", amount:+x.paid||0, kind:"اشتراك" };
+      });
+      if(lastP) return "آخر دفعة: " + lastP.who + " — " + money(lastP.amount) + " (" + lastP.kind + "، " +
+        (typeof fmtDate === "function" ? fmtDate(lastP.date) : lastP.date) + ").";
+      return "مفيش دفعات مسجلة لسه.";
+    }
+
+    /* ٠١٢) «لو جددت لكل اللي خلص، هيتحصل كام» */
+    if(/(جددت|تجديد)\s*(لكل|للي|لل)/.test(q) && /(هيتحصل|كام|يبقى)/.test(q)){
+      var t12 = (typeof todayStr === "function") ? todayStr() : "";
+      var exp12 = (state.subscriptions || []).filter(function(x){
+        return String(x.status||"") !== "cancelled" && x.end && x.end < t12;
+      });
+      var sum12 = exp12.reduce(function(a,x){ return a + (+x.price||0); }, 0);
+      if(!exp12.length) return "مفيش اشتراكات خلصت عشان تتجدد ✅";
+      return "لو جددت " + exp12.length + " اشتراك خلص: هيتحصل " + money(sum12) + " في الشهر.";
+    }
+
     /* ٠أ) أحسن/أسوأ شهر */
     if(/(احسن شهر|أحسن شهر|احلي شهر|أسوأ شهر|اسوأ شهر|اوحش شهر|أوحش شهر)/.test(q)){
       var byMonth = {};
