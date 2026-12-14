@@ -365,7 +365,12 @@ function aiGuardReply(placeholder){
       try{ kindG = aiBundleKind(typeof aiQuestionText === "function" ? aiQuestionText() : ""); }catch(e){ kindG = "chat"; }
       var moneyClaim = /(جنيه|ج\.م|ريال|دينار|دولار)/.test(cur) ||
         /(دافع كل حاجة|مفيش عليه|مفيش عليها|عليه باقي|عليها باقي|الباقي|رصيد)/.test(cur);
-      var hasActionG = /\[\[ACTION\]\]/.test(String(placeholder.text || ""));
+      /* الموديل ممكن يبعت ACTION والرد النهائي يبقى بطاقة/سؤال (النص الخام
+         بيتشال)، فبنعرف إن فيه أمر اتجهّز من عدد البطاقات اللي زادت في الدور. */
+      var cardsNowG = 0, cardsStartG = 0;
+      try{ cardsNowG = chatMessages.filter(function(m){ return !!m.action; }).length; }catch(e){}
+      try{ cardsStartG = (typeof window.__smCardsAtTurnStart === "number") ? window.__smCardsAtTurnStart : 0; }catch(e){}
+      var hasActionG = (cardsNowG > cardsStartG) || /\[\[ACTION\]\]/.test(String(placeholder.text || "")) || !!window.__smCardSuppressed;
       if(kindG === "command" && !hasActionG){
         if(!placeholder.__forcedAction){
           placeholder.__forcedAction = true;
@@ -393,10 +398,8 @@ function aiGuardReply(placeholder){
         placeholder.text = "عايز أضيف العميل والاشتراك؟ ابعتلي السعر الإجمالي وأنا أجهّز البطاقة.";
         return "";
       }
-      if(kindG === "command" && hasActionG && moneyClaim && !/\[\[ACTION\]\]/.test(cur)){
-        /* الكتلة موجودة والكلام حوالينها: نشيل أي كلام فيه فلوس، البطاقة بتوضح الأرقام */
-        placeholder.text = String(placeholder.text || "").replace(/[^\n]*?(جنيه|الباقي|مفيش عليه|دافع كل حاجة)[^\n]*/g, "").replace(/\n{2,}/g, "\n").trim() || "";
-      }
+      /* ملاحظة: ممنوع نمسح أرقام من نص بطاقة (السعر/المدفوع/الباقي جزء من
+         البطاقة). التنضيف ده للردود النصية بس، واللي بتتعالج فوق أصلاً. */
     }
     /* ٠) رد بيسأل عن حقل المستخدم قاله في نفس الرسالة: مرفوض (قرار أحمد).
        بنعيد التوليد مرة واحدة بتنبيه إن الحقول موجودة، مش بنجاوب من الجهاز. */
@@ -430,6 +433,16 @@ function aiGuardReply(placeholder){
     }
     /* ١) رد مطابق لواحد من آخر تلات ردود: مبيتعرضش */
     if(aiRepeatedReply(cur)){
+      /* بطاقة مستنية موجودة بالفعل والسؤال اتكرر: نعيد نفس السؤال الأخير
+         بدل أي رد غريب. */
+      if(window.__smCardSuppressed){
+        var lastQ = "";
+        for(var qi2 = chatMessages.length - 1; qi2 >= 0; qi2--){
+          var qm2 = chatMessages[qi2];
+          if(qm2 && qm2.who === "bot" && !qm2.action && /[?؟]/.test(String(qm2.text || ""))){ lastQ = qm2.text; break; }
+        }
+        if(lastQ){ placeholder.text = lastQ; return ""; }
+      }
       var lastUser = "";
       for(var ui = chatMessages.length - 1; ui >= 0; ui--){
         var um = chatMessages[ui];
@@ -2371,4 +2384,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-   }
+    }
