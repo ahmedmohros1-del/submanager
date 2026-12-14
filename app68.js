@@ -79,6 +79,30 @@
       return fq2 && fq2.month ? "ربح الشهر " + money(fq2.month.profit) + "." : "لسه مفيش أرقام.";
     }
 
+    /* «طب اجدده ولا اسيبه؟» بعد الكلام عن عميل */
+    if(/(اجدده|أجدده|اجددها|أجددها|اجدد|أجدد|اسيبه|أسيبه|اسيبها|أسيبه)/.test(q) && /(ولا|أو|او)/.test(q)){
+      var lastR = null;
+      for(var mr = (typeof chatMessages !== "undefined" && chatMessages ? chatMessages.length - 1 : -1); mr >= 0 && !lastR; mr--){
+        var mtr = String((chatMessages[mr] && chatMessages[mr].text) || "");
+        if(!mtr) continue;
+        var mnr = norm(mtr);
+        customers().forEach(function(c){ if(!lastR && mnr.indexOf(norm(c.name)) >= 0) lastR = c; });
+      }
+      if(lastR){
+        var sr = (state.subscriptions || []).filter(function(x){
+          return x.customerId === lastR.id && String(x.status||"") !== "cancelled";
+        }).sort(function(a,b){ return String(a.end||"").localeCompare(String(b.end||"")); })[0];
+        if(sr){
+          var costR = (+sr.cost||0), priceR = (+sr.price||0);
+          var dtR = (typeof fmtDate === "function") ? fmtDate(sr.end) : sr.end;
+          var margin = priceR - costR;
+          return lastR.name + " — " + (sr.platformName || "اشتراك") + " لحد " + dtR + "، سعره " + money(priceR) +
+            " وتكلفته " + money(costR) + ".\n" +
+            (margin > 0 ? "جدّده: مكسبك منه " + money(margin) + " في الشهر." : "سيبه: مفيش مكسب فيه (سعره " + money(priceR) + " وتكلفته " + money(costR) + ").");
+        }
+      }
+    }
+
     /* «وكام دفع من إجمالي» بعد الكلام عن عميل = مدفوعاته هو */
     if(/(كام|قد ايه|قدايه)\s*(هو\s*)?(دفع|اتدفع|دفعوا|دفعت)/.test(q) && /(اجمالي|إجمالي|حسابه|حسابها|عليه)/.test(q)){
       var lastP68 = null;
@@ -1242,6 +1266,13 @@
       var pl68 = sm68[2].trim();
       if(pn68 && pl68 && pl68 !== pn68)
         return "سجل اشتراك ل" + pn68 + " " + pl68 + " " + (sm68[3] || "شهر") + " بـ " + sm68[4];
+    }
+    /* «بعت لسارة نتفلكس ٤٠٠ وخدت منها ١٥٠» = بيع بدفعة */
+    var bs68 = n.match(/^(?:بعت|بعتلي|بعتلها|عملت بيع)\s*(?:ل|لـ)?\s*([\u0600-\u06FF]{2,15})\s+(.{2,20}?)\s*(\d{1,6})(?:\s*جنيه)?(?:.*?(?:خدت|استلمت|دفع|دفعت)\s*(?:منها|منه|منهم)?\s*(\d{1,6}))?/);
+    if(bs68 && bs68[4]){
+      var cbs = null;
+      customers().forEach(function(c){ if(norm(c.name) === norm(bs68[1])) cbs = c; });
+      if(cbs) return "سجل بيع " + bs68[3] + " ل" + cbs.name + " " + bs68[2].trim() + " دفع " + bs68[4];
     }
     /* «دفع ١٥٠» لوحده: ناخد آخر عميل اتكلمنا عنه */
     var nm68 = n.match(/^(?:دفع|دفعت|سدد|استلمت)\s*(\d{1,6})\s*(?:جنيه|جنية)?$/);
