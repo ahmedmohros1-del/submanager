@@ -1,4 +1,8 @@
 /* ---------- واجهة الشات ---------- */
+/* حرس مبكّر (قرار أحمد): مفيش رد من الجهاز خالص — بيشتغل من أول ملف
+   بترسم فيه الواجهة، مش من آخر ملف بيحمّل. لو الملف اللي بيحوّل كل حاجة
+   للموديل (app77) لسه ما اتحمّلش، الواجهة مش بتبعت للردود المحلية أصلاً. */
+window.SM_DEVICE_OFF = true;
 /* نص الرسالة بيتعرض بأمان: بنهرّب كل حاجة الأول، وبعدها **نص** يبقى
    عريض حقيقي. أي ماركداون تاني الموديل ممكن يبعته (عناوين، قوايم،
    علامات كود) بيتحوّل لنص عادي بدل ما يطلع علامات غريبة في الفقاعة. */
@@ -969,7 +973,9 @@ document.addEventListener("submit", function(ev){
     var nowMs = Date.now();
     if(typed && typed === window.__lastSubmitText && nowMs - (window.__lastSubmitAt || 0) < 400) return;
     window.__lastSubmitText = typed; window.__lastSubmitAt = nowMs;
-    if(state) sendChat(typed);
+    if(!state){ release(); return; }
+    if(typeof window.sendChat === "function" && window.__app77) sendChat(typed);
+    else toast("استنى لحظة… التطبيق لسه بيحمّل");
     return;
   }
   if(!state){ release(); return; }
