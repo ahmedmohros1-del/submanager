@@ -67,8 +67,16 @@
     if(/(مبيعاتي|مبيعات|بعتها|دخل)\s*(النهاردة|النهارده|اليوم)/.test(q) && /(كام|قد ايه|قدايه)/.test(q)){
       var t0 = (typeof todayStr === "function") ? todayStr() : "";
       var sT = 0, pT = 0;
-      (state.sales || []).forEach(function(x){ if(x.date === t0){ sT += (+x.amount||0); pT += (+x.paid||0); } });
-      (state.subscriptions || []).forEach(function(x){ if(x.start === t0) pT += (+x.paid||0); });
+      try{
+        if(typeof financeTotals === "function"){
+          var fT = financeTotals({ from: t0, to: t0, label: "النهاردة" });
+          if(fT){ sT = (+fT.sales||0); pT = (+fT.paid||0); }
+        }
+      }catch(e){}
+      if(!sT && !pT){
+        (state.sales || []).forEach(function(x){ if(x.date === t0){ sT += (+x.amount||0); pT += (+x.paid||0); } });
+        (state.subscriptions || []).forEach(function(x){ if(x.start === t0) pT += (+x.paid||0); });
+      }
       return "مبيعات النهاردة " + money(sT) + "، واتحصّل منها " + money(pT) + ".";
     }
     /* زيادة الأسعار بنسبة */
