@@ -51,6 +51,9 @@
     if(input) input.value = "";
     render();
     if(!hasKey()){ window.SM_noReply(null, "no-key"); return; }
+    /* عدد البطاقات قبل الدور: لو الرد اترفض واتعاد توليده، بنشيل بطاقات
+       المحاولة الأولى عشان ميتكررش نفس البطاقة. */
+    try{ window.__smCardsAtTurnStart = chatMessages.filter(function(m){ return !!m.action; }).length; }catch(e){}
     var placeholder = { who:"bot", text:"بيفكر…", thinking:true };
     chatMessages.push(placeholder);
     try{ if(typeof setChatBusy === "function") setChatBusy(true); }catch(e){}
