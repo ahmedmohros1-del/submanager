@@ -135,6 +135,88 @@
         }
       }
     }
+    /* مين هيخلص بكره */
+    if(/(هيخلص|هينتهي|هتخلص)\s*(بكره|بكرة|غدا|غداً|غدًا)/.test(q) || /(بكره|بكرة)\s*(هيخلص|هينتهي|هتخلص)/.test(q)){
+      var dTom = new Date(today() + "T00:00:00"); dTom.setDate(dTom.getDate() + 1);
+      var tomStr = ymd(dTom);
+      var dueTom = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && String(x.end||"") === tomStr; });
+      if(!dueTom.length) return "مفيش اشتراك هيخلص بكره (" + fmtD(tomStr) + ") ✅";
+      return "هيخلص بكره (" + fmtD(tomStr) + "):\n" + dueTom.map(function(x){
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        return "• " + ((cc && cc.name) || "عميل") + " — " + platOf(x) + " — " + money(x.price);
+      }).join("\n");
+    }
+    /* متوسط الدخل اليومي */
+    if(/(متوسط|معدل)\s*(دخلي|الدخل|مبيعاتي|البيع)\s*(اليومي|في اليوم)/.test(q)){
+      var dayN = new Date(today() + "T00:00:00").getDate();
+      var tAvg = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      if(tAvg && dayN > 0){
+        return "متوسط دخلك اليومي الشهر ده: " + money(Math.round((+tAvg.sales||0) / dayN)) + " في اليوم (" + money(+tAvg.sales||0) + " على " + dayN + " يوم).\n" +
+          "ومتوسط ربحك اليومي: " + money(Math.round((+tAvg.profit||0) / dayN)) + ".";
+      }
+    }
+    /* حصّلت النهاردة كام */
+    if(/(حصّلت|حصلت|قبضت|استلمت|اتحصّل|اتحصل)\s*(النهاردة|النهارده|اليوم)\s*(كام)?/.test(q) || /(النهاردة|النهارده)\s*(حصّلت|حصلت|قبضت)\s*كام/.test(q)){
+      var t0c = today(), gotToday = 0, namesT = [];
+      (state.sales || []).forEach(function(x){ if(String(x.date||"") === t0c && (+x.paid||0) > 0){ gotToday += (+x.paid||0); namesT.push(x.customerName + " " + money(x.paid)); } });
+      (state.subscriptions || []).forEach(function(x){
+        (x.history || []).forEach(function(h){
+          if(String(h.date||"") === t0c && (+h.paid||0) > 0){
+            gotToday += (+h.paid||0);
+            var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+            namesT.push(((cc && cc.name) || "عميل") + " " + money(h.paid));
+          }
+        });
+      });
+      return "حصّلت النهاردة " + money(gotToday) + (namesT.length ? ": " + namesT.join("، ") : " — مفيش دفعات مسجلة النهاردة.");
+    }
+    /* كام عميل على منصة */
+    var cntM = q.match(/(?:كام|قد ايه|قدايه)\s*(?:عميل|واحد|نفس)\s*(?:عندي)?\s*(?:علي|على|بيدفع|مشترك\s*في|عنده|فيه)\s*([\u0600-\u06FF\w]{2,20})/);
+    if(cntM){
+      var pKey = aliasFor(cntM[1]) || norm(cntM[1]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+      var onPlat = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        if(platOf(x).toLowerCase().indexOf(pKey) < 0) return;
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        if(cc && onPlat.indexOf(cc.name) < 0) onPlat.push(cc.name);
+      });
+      return onPlat.length ? "على " + cntM[1] + " عندك " + onPlat.length + " عميل: " + onPlat.join("، ") + "." : "مفيش عميل مسجل على " + cntM[1] + " دلوقتي.";
+    }
+    /* إزاي أسجل حاجة (ترتيب معكوس) */
+    if(/(اسجله|أسجله|اسجلها|أسجلها|اسجل|أسجل|اضيفه|أضيفه)\s*(ازاي|إزاي|كيف)/.test(q)){
+      return "أسهل طريقة: اكتبها في الشات زي ما بتقولها — «صرفت ٤٠٠ نت» أو «سجل بيع نتفلكس ٤٠٠ لخالد دفع ٢٠٠» — وأنا أعملك بطاقة تأكيد، تأكدها ويتسجل.\n" +
+        "أو من الشاشات: المبيعات ← إضافة بيع، المصاريف ← إضافة مصروف، العملاء ← إضافة عميل.";
+    }
+    /* أفضل طريقة تحصيل */
+    if(/(احسن|أحسن|افضل|أفضل)\s*(طريق[هة]|اسلوب|أسلوب)\s*(احصّل|أحصّل|احصل|أحصل)/.test(q)){
+      var owedRank = customers().map(function(c){ return { n:c.name, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; }).sort(function(a,b){ return b.o - a.o; });
+      if(!owedRank.length) return "مفيش حد عليه فلوس دلوقتي، فمفيش تحصيل مطلوب ✅";
+      return "أحسن طريقة تحصّل بيها:\n1) ابدأ بالأكبر: " + owedRank[0].n + " (" + money(owedRank[0].o) + ").\n" +
+        "2) ابعت تذكير واحد واضح بالرقم، وقول «ابعتله تذكير» وأنا أجهزه.\n" +
+        "3) لو مش قادر، قسّمها على قسطين وحدد تاريخ.\n" +
+        "4) لو سكت أكتر من أسبوع، اوقف الخدمة — الدين اللي بيكبر بياكل مكسبك.";
+    }
+    /* طلب تخفيض */
+    if(/(طلب|طلبت|عايز[هة]?|عاوز[هة]?|محتاج[هة]?)\s*(تخفيض|خصم|ينزل السعر|تقلل|ينزل)/.test(q)){
+      var cDisc = null;
+      customers().forEach(function(c){ if(!cDisc && q.indexOf(norm(c.name)) >= 0) cDisc = c; });
+      if(cDisc){
+        var subD = (state.subscriptions || []).filter(function(x){ return x.customerId === cDisc.id && String(x.status||"") !== "cancelled"; })[0];
+        if(subD){
+          var priceD = (+subD.price||0);
+          var costD = (+subD.cost||0);
+          if(!costD){
+            var plD = (state.platforms || []).filter(function(p){ return String(p.name||"").toLowerCase().indexOf(platOf(subD).toLowerCase()) >= 0; })[0];
+            if(plD && plD.plans && plD.plans[0]) costD = (+plD.plans[0].cost||0);
+          }
+          var floorD = Math.max(0, costD);
+          return cDisc.name + " بيدفع " + money(priceD) + " وتكلفتك " + money(costD) + "، فمكسبك " + money(priceD - costD) + ".\n" +
+            "أقل سعر تنزل له من غير خسارة: " + money(floorD) + ".\n" +
+            "أنضف رد: خفض بسيط مقابل التزام (٣ شهور مقدم) بدل ما تنزل السعر على طول.";
+        }
+      }
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
     if(halfOwed){
