@@ -415,6 +415,67 @@
         }
       }
     }
+    /* مين مديون أكتر من مبلغ */
+    var thrM = q.match(/(?:مديون|عليه|عليهم|فاضل)\s*(?:اكتر|أكتر|اكثر|فوق)\s*من\s*(\d{2,6})/);
+    if(!thrM) thrM = q.match(/(\d{2,6})\s*(?:جنيه)?\s*(?:و|أو)?\s*(?:اكتر|أكتر)\s*(?:مديون|عليه)/);
+    if(thrM){
+      var thr = parseInt(thrM[1], 10);
+      var over = customers().map(function(c){ return { n:c.name, o:owedOf(c) }; }).filter(function(x){ return x.o > thr; }).sort(function(a,b){ return b.o - a.o; });
+      if(!over.length) return "مفيش حد عليه أكتر من " + money(thr) + " دلوقتي.";
+      return "اللي عليهم أكتر من " + money(thr) + " (" + over.length + "):\n" + over.map(function(x){ return "• " + x.n + " — " + money(x.o); }).join("\n");
+    }
+    /* تجديد لعميل ببطاقة */
+    var renCard = q.match(/([\u0600-\u06FF]{2,15})\s*(?:عايز[هة]?|عاوز[هة]?|محتاج[هة]?)?\s*(?:تجدد|يجدد|اجدد|أجدد|جدد)\s*(شهرين|(\d{1,2})\s*(?:شهور|شهر))?/);
+    if(renCard && /(بطاق[هة]|اعملي|اعمل|سجل)/.test(q) && typeof aiEmitAction === "function"){
+      var cRC = findCust(renCard[1]);
+      if(cRC){
+        var subRC = (state.subscriptions || []).filter(function(x){ return x.customerId === cRC.id && String(x.status||"") !== "cancelled"; })[0];
+        if(subRC){
+          var monRC = /شهرين/.test(renCard[2] || "") ? 2 : (parseInt(renCard[3], 10) || 1);
+          try{ aiEmitAction({ type:"renew_subscription", customer:cRC.name, platform:platOf(subRC) }); }catch(e){}
+          return "بطاقة تجديد " + cRC.name + " (" + platOf(subRC) + ") جاهزة فوق — أكّدها.\n" +
+            "المتوقع: " + monRC + " " + (monRC === 2 ? "شهرين" : "شهر") + " = " + money((+subRC.price||0) * monRC) +
+            "، وتكلفتك " + money((+subRC.cost||0) * monRC) + ".";
+        }
+        return cRC.name + " معندوش اشتراك شغال أجدده — تحب أسجله اشتراك جديد؟";
+      }
+    }
+    /* قبل يوم معين: كام واحد هيخلص */
+    var beforeDay = q.match(/(?:قبل|لحد|حتى)\s*(?:يوم\s*)?(\d{1,2})/);
+    if(beforeDay && /(هيخلص|هينتهي|هتخلص)/.test(q)){
+      var dayN2 = parseInt(beforeDay[1], 10);
+      var nowD = new Date(today() + "T00:00:00");
+      var lim = new Date(nowD.getFullYear(), nowD.getMonth(), dayN2);
+      if(lim < nowD) lim.setMonth(lim.getMonth() + 1);
+      var limStr = ymd(lim);
+      var dueB = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && x.end && x.end <= limStr; });
+      if(!dueB.length) return "مفيش اشتراك هيخلص قبل " + fmtD(limStr) + " ✅";
+      return dueB.length + " هيخلص قبل " + fmtD(limStr) + ":\n" + dueB.map(function(x){
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        return "• " + ((cc && cc.name) || "عميل") + " — " + platOf(x) + " — " + fmtD(x.end);
+      }).join("\n");
+    }
+    /* أفضل عميل في الالتزام بالدفع */
+    if(/(احسن|أحسن|افضل|أفضل)\s*عميل/.test(q) && /(دفع|الدفع|سداد|التزام|بيدفع)/.test(q)){
+      var rel = customers().map(function(c){
+        var b = billed(c);
+        return { n:c.name, b:b, p:paidOf(c), ratio:(b > 0 ? paidOf(c) / b : 0) };
+      }).filter(function(x){ return x.b > 0; }).sort(function(a,b){ return b.ratio - a.ratio || b.p - a.p; });
+      if(!rel.length) return "مفيش حركات مسجلة تحسب منها.";
+      return "أحسن عميل في الدفع: " + rel[0].n + " — دفع " + money(rel[0].p) + " من " + money(rel[0].b) + " (" + Math.round(rel[0].ratio * 100) + "%).\n" +
+        rel.map(function(x){ return "• " + x.n + ": " + Math.round(x.ratio * 100) + "%"; }).join("\n");
+    }
+    /* نصايح لشغل الاشتراكات */
+    if(/(نصايح|نصائح|نصيحة|نصيحه|advice)/.test(q) && /(اشتراكات|الشغل|المحل|بيزنس)/.test(q)){
+      var tips = [];
+      var owedT2 = 0; customers().forEach(function(c){ owedT2 += owedOf(c); });
+      if(owedT2 > 0) tips.push("حصّل " + money(owedT2) + " المتأخرات قبل أي حاجة — دي فلوس في إيد غيرك.");
+      tips.push("خلّي الدفع أول الشهر دايماً، وأي تجديد بلّغه قبلها بيوم.");
+      tips.push("سجّل كل عميل برقمه من أول يوم — اللي مش مسجل بيضيع.");
+      tips.push("ما تزوّدش عميل جديد على حساب مليان؛ الأماكن بتخلص والخدمة بتتعبن.");
+      tips.push("راجع المصاريف الثابتة كل شهر — أصغر بند بيتكرر بياكل الربح.");
+      return "نصايح لشغل الاشتراكات:\n" + tips.map(function(t, i){ return (i+1) + ") " + t; }).join("\n");
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
     if(halfOwed && !/(الخزن[هة]|الكاش|في ايدي|معايا)/.test(q)){
