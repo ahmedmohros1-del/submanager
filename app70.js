@@ -632,6 +632,9 @@
     var title = n.replace(/(امبارح|امبارحه|البارحه|النهاردة|النهارده|اليوم|قبل يومين)/g, " ")
       .replace(/(صرفت|سجلت|سجل|مصروف|علي|على|في|جنيه|ده|دى|دي|يتحسب|ازاي|إزاي)/g, " ")
       .replace(/(?:و)?\s*(?:انا|أنا|وانا|وأنا)\s+\S+.*$/, " ")
+      .replace(/\s*(سجله|سجلها|سجلهالي|سجل)\s*$/, " ")
+      .replace(/\s+ه\s*$/, " ")
+      .replace(/\s+ة\s*$/, " ")
       .replace(/\d{1,6}/g, " ").replace(/\s+/g, " ").trim();
     if(!title) title = "مصروف";
     if(typeof aiEmitAction !== "function") return false;
