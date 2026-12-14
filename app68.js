@@ -68,6 +68,17 @@
       }
     }
 
+    /* أسئلة إنجليزي بسيطة */
+    if(/^\s*how many customers/.test(q)) return "عندك " + customers().length + " عميل.";
+    if(/^\s*(how much|total)\s*(is\s*)?(owed|due)/.test(q) || /^\s*how much do (they|people) owe/.test(q)){
+      var owedAll = 0; customers().forEach(function(c){ owedAll += owedOf(c); });
+      return "عليهم " + money(owedAll) + ".";
+    }
+    if(/^\s*how much did i (make|earn)/.test(q)){
+      var fq2 = finTotals();
+      return fq2 && fq2.month ? "ربح الشهر " + money(fq2.month.profit) + "." : "لسه مفيش أرقام.";
+    }
+
     /* «[حشو] خالد دفع كام» — بعد شيل الحشو */
     var dm68 = q.match(/^(?:العميل|العميله|الاستاذ|المهندس|مدام|مستر)?\s*([\u0600-\u06FF\w]{2,20}(?:\s+[\u0600-\u06FF\w]{2,20}){0,2})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
     if(dm68){
@@ -1203,6 +1214,26 @@
     var xm68 = n.match(/(?:^|\s)(?:مصروف|صرفت|صرف)\s*(\d{1,6})\s+([^\d]{2,20}?)(?=\s+و|\s*$)/);
     if(xm68 && /دفع\s*\d/.test(n) && !/^\s*(?:دفعت|صرفت)/.test(n))
       return "صرفت " + xm68[1] + " " + xm68[2].trim();
+    /* «مش عايز أسجل حاجة، عايز أعرف بس كام مبيعات النهاردة» = اسأل الجزء التاني بس */
+    if(/(مش|لا)\s*(عايز|عاوز|محتاج)\s*(اسجل|أسجل|اسجلها)/.test(n)){
+      var tail68 = n.replace(/(مش|لا)\s*(عايز|عاوز|محتاج)\s*(اسجل|أسجل|اسجلها)\s*(حاجه|حاجة)?/g, " ")
+        .replace(/\s+/g, " ").trim();
+      if(tail68 && /(كام|قد ايه|قدايه|يعني)/.test(tail68)) return tail68;
+    }
+    /* «دفع ١٥٠» لوحده: ناخد آخر عميل اتكلمنا عنه */
+    var nm68 = n.match(/^(?:دفع|دفعت|سدد|استلمت)\s*(\d{1,6})\s*(?:جنيه|جنية)?$/);
+    if(nm68 && typeof chatMessages !== "undefined" && chatMessages){
+      var lastC68 = null;
+      for(var mi = chatMessages.length - 1; mi >= 0 && !lastC68; mi--){
+        var mt = String((chatMessages[mi] && chatMessages[mi].text) || "");
+        if(!mt) continue;
+        var mn = norm(mt);
+        customers().forEach(function(c){
+          if(!lastC68 && mn.indexOf(norm(c.name)) >= 0) lastC68 = c;
+        });
+      }
+      if(lastC68) return lastC68.name + " دفع " + nm68[1];
+    }
     /* «اشتريت نت بـ ١٢٠» = مصروف */
     var bm = n.match(/^(?:اشتريت|شريت|جبت)\s+(.{2,30}?)\s*(?:بـ|ب|بـ\s*)?\s*(\d{1,6})\s*(?:جنيه|جنية)?$/);
     if(bm && !/(عميل|اشتراك|باقة)/.test(n))
