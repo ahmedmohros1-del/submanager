@@ -2130,6 +2130,21 @@ function processBotReply(msg, raw){
           text:(e && e.message) || "معرفتش أنفّذ ده، قوله تاني بوضوح." });
         return;
       }
+      /* نفس البطاقة لو مستنية تنفيذ بالفعل: منعملش نسخة تانية (رسالة
+         مكررة من المستخدم أو إعادة توليد). */
+      var dupPending = false;
+      try{
+        dupPending = chatMessages.some(function(m){
+          if(!m || !m.action || m.actionState !== "pending" || m === msg) return false;
+          if(m.action.type !== prep.action.type) return false;
+          var k1 = String(m.action.customerName || m.action.name || m.action.accountName || "");
+          var k2 = String(prep.action.customerName || prep.action.name || prep.action.accountName || "");
+          if(normalizeChatText(k1) !== normalizeChatText(k2)) return false;
+          if((m.action.platformName || "") !== (prep.action.platformName || "")) return false;
+          return true;
+        });
+      }catch(e){ dupPending = false; }
+      if(dupPending){ try{ window.__smCardSuppressed = true; }catch(e){} return; }
       var card = { who:"bot", text:prep.summary, action:prep.action,
         actionState:"pending", actionId:uid(), rawAction:parsed,
         preparedSummary:prep.summary };
@@ -2162,4 +2177,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-                                      }
+}
