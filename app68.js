@@ -1176,7 +1176,33 @@
     }
     return "";
   }
+  /* بعض الصيغ اليومية بتفهم غلط: بنصلح النص ونبعته للمسار اللي بيعرف يعمل البطاقة،
+     وبنسيب فقاعة المستخدم بنصه الأصلي زي ما كتبه. */
+  function rewriteForCard(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    /* «اشتريت نت بـ ١٢٠» = مصروف */
+    var bm = n.match(/^(?:اشتريت|شريت|جبت)\s+(.{2,30}?)\s*(?:بـ|ب|بـ\s*)?\s*(\d{1,6})\s*(?:جنيه|جنية)?$/);
+    if(bm && !/(عميل|اشتراك|باقة)/.test(n))
+      return "صرفت " + bm[2] + " " + bm[1];
+    return null;
+  }
   window.sendChat = function(text){
+    try{
+      var rw = rewriteForCard(text);
+      if(rw){
+        var beforeLen = chatMessages.length;
+        chatMessages.push({ who:"user", text:String(text || "") });
+        var inpR = document.getElementById("chatInput"); if(inpR) inpR.value = "";
+        var res = chain.apply(this, [rw]);
+        for(var di = beforeLen + 1; di < chatMessages.length; di++){
+          if(chatMessages[di] && chatMessages[di].who === "user" && chatMessages[di].text === rw){
+            chatMessages.splice(di, 1); break;
+          }
+        }
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return res;
+      }
+    }catch(e){}
     try{
       var a = answer(text);
       if(a){
