@@ -36,7 +36,18 @@
     focusInput();
   };
 
+  /* المسار الحتمي بتاع الأوامر والبطاقات (اللي كان شغال) بنحتفظ بيه:
+     قرار أحمد: الجهاز مسؤول عن الأوامر والبطاقات، والموديل للمحادثة. */
+  var deviceChain = chain;
+  function isCommand(text){
+    try{
+      if(typeof aiBundleKind !== "function") return false;
+      var n = (typeof normalizeChatText === "function") ? normalizeChatText(String(text||"")) : String(text||"");
+      return aiBundleKind(n) === "command";
+    }catch(e){ return false; }
+  }
   window.sendChat = function(text){
+    if(isCommand(text)) return deviceChain.apply(this, arguments);
     text = String(text || "").trim().slice(0, 300);
     if(!text || !state) return;
     try{
