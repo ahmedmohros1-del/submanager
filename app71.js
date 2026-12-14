@@ -476,6 +476,88 @@
       tips.push("راجع المصاريف الثابتة كل شهر — أصغر بند بيتكرر بياكل الربح.");
       return "نصايح لشغل الاشتراكات:\n" + tips.map(function(t, i){ return (i+1) + ") " + t; }).join("\n");
     }
+    /* مجموع دفعتين (سؤال حساب مش أمر) */
+    var sumM = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})[^0-9]{0,14}(\d{1,6})\s*(?:اجمالي|إجمالي|المجموع|كام)/);
+    if(!sumM) sumM = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})[^0-9]{0,14}(\d{1,6})/);
+    if(sumM && /(اجمالي|إجمالي|المجموع|كام)/.test(q) && /(امبارح|النهاردة|النهارده|و)/.test(q)){
+      var cSum = findCust(sumM[1]);
+      if(cSum){
+        var s1 = parseInt(sumM[2], 10), s2 = parseInt(sumM[3], 10);
+        var totSum = s1 + s2;
+        return "المجموع " + money(totSum) + " (" + money(s1) + " + " + money(s2) + ").\n" +
+          "و" + cSum.name + " عليه " + money(owedOf(cSum)) + " دلوقتي. لو عايز أسجل الدفعتين قولي «" + cSum.name + " دفع " + s1 + "» و«دفع " + s2 + "» وأنا أعملك بطاقتين.";
+      }
+    }
+    /* تداخل اشتراكات لعميل */
+    if(/([\u0600-\u06FF]{2,15})\s*عندها?\s*(اشتراكين|اكتر من اشتراك|أكتر من اشتراك)/.test(q)){
+      var cOv = null;
+      customers().forEach(function(c){ if(!cOv && q.indexOf(norm(c.name)) >= 0) cOv = c; });
+      if(cOv){
+        var subsOv = (state.subscriptions || []).filter(function(x){ return x.customerId === cOv.id && String(x.status||"") !== "cancelled"; });
+        if(subsOv.length <= 1) return "لأ، " + cOv.name + " عنده " + subsOv.length + " اشتراك شغال بس" + (subsOv.length ? " (" + platOf(subsOv[0]) + ")" : "") + " — مفيش تداخل.";
+        return "أيوه، " + cOv.name + " عنده " + subsOv.length + ":\n" + subsOv.map(function(x){ return "• " + platOf(x) + " — " + money(x.price) + " — ينتهي " + fmtD(x.end); }).join("\n");
+      }
+    }
+    /* أثر تخفيض السعر */
+    var cutM = q.match(/(?:خفضت|قللت|نزلت)\s*(?:سعر)?\s*([\u0600-\u06FF\w]{2,20})\s*(?:بـ|ب)?\s*(\d{2,6})/);
+    if(cutM && /(هخسر|اخسر|أخسر|كام|هيقل)/.test(q)){
+      var keyCut = aliasFor(cutM[1]) || norm(cutM[1]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+      var cut = parseInt(cutM[2], 10);
+      var hitsCut = 0, revLoss = 0;
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        if(platOf(x).toLowerCase().indexOf(keyCut) < 0) return;
+        hitsCut++; revLoss += cut;
+      });
+      if(hitsCut){
+        return "لو خفضت سعر " + cutM[1] + " بـ " + money(cut) + ":\n• " + hitsCut + " عميل هيتأثر\n• تخسر " + money(revLoss) + " في الشهر (" + money(revLoss * 12) + " في السنة)\n" +
+          "لو ده هيمنع عميل من المشي، احسبها: فقدان عميل = خسارة " + money(Math.round(revLoss / Math.max(1, hitsCut))) + " كل شهر.";
+      }
+      return "مفيش عميل شغال على " + cutM[1] + "، فتخفيض " + money(cut) + " مش بيأثر على حد.";
+    }
+    /* رسالة تحذير وقورة */
+    if(/(تحذير|إنذار|انذار|وقور[هة]|حازم[هة])/.test(q) && /(رسال[هة]|اكتبلي|اكتب لي)/.test(q)){
+      var cWarn = null;
+      customers().forEach(function(c){ if(!cWarn && q.indexOf(norm(c.name)) >= 0) cWarn = c; });
+      if(cWarn){
+        var owW = owedOf(cWarn);
+        return "جاهزة للنسخ — تحذير وقور لـ " + cWarn.name + ":\n«" + cWarn.name + "، فاضل " + money(owW) + " من " + fmtD(today()) + ".\n" +
+          "محتاج نحدد تاريخ السداد خلال ٣ أيام، وإلا هوقف الخدمة لحد ما تتسدد — مش بحب أعمل كده بس الالتزام لازم يكون من الطرفين.\n" +
+          "لو في ظرف، قولي وأنا أقسطها.»";
+      }
+    }
+    /* هيخلص النهاردة */
+    if(/(هيخلص|هينتهي|هتخلص)\s*(النهاردة|النهارده|اليوم)/.test(q) || /(النهاردة|النهارده)\s*(فيه|في)\s*(حد|مين)\s*(هيخلص|هينتهي)/.test(q)){
+      var tToday = today();
+      var dueT2 = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && String(x.end||"") === tToday; });
+      if(!dueT2.length) return "مفيش اشتراك بينتهي النهاردة (" + fmtD(tToday) + ") ✅";
+      return "بينتهي النهاردة (" + fmtD(tToday) + "):\n" + dueT2.map(function(x){
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        return "• " + ((cc && cc.name) || "عميل") + " — " + platOf(x) + " — " + money(x.price);
+      }).join("\n");
+    }
+    /* الدفع بالفيزا/المحفظة */
+    if(/(فيزا|فوري|فودافون كاش|محفظ[هة]|انستاباي|instapay|تحويل)/.test(q) && /(ينفع|ممكن|يدفع|دفع)/.test(q)){
+      return "أيوه ينفع — التطبيق بيسجل الدفعة بأي طريقة (كاش، فيزا، تحويل، محفظة)؛ المهم تسجلها في نفس يومها.\n" +
+        "في الشات: «خالد دفع ٣٠٠ كاش» أو «سارة حولت ١٠٠ فودافون كاش» وأنا أعملك بطاقة.\n" +
+        "لو الفيزا بتاخد يومين للتحصيل، سجلها يوم ما تقبضها فعلاً عشان الخزنة تفضل مظبوطة.";
+    }
+    /* نقطة التعادل */
+    if(/(يغطي|تغطي|تعادل|break.?even)/.test(q) && /(مصاريف|عميل|عملاء)/.test(q)){
+      var fixedC = 0;
+      (state.accounts || []).forEach(function(a){ fixedC += (+a.renewalCost||0); });
+      (state.subscriptions || []).forEach(function(x){ if(String(x.status||"") !== "cancelled") fixedC += (+x.cost||0); });
+      var tB = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      var expB = tB ? (+tB.expTotal||0) : 0;
+      var need = fixedC + expB;
+      var actB = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+      var avgB = actB.length ? Math.round(actB.reduce(function(a,x){ return a + (+x.price||0); }, 0) / actB.length) : 0;
+      if(!avgB) return "مش عارف أحسب نقطة التعادل من غير أسعار اشتراكات مسجلة.";
+      var marginB = Math.max(1, Math.round(avgB - (fixedC / Math.max(1, actB.length))));
+      return "مصاريفك الشهرية (ثابتة + مسجلة) " + money(need) + ".\n" +
+        "بمتوسط " + money(avgB) + " للعميل، محتاج حوالي " + Math.ceil(need / avgB) + " عميل لتغطية المصاريف.\n" +
+        "عندك " + actB.length + " دلوقتي، فالفارق " + Math.max(0, Math.ceil(need / avgB) - actB.length) + " عميل.";
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
     if(halfOwed && !/(الخزن[هة]|الكاش|في ايدي|معايا)/.test(q)){
