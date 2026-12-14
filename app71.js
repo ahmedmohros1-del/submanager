@@ -217,6 +217,73 @@
         }
       }
     }
+    /* عملاء معايا من أكتر من شهر */
+    if(/(عملاء|العملا)\s*(اللي|الي)\s*(معايا|عندي)\s*من\s*(اكتر|أكتر|اكثر)\s*من\s*شهر/.test(q) || /(عملاء|عميل)\s*(قديم|قديمه|قدام)/.test(q)){
+      var oldies = [];
+      customers().forEach(function(c){
+        var first = "";
+        (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(c.name) && x.date && (!first || x.date < first)) first = x.date; });
+        (state.subscriptions || []).forEach(function(x){ if(x.customerId === c.id && x.start && (!first || x.start < first)) first = x.start; });
+        if(first){
+          var daysO = 0;
+          try{ daysO = Math.round((new Date(today() + "T00:00:00") - new Date(first + "T00:00:00")) / 86400000); }catch(e){}
+          if(daysO >= 30) oldies.push(c.name + " (من " + fmtD(first) + " — " + daysO + " يوم)");
+        }
+      });
+      if(!oldies.length) return "مفيش عميل معاك من أكتر من شهر لسه — أقدم واحد أقل من ٣٠ يوم.";
+      return "عملاء معاك من أكتر من شهر (" + oldies.length + "):\n" + oldies.map(function(x){ return "• " + x; }).join("\n");
+    }
+    /* فاضل على منصة (مجموع لكل عميل) */
+    var plOwedM = q.match(/فاضل\s*(?:كام|قد ايه|قدايه)?\s*(?:علي|على)\s*(?:حساب|اشتراك)?\s*([\u0600-\u06FF\w]{2,20})/);
+    if(plOwedM && !/(مكان|فاضي|فاضى|سعه|سعة)/.test(q)){
+      var pKey2 = aliasFor(plOwedM[1]) || norm(plOwedM[1]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+      var byCust = {};
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        if(platOf(x).toLowerCase().indexOf(pKey2) < 0) return;
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        if(!cc) return;
+        byCust[cc.name] = (byCust[cc.name] || 0) + Math.max(0, (+x.price||0) - (+x.paid||0));
+      });
+      (state.sales || []).forEach(function(x){
+        if(String(x.service||"").toLowerCase().indexOf(pKey2) < 0) return;
+        byCust[x.customerName] = (byCust[x.customerName] || 0) + Math.max(0, (+x.amount||0) - (+x.paid||0));
+      });
+      var keys2 = Object.keys(byCust).filter(function(k){ return byCust[k] > 0; });
+      if(!keys2.length) return "مفيش فاضل على " + plOwedM[1] + " دلوقتي ✅";
+      var tot2 = 0; keys2.forEach(function(k){ tot2 += byCust[k]; });
+      return "على " + plOwedM[1] + " فاضل " + money(tot2) + ":\n" + keys2.map(function(k){ return "• " + k + " — " + money(byCust[k]); }).join("\n");
+    }
+    /* عملاء بلا أي مليم عليهم */
+    if(/(كام|مين)\s*(عميل|واحد)\s*(مش|ما)\s*عليه\s*(ولا مليم|اي حاج[هة]|أي حاج[هة]|حاج[هة])/.test(q)){
+      var clear = customers().filter(function(c){ return billed(c) > 0 && owedOf(c) === 0; });
+      var none = customers().filter(function(c){ return billed(c) === 0; });
+      var parts = [];
+      if(clear.length) parts.push("سددوا كل حاجة (" + clear.length + "): " + clear.map(function(c){ return c.name; }).join("، "));
+      if(none.length) parts.push("من غير أي حركة (" + none.length + "): " + none.map(function(c){ return c.name; }).join("، "));
+      return parts.length ? parts.join("\n") : "كل العملاء عليهم باقي.";
+    }
+    /* طلب تأجيل للشهر الجاي */
+    if(/(يستني|يستنى|يأجل|ياجل|تأجيل|تاجيل|يأجلها|ياجلها)\s*(?:لل|ل|الي|إلى)?\s*(?:ال)?(شهر الجاي|شهر القادم)/.test(q)){
+      var cPost = null;
+      customers().forEach(function(c){ if(!cPost && q.indexOf(norm(c.name)) >= 0) cPost = c; });
+      if(cPost){
+        var owPost = owedOf(cPost);
+        return "لو قبلت تأجيل " + cPost.name + " (" + money(owPost) + "):\n" +
+          "• خليه بتاريخ محدد — «آخر الشهر» مش كفاية، اكتب يوم.\n" +
+          "• خد وعد بالدفع واكتبه ملاحظة على العميل.\n" +
+          "• لو التأجيل بقى عادة، اوقف الخدمة لحد ما يدفع — التأجيل المتكرر بيبقى دين.";
+      }
+    }
+    /* رسالة ترحيب لعميل جديد */
+    if(/(رسال[هة]|ترحيب|اطمن|أطمن)\s*(?:فيها|في|ل)?\s*(العميل الجديد|عميل جديد|الجديد)/.test(q) || /(ترحيب|رسال[هة] ترحيب)/.test(q)){
+      return "جاهزة للنسخ — ترحيب بعميل جديد:\n«أهلاً بيك 🙏 أنا أحمد، بظبط اشتراكاتك وأتابعها معاك. الاشتراك بيبدأ من يوم الدفع، ولو في أي مشكلة كلمني على طول وأنا أحلها.\nالدفع في أول الشهر، وأي تجديد ببلغك قبلها بيوم.»";
+    }
+    /* لو سبت الشغل، العملاء */
+    if(/(لو|إذا|اذا)\s*(سبت|وقفت|قفلت)\s*(الشغل|المحل|كله)/.test(q) && /(عملاء|العملاء)\s*(هيفضل|يفضل|كام)/.test(q)){
+      return "العملاء المسجلين هيفضلوا في البيانات (" + customers().length + ") حتى لو وقفت — مفيش حاجة بتتمسح لوحدها.\n" +
+        "اللي هيقف هو الدخل الجديد، والاشتراكات الشغالة هتخلص واحدة واحدة. لو ناوي توقف، ابلغهم قبلها بأسبوع وسدد اللي ليك عندهم.";
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
     if(halfOwed){
@@ -261,7 +328,25 @@
     }
     return "";
   }
+  function saleRewrite(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    var m = n.match(/^سجل بيع\s*(\d{2,6})\s*ل\s*([\u0600-\u06FF]{2,15})\s+(.+)$/);
+    if(m) return "سجل بيع ل" + m[2] + " " + m[1] + " " + m[3];
+    return null;
+  }
   window.sendChat = function(text){
+    try{
+      var sr = saleRewrite(text);
+      if(sr){
+        var bS = chatMessages.length;
+        chain.apply(this, [sr]);
+        for(var iS = bS; iS < chatMessages.length; iS++){
+          if(chatMessages[iS] && chatMessages[iS].who === "user" && chatMessages[iS].text === sr){ chatMessages[iS].text = String(text||""); break; }
+        }
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
+    }catch(e){}
     try{
       var a = answer(text);
       if(a){
