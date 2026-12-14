@@ -364,7 +364,7 @@
           var durTxt = f.months === 1 ? "شهر" : (f.months ? f.months + " شهور" : (f.days ? f.days + " يوم" : ""));
           var m2 = { who:"bot", text:"تمام، جهزت بطاقة " + f.name + " على " + f.service +
             (durTxt ? " (" + durTxt + ")" : "") + " — لسه مستنية تنفيذك.\n" +
-            (f.paid != null ? "والدفع " + f.paid + " جنيه هيتحفظ على الاشتراك كمدفوع. " : "") + "السعر الإجمالي كام؟" };
+            (f.paid != null ? "والدفع " + f.paid + " جنيه هيتحفظ على الاشتراك كمدفوع. " : "") + "سعر الاشتراك كله كام؟" };
           chatMessages.push(m2);
           if(typeof renderChatMessages === "function") renderChatMessages();
           return;
