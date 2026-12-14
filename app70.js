@@ -135,6 +135,52 @@
       lines.push("قول لأي عميل جديد إنك مسافر وامتى ترجع، وسجّل أي مصاريف سفر أول ما ترجع.");
       return "قايمة قبل السفر:\n" + lines.map(function(l, i){ return (i+1) + ") " + l; }).join("\n");
     }
+    /* مصاريفي أكتر من دخلي */
+    if(/(مصاريفي|المصاريف|مصروفي)\s*(اكتر|أكتر|اقل|أقل|زيادة|اكبر|أكبر)\s*من\s*(دخلي|دخلى|الدخل|ايرادي|إيرادي)/.test(q)){
+      var tX = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      if(tX){
+        var exX = (+tX.expTotal||0) + (+tX.costTotal||0), inX = (+tX.sales||0);
+        return "الشهر ده: دخل " + money(inX) + " ومصاريف (مع تكلفة الاشتراكات) " + money(exX) + " — " +
+          (exX > inX ? "المصاريف أكتر من الدخل، يعني بتشتغل بخسارة." : "الدخل أكتر بـ " + money(inX - exX) + " ✅");
+      }
+    }
+    /* تحقق: «سارة اشتركت في نتفلكس؟» */
+    var chkPl = q.match(/([\u0600-\u06FF]{2,15})\s*(?:اشتركت|مشترك|عاملة اشتراك|عندها اشتراك)\s*(?:في|علي|على)?\s*([\u0600-\u06FF\w]{2,20})/);
+    if(chkPl && /(صح|بص|متأكد|متاكد|كده)/.test(q)){
+      var cV = findCust(chkPl[1]);
+      if(cV){
+        var askP = norm(chkPl[2]);
+        var askKey = null;
+        Object.keys(aliases).forEach(function(k){ if(!askKey && (k.indexOf(askP) === 0 || askP.indexOf(k) === 0)) askKey = aliases[k]; });
+        if(!askKey) askKey = askP;
+        var mine = (state.subscriptions || []).filter(function(x){ return x.customerId === cV.id && String(x.status||"") !== "cancelled"; });
+        var onIt = mine.filter(function(x){ return platOf(x).toLowerCase().indexOf(askKey) >= 0; });
+        if(onIt.length) return "أيوه، " + cV.name + " على " + platOf(onIt[0]) + " — بدأ " + fmtD(onIt[0].start) + " وبينتهي " + fmtD(onIt[0].end) + ".";
+        return "لأ، " + cV.name + " مش على " + chkPl[2] + " في المسجل عندي" + (mine.length ? " — هي على " + mine.map(function(x){ return platOf(x); }).join(" و ") + " بس." : ".");
+      }
+    }
+    /* بقالي كام يوم مشوفتش عميل */
+    var sinceSee = q.match(/بقال[يى]\s*(\d{0,3})\s*(?:يوم)?\s*(?:مشوفتش|مكلمتش|ماكلمتش|متواصلتش)\s*([\u0600-\u06FF]{2,15})/);
+    if(!sinceSee) sinceSee = q.match(/(?:مشوفتش|مكلمتش|ماكلمتش)\s*([\u0600-\u06FF]{2,15})/);
+    if(sinceSee){
+      var nameSee = sinceSee[2] || sinceSee[1];
+      var cSee = findCust(nameSee);
+      if(cSee){
+        var lastD = "";
+        (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(cSee.name) && x.date && x.date > lastD) lastD = x.date; });
+        (state.subscriptions || []).forEach(function(x){
+          if(x.customerId !== cSee.id) return;
+          if(x.start && x.start > lastD) lastD = x.start;
+          (x.history || []).forEach(function(h){ if(h.date && h.date > lastD) lastD = h.date; });
+        });
+        if(lastD){
+          var daysSee = 0;
+          try{ daysSee = Math.round((new Date(today() + "T00:00:00") - new Date(lastD + "T00:00:00")) / 86400000); }catch(e){}
+          return "آخر حركة مسجلة مع " + cSee.name + " كانت " + fmtD(lastD) + " — يعني بقالك " + daysSee + " يوم. ولسه عليه " + money(owedOf(cSee)) + ".";
+        }
+        return "مفيش حركات مسجلة مع " + cSee.name + " لسه، فمش عارف أحسب آخر مرة.";
+      }
+    }
     /* مصاريف الشهر بالبند */
     if(/(مصاريف|مصروفات)/.test(q) && /(بند|بنود|بالبند|على ايه|علي ايه|تفصيل|كل بند)/.test(q)){
       var mExp = (state.expenses || []).filter(function(x){ return String(x.date||"").slice(0,7) === today().slice(0,7); });
@@ -230,7 +276,74 @@
     }
     return "";
   }
+  /* مصروف بتاريخ نسبي: «صرفت ٢٠٠ على الصيانة امبارح» */
+  function relExpense(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    if(!/(صرفت|سجلت|سجل مصروف|مصروف)/.test(n)) return false;
+    var dm = n.match(/(امبارح|امبارحه|البارحه|النهاردة|النهارده|اليوم|قبل يومين)/);
+    if(!dm) return false;
+    var amts = n.match(/\d{2,6}/g) || [];
+    if(amts.length !== 1) return false;
+    var amount = parseInt(amts[0], 10);
+    if(!amount) return false;
+    var dateStr = today();
+    if(/امبارح|البارحه/.test(dm[1])){
+      var d = new Date(today() + "T00:00:00"); d.setDate(d.getDate() - 1); dateStr = ymd(d);
+    } else if(/قبل يومين/.test(dm[1])){
+      var d2 = new Date(today() + "T00:00:00"); d2.setDate(d2.getDate() - 2); dateStr = ymd(d2);
+    }
+    var title = n.replace(/(امبارح|امبارحه|البارحه|النهاردة|النهارده|اليوم|قبل يومين)/g, " ")
+      .replace(/(صرفت|سجلت|سجل|مصروف|علي|على|في|جنيه|ده|دى|دي|يتحسب|ازاي|إزاي)/g, " ")
+      .replace(/\d{1,6}/g, " ").replace(/\s+/g, " ").trim();
+    if(!title) title = "مصروف";
+    if(typeof aiEmitAction !== "function") return false;
+    try{ aiEmitAction({ type:"add_expense", title:title, amount:amount, date:dateStr }); }catch(e){ return false; }
+    var line = "سجلته بتاريخ " + fmtD(dateStr) + " — أكّد البطاقة فوق. المصروف بيتحسب في مصاريف الشهر، والربح بينقص بيه.";
+    if(typeof aiSayBot === "function") aiSayBot(line, "local");
+    else chatMessages.push({ who:"bot", text:line, source:"local" });
+    if(typeof renderChatMessages === "function") renderChatMessages();
+    return true;
+  }
+  /* أمر + سؤال في نفس الرسالة: «امبارح صرفت ٢٠٠ على الصيانة، ده يتحسب ازاي» */
+  function splitAsk(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    var head = "", tail = "";
+    var m = n.match(/^(.*?(?:صرفت|سجلت|سجل مصروف|دفعت|بعت)\s*\d[^،,]*)[،,]\s*(.+)$/);
+    if(m){ head = m[1]; tail = m[2]; }
+    if(!head){
+      var qm = n.match(/(ده يتحسب|دي تتحسب|ده هيتحسب|ده بيتحسب|ده يعني ايه|ده يتحسب ازاي|ده رايك|ده رأيك)/);
+      if(qm){ head = n.slice(0, qm.index); tail = n.slice(qm.index); }
+    }
+    head = String(head || "").replace(/[،,\s]+$/, "").trim();
+    tail = String(tail || "").trim();
+    if(!head || !tail) return null;
+    if(!/(صرفت|سجلت|سجل مصروف|دفعت|بعت)\s*\d/.test(head)) return null;
+    if(!/(ازاي|إزاي|يتحسب|هيتحسب|يعني|رأيك|رايك|صح ولا)/.test(tail)) return null;
+    return { head:head, tail:tail };
+  }
   window.sendChat = function(text){
+    try{
+      if(relExpense(text)) return;
+    }catch(e){}
+    try{
+      var sp = splitAsk(text);
+      if(sp){
+        var b0 = chatMessages.length;
+        chain.apply(this, [sp.head]);
+        for(var k = b0; k < chatMessages.length; k++){
+          if(chatMessages[k] && chatMessages[k].who === "user" && chatMessages[k].text === sp.head){ chatMessages[k].text = String(text || ""); break; }
+        }
+        var seg = chatMessages.slice(b0), hasCard = false;
+        for(var j = 0; j < seg.length; j++){ if(seg[j] && seg[j].action) hasCard = true; }
+        var msg = hasCard
+          ? "سجلته في البطاقة فوق — أكّدها. والمصروف بيتحسب في مصاريف الشهر، فالربح بينقص بيه على طول."
+          : "مش قدرت أسجله كأمر. اكتبه لوحده: «صرفت ٢٠٠ صيانة امبارح» وأنا أسجله.";
+        if(typeof aiSayBot === "function") aiSayBot(msg, "local");
+        else chatMessages.push({ who:"bot", text:msg, source:"local" });
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
+    }catch(e){}
     try{
       var a = answer(text);
       if(a){
