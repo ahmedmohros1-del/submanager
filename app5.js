@@ -90,7 +90,12 @@ function financeCostBreakdown(range){
   function subInRange(s){
     var hist = (s.history || []).filter(function(h){ return String(h.type || "") !== "دفع"; });
     if(hist.length) return hist.some(function(h){ return inRange(h.date || ""); });
-    return inRange(s.start || "");
+    if(!range.from) return true;
+    /* الاشتراك بيتحسب في الفترة لو كان شغال فيها: بدايته قبل آخر الفترة
+       ونهايته بعد أولها — مش بس لو بدايته جوّه الفترة. */
+    var st5 = String(s.start || "").slice(0,10), en5 = String(s.end || "").slice(0,10);
+    if(st5 && en5 && range.to) return st5 <= range.to && en5 >= range.from;
+    return inRange(st5);
   }
   function subCost(s){
     if(num(s.cost) > 0) return num(s.cost);
