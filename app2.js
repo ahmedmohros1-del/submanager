@@ -1492,7 +1492,7 @@ function aiTryLocalAction(text){
         var ppc = { who:"bot", text:"" };
         chatMessages.push(ppc);
         processBotReply(ppc, "[[ACTION]]" + JSON.stringify({ type:"add_customer", name:pp.customer, phone:"" }) + "[[/ACTION]]");
-        chatMessages.push({ who:"bot", text:pp.customer + " اتضاف ✅ الدفعة دي على إيه؟ اكتب الخدمة والسعر." });
+        chatMessages.push({ who:"bot", text:"بطاقة إضافة " + pp.customer + " جاهزة فوق — دوس تنفيذ. الدفعة دي على إيه؟ اكتب الخدمة والسعر." });
       } else {
         chatMessages.push({ who:"bot", text:pp.customer + " الدفعة دي على إيه؟ اكتب الخدمة والسعر." });
       }
@@ -2286,4 +2286,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-       }
+           }
