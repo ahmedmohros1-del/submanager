@@ -40,6 +40,7 @@
 
     /* ١ب) «كام بيع عملت النهاردة / الشهر» — عدد وإجمالي من سجلات البيع */
     if(/كام\s+(بيع|بيعه|بيعة|عمليه بيع|عمليات بيع)/.test(q) ||
+       /كام\s*(مره|مرة|مرات)\s*(بيع|بعت|بيعت)/.test(q) ||
        /(عدد|اجمالي|إجمالي)\s*(ال)?(مبيعات|بيوع)/.test(q)){
       var tToday = (typeof todayStr === "function") ? todayStr() : "";
       var allRows = (typeof financeSalesRows === "function" ? financeSalesRows() : (state.sales || []))
