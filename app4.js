@@ -621,7 +621,7 @@ function subForm(sub, presetCustomerId){
       '<button type="button" data-action="dur" data-months="3">3 شهور</button>'+
       '<button type="button" data-action="dur" data-months="12">سنة</button>'+
     "</div></div>"+
-    '<div class="field"><label for="sbPrice">السعر ('+esc((state.settings.currency)||"جنيه")+')</label>'+
+    '<div class="field"><label for="sbPrice">سعر الاشتراك كله ('+esc((state.settings.currency)||"جنيه")+')</label>'+
     '<input id="sbPrice" name="price" type="number" min="0" step="any" required value="'+esc(price)+'"></div>'+
     '<div class="field"><label class="check-label"><input type="checkbox" name="paid"'+(paid?" checked":"")+"> دفع ✅</label></div>"+
     '<div id="seatWarn"></div>'+
