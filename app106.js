@@ -100,7 +100,7 @@
     var fromM = q.match(/(?:من|لـ|ل)\s*([\u0600-\u06FF]{2,20})/);
     if(/(حصل|حصّل|اتحصل|محصل|دفع)/.test(q) && /(كام|قد ايه|قدايه)/.test(q) && fromM){
       var cCol = findCust(q);
-      if(cCol && !/(الشهر|شهر|النهاردة|النهارده|السنة|كل)/.test(q)){
+      if(cCol && !/(الشهر|شهر|النهاردة|النهارده|السنة|كل)/.test(q) && !/(لو|اذا|إذا)/.test(q) && !/\d{2,6}/.test(q)){
         var paidC = paidOf(cCol), billedC = billedOf(cCol), owedC = owedOf(cCol);
         if(billedC > 0){
           var linesCol = [];
