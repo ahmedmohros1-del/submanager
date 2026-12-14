@@ -1467,6 +1467,43 @@
             chatMessages[di].text = String(text || ""); break;
           }
         }
+        /* دفعة جوّه رسالة فيها مصاريف: بطاقة دفعة لوحدها */
+        try{
+          var ntP = norm(text);
+          if(/(صرفت|مصروف)/.test(ntP) && /دفع(?!ت)\s*\d/.test(ntP)){
+            var pmC = ntP.match(/([\u0600-\u06FF]{2,15})\s+دفع(?!ت)\s*(\d{1,6})/);
+            var platC = "";
+            ["نتفلكس","netflix","شاهد","سبوتيفاي","spotify","يوتيوب","youtube"].forEach(function(k){
+              if(!platC && ntP.indexOf(k) >= 0) platC = k;
+            });
+            if(pmC){
+              var cPay = null;
+              var nmPay = norm(pmC[1]).replace(/^و/, "").trim();
+              customers().forEach(function(c){ if(norm(c.name) === nmPay || norm(c.name).indexOf(nmPay) === 0) cPay = c; });
+              var amtP = parseInt(pmC[2], 10);
+              if(cPay && amtP > 0){
+                var sPay = (state.subscriptions || []).filter(function(x){
+                  if(x.customerId !== cPay.id) return false;
+                  if(String(x.status||"") === "cancelled") return false;
+                  return ((+x.price||0) - (+x.paid||0)) > 0;
+                })[0];
+                if(sPay){
+                  var beforeLeft = Math.max(0, (+sPay.price||0) - (+sPay.paid||0));
+                  var applied = Math.min(amtP, beforeLeft);
+                  var actP = { type:"record_payment", subId:sPay.id, amount:amtP, customerName:cPay.name,
+                    prevPrice:(+sPay.price||0), prevPaid:(+sPay.paid||0), prevStatus:(sPay.status||"active") };
+                  chatMessages.push({ who:"bot", source:"local",
+                    text:"أسجّل دفعة؟\nالعميل: " + cPay.name + "\nالمبلغ: " + money(amtP) +
+                      "\nالباقي قبل: " + money(beforeLeft) + " — وبعد: " + money(beforeLeft - applied),
+                    action:actP, rawAction:actP,
+                    actionId:(typeof uid === "function") ? uid() : String(Date.now()),
+                    actionState:"pending", confirmLabel:"سجل الدفعة" });
+                  if(typeof renderChatMessages === "function") renderChatMessages();
+                }
+              }
+            }
+          }
+        }catch(e){}
         afterChain(text, beforeLen);
         if(typeof renderChatMessages === "function") renderChatMessages();
         return res;
