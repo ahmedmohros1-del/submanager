@@ -454,6 +454,75 @@
       if(!plan.length) return "ابدأ بتسجيل أول بيع أو مصروف الشهر ده، وأنا أمسك لك الحسابات.";
       return "الخطة بالترتيب:\n" + plan.map(function(x, i){ return (i+1) + ") " + x; }).join("\n");
     }
+    /* أماكن فاضية على الحسابات */
+    if(/(فيه مكان|في مكان|فاضي|فاضى|اماكن|أماكن|سعه|سعة|كام مكان|مكان)/.test(q) && /(حساب|حسابي|الرئيسي|الرئيسى|ازود عميل|أزود عميل|عميل جديد)/.test(q)){
+      var accs = state.accounts || [];
+      if(!accs.length) return "مفيش حسابات مسجلة عندك لسه.";
+      return accs.map(function(a){
+        var used = (state.subscriptions || []).filter(function(x){ return x.accountId === a.id && String(x.status||"") !== "cancelled"; }).length;
+        var seats = (+a.seats||0);
+        var free = Math.max(0, seats - used);
+        return "• " + (a.name || a.platformName || "حساب") + " (" + (a.platformName||"") + "): فاضي " + free + " من " + seats + " مكان";
+      }).join("\n") + (accs.length === 1 && Math.max(0, (+accs[0].seats||0) - (state.subscriptions||[]).filter(function(x){ return x.accountId === accs[0].id && String(x.status||"") !== "cancelled"; }).length) > 0 ? "\nينفع تزود عميل جديد عليه." : "");
+    }
+    /* مبيعات امبارح */
+    if(/(امبارح|امبارحه|البارحه|البارحة|امس|أمس)/.test(q) && /(عملت|كسبت|بعت|مبيعات|دخل(?!ت)|وقفت|جالي|صرفت)/.test(q) && !/(مكان|فاضي|فاضى|سعه|سعة)/.test(q) && !/(صرفت|سجل|ضيف|بعت|دفع)\s*\d/.test(q)){
+      var yT = "";
+      try{ var dY = new Date(); dY.setDate(dY.getDate()-1); yT = dY.toISOString().slice(0,10); }catch(e){}
+      if(yT && typeof financeTotals === "function"){
+        var fY = financeTotals({ from:yT, to:yT, label:"امبارح" });
+        if(fY) return "امبارح: مبيعات " + money(fY.sales) + "، اتحصّل " + money(fY.paid) + "، مصاريف " + money(fY.expTotal) + "، الربح " + money(fY.profit) + ".";
+      }
+    }
+    /* توقع بعملاء جداد */
+    var projM = q.match(/لو\s*(?:جبت|جاب|ضفت|أضفت|دخلت|زودت)\s*(\d{1,3})\s*(?:عميل|عملاء|واحد|نفس)/);
+    if(projM){
+      var nNew = parseInt(projM[1], 10);
+      var likeC = null;
+      customers().forEach(function(c){ if(!likeC && q.indexOf(norm(c.name)) >= 0) likeC = c; });
+      var perMonth = 0;
+      if(likeC){
+        (state.subscriptions || []).forEach(function(x){ if(x.customerId === likeC.id && String(x.status||"") !== "cancelled") perMonth += (+x.price||0); });
+        if(!perMonth) (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(likeC.name)) perMonth += (+x.amount||0); });
+      }
+      if(!perMonth){
+        var activeS = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+        perMonth = activeS.length ? Math.round(activeS.reduce(function(a,x){ return a + (+x.price||0); }, 0) / activeS.length) : 0;
+      }
+      if(nNew > 0 && perMonth > 0){
+        var addInc = nNew * perMonth;
+        var tPr = totals();
+        return "لو جبت " + nNew + " عميل جداد بيدفعوا " + money(perMonth) + " زي " + (likeC ? likeC.name : "عملائك الحاليين") +
+          ": دخل زيادة " + money(addInc) + " في الشهر" + (tPr ? "، وإجمالي المبيعات يبقى " + money((+tPr.sales||0) + addInc) : "") +
+          "، وعملاءك يبقوا " + (customers().length + nNew) + ".";
+      }
+    }
+    /* حالة منصة لوحدها */
+    var platStM = q.match(/(?:بتاع|حق)\s*([\u0600-\u06FF\w]{3,15})/);
+    if(platStM && /(شغال|خلص|وقف|منتهي|لسه)/.test(q) && !customers().some(function(c){ return q.indexOf(norm(c.name)) >= 0; })){
+      var pwSt = norm(platStM[1]);
+      var keySt = aliases[pwSt] || pwSt;
+      var subsPl = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && platName(x).indexOf(keySt) >= 0; });
+      if(!subsPl.length) return "مفيش اشتراك " + platStM[1] + " مسجل عندك دلوقتي — مش لاقي حد على المنصة دي.";
+      return "اشتراكات " + platStM[1] + " (" + subsPl.length + "):\n" + subsPl.map(function(x){
+        var cc2 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        var d2 = 0; try{ d2 = Math.round((new Date(x.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+        return "• " + ((cc2 && cc2.name) || "عميل") + " — " + (d2 < 0 ? "خلص من " + Math.abs(d2) + " يوم" : (d2 === 0 ? "بينتهي النهاردة" : "شغال، باقي " + d2 + " يوم"));
+      }).join("\n");
+    }
+    /* دفعة من عميل مش عليه حاجة مسجلة */
+    var payOrphan = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})/);
+    if(payOrphan && !/(علي|على)\s*(البيع|المبيعات)/.test(q)){
+      var cOr = findCust(payOrphan[1]);
+      if(cOr){
+        var hasSub = (state.subscriptions || []).some(function(x){ return x.customerId === cOr.id && String(x.status||"") !== "cancelled"; });
+        var owOr = owedOf(cOr);
+        if(!hasSub && owOr <= 0){
+          return cOr.name + " مفيهوش اشتراك ومش عليه أي باقي مسجل، فمش هحسب " + money(parseInt(payOrphan[2],10)) +
+            " على حاجة. تحب أسجله بيع جديد بالمبلغ ده، ولا أسيبه ملاحظة بس؟";
+        }
+      }
+    }
     /* قايمة المكالمات / مين أكلم */
     if(/(قايم|قائم|ليست)[ةه]?\s*(بالمكالم|للمكالم|بالمتابع|للمتابع)|مين\s*(اكلم|أكلم|اتابع|أتابع)/.test(q)){
       var callList = customers().map(function(c){ return { c:c, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; })
@@ -617,6 +686,18 @@
     /* «رقم خالد بقى 0127...» = عدّل رقمه */
     var phM = n.match(/رقم\s+([\u0600-\u06FF]{2,15})\s*(?:بقى|بقي|بق|خلي|خلى|اتغير ل|هو)?\s*(\d{7,15})/);
     if(phM) return "غير رقم " + phM[1] + " لـ " + phM[2];
+    /* «امسحله الاشتراك» = امسح اشتراك <الاسم> (بطاقة حذف بتأكيد) */
+    if(/(?:امسح|احذف|أحذف|اشطب|شيل|الغي|ألغي)\s*(?:له|لها|لي|لى)?\s*(?:الاشتراك|اشتراك)/.test(n)){
+      var cDel = null;
+      (state.customers || []).forEach(function(c){ if(!cDel && n.indexOf(norm(c.name)) >= 0) cDel = c; });
+      if(cDel) return "امسح اشتراك " + cDel.name;
+    }
+    /* «اشطب مصروف الإعلانات» = امسح مصروف الإعلانات */
+    var delExpRw = n.match(/(?:اشطب|اشطبه|شيل|احدف|احذف|امسح)\s*(?:ال)?مصروف\s+(.+)$/);
+    if(delExpRw){
+      var ttl = delExpRw[1].replace(/\s*(ده|دي|نهائي|نهائى|ومسجله|ومسجل|غلط|عشان.*)$/g, "").trim();
+      if(ttl) return "امسح مصروف " + ttl;
+    }
     /* «خالد باعلي نتفلكس شهرين بسعر ٧٠٠ ودفع ٤٠٠» = سجل بيع لخالد */
     var saleRw = n.match(/^([\u0600-\u06FF]{2,15})\s*باع(?:لي|لى|ل[يى])\s*([\u0600-\u06FF\w]{2,20})\s*(شهرين|شهر|\d+\s*شهور?)?\s*(?:بسعر|بـ|ب)?\s*(\d{2,6})\s*(?:و\s*)?(?:دفع|دفعت)?\s*(\d{1,6})?/);
     if(saleRw){
