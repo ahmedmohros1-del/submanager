@@ -6,8 +6,21 @@ window.SM_DEVICE_OFF = true;
 /* نص الرسالة بيتعرض بأمان: بنهرّب كل حاجة الأول، وبعدها **نص** يبقى
    عريض حقيقي. أي ماركداون تاني الموديل ممكن يبعته (عناوين، قوايم،
    علامات كود) بيتحوّل لنص عادي بدل ما يطلع علامات غريبة في الفقاعة. */
+/* المفتاح مايتعرضش كامل أبداً: بادئة قصيرة + آخر ٤ حروف بس. */
+function maskKey(k){
+  var v = String(k || "");
+  if(!v) return "";
+  if(v.length <= 8) return "••••";
+  return v.slice(0, 4) + "…" + v.slice(-4);
+}
 function chatDisplayHtml(text){
   var s = String(text == null ? "" : text);
+  /* ممنوع أي بروتوكول خام يوصل لفقاعة: كتل [[ACTION]] والـJSON بتتشال هنا
+     كخط دفاع أخير، وأي سطر JSON لوحده بيتشال. */
+  s = s.replace(/\[\[ACTION\]\][\s\S]*?\[\[\/ACTION\]\]/g, " ");
+  s = s.replace(/\[\[\/?ACTION\]\]/g, " ");
+  s = s.replace(/^\s*\{[\s\S]*?\}\s*$/gm, " ");
+  s = s.replace(/\s{2,}/g, " ").trim() || "مش فهمت الأمر، ابعته تاني";
   s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "");
@@ -57,12 +70,8 @@ function renderChatMessages(){
       btns.appendChild(okBtn);
       btns.appendChild(noBtn);
       div.appendChild(btns);
-    } else if(m.who === "bot" && !m.action && !m.opener){
-      var srcTag = document.createElement("div");
-      srcTag.className = "meta";
-      srcTag.textContent = m.source === "model" ? "🤖 من الموديل" : "";
-      div.appendChild(srcTag);
     }
+    /* مفيش شارة مصدر: البطاقة/الرد بيكلم نفسه، وأحمد مش عايز اللافتة دي. */
     if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
       var stateTag = document.createElement("div");
       stateTag.className = "meta";
@@ -456,13 +465,13 @@ function viewSettings(){
         '<option value="groq"'+(aiProvider()==="groq" ? " selected" : "")+">Groq (الأسرع)</option>"+
       "</select></div>"+
       '<div class="field"><label for="aiKeyInput">مفتاح Gemini API بتاعك'+
-        (aiKey() ? ' <span class="badge badge-green">محفوظ ✅</span>' : "")+"</label>"+
+        (aiKey() ? ' <span class="badge badge-green">محفوظ ✅ ' + esc(maskKey(aiKey())) + '</span>' : "")+"</label>"+
       '<input id="aiKeyInput" name="aiApiKey" type="password" dir="ltr" autocomplete="off" '+
         'placeholder="'+(aiKey() ? "••••••••" : "الصق المفتاح هنا")+'"></div>'+
       '<div class="field"><label for="aiModelInput">اسم نموذج Gemini</label>'+
       '<input id="aiModelInput" name="aiModel" type="text" dir="ltr" autocomplete="off" value="'+esc(aiFastModel())+'"></div>'+
       '<div class="field"><label for="groqKeyInput">مفتاح Groq API بتاعك'+
-        (groqKey() ? ' <span class="badge badge-green">محفوظ ✅</span>' : "")+"</label>"+
+        (groqKey() ? ' <span class="badge badge-green">محفوظ ✅ ' + esc(maskKey(groqKey())) + '</span>' : "")+"</label>"+
       '<input id="groqKeyInput" name="groqApiKey" type="password" dir="ltr" autocomplete="off" '+
         'placeholder="'+(groqKey() ? "••••••••" : "الصق مفتاح Groq هنا")+'"></div>'+
       '<div class="field"><label for="groqFastModelInput">نموذج Groq</label>'+
