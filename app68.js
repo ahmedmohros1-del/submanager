@@ -49,6 +49,25 @@
     if(!q) return "";
     /* حشو في أول الكلام: «طب خالد دفع كام» = «خالد دفع كام» */
     q = q.replace(/^(طب|طيب|تمام|ماشي|بص|يعني|وبعدين|كمان|خلاص|اه|آه)\s+/, "");
+    /* «فكرني لما اشتراك محمود يخلص» — ميعاد + كام يوم فاضل */
+    if(/(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى)/.test(q) && /(يخلص|هيخلص|ينتهي|ينتهى|يخلص|قبل ما)/.test(q)){
+      var cRem = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0 && (!cRem || c.name.length > cRem.name.length)) cRem = c; });
+      if(cRem){
+        var sRem = (state.subscriptions || []).filter(function(x){
+          return x.customerId === cRem.id && String(x.status||"") !== "cancelled";
+        }).sort(function(a,b){ return String(a.end||"").localeCompare(String(b.end||"")); })[0];
+        if(sRem && sRem.end){
+          var dt = "";
+          try{ dt = (typeof daysText === "function") ? daysText(sRem.end) : ""; }catch(e){}
+          var fdt = (typeof fmtDate === "function") ? fmtDate(sRem.end) : sRem.end;
+          return "تمام، هفكّرك. " + cRem.name + " — " + (sRem.platformName || "اشتراك") + " لحد " + fdt +
+            (dt ? " (" + dt + ")" : "") + ".\nهتلاقي التذكير في التذكيرات، وتقدر تصدّره للتقويم من حساباتي.";
+        }
+        return cRem.name + " مفيش عنده اشتراك شغال بتاريخ انتهاء أسجّل عليه تذكير.";
+      }
+    }
+
     /* «[حشو] خالد دفع كام» — بعد شيل الحشو */
     var dm68 = q.match(/^(?:العميل|العميله|الاستاذ|المهندس|مدام|مستر)?\s*([\u0600-\u06FF\w]{2,20}(?:\s+[\u0600-\u06FF\w]{2,20}){0,2})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
     if(dm68){
