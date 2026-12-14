@@ -1180,6 +1180,29 @@
      وبنسيب فقاعة المستخدم بنصه الأصلي زي ما كتبه. */
   function rewriteForCard(t){
     var n = norm(t).replace(/\s+/g, " ").trim();
+    /* «ضيف عميل اسمه هدى ورقمها ٠١٢...» = «ضيف عميل هدى 012...» */
+    var pm68 = n.match(/^(?:ضيف|ضيفلي|اضف|أضف|اضيف|سجل)\s*(?:لي\s*)?عميل\s*(?:اسمه|اسمها|باسم|اسم)\s+(.{2,40})$/);
+    if(pm68){
+      var rest = pm68[1];
+      var ph = rest.match(/(?:و)?\s*(?:رقمه|رقمها|موبايله|موبايلها|تليفونه|تليفونها|واتسابه|واتسابها|الرقم)\s*(\d{5,15})/);
+      var nm = rest.split(/\s*(?:و)?\s*(?:رقمه|رقمها|موبايله|موبايلها|تليفونه|تليفونها|واتسابه|واتسابها|الرقم)\s*\d/)[0].trim();
+      nm = nm.replace(/\s+/g, " ").trim();
+      if(nm) return "عميل جديد اسمه " + nm + (ph ? " " + ph[1] : "");
+    }
+    /* «خالد دفع كل اللي عليه» = دفعة بالمبلغ الباقي */
+    var fm68 = n.match(/^(.{2,25}?)\s*دفع\s*كل\s*(?:اللي|اللى|الـ)?\s*عليه/);
+    if(fm68){
+      var cf68 = null;
+      customers().forEach(function(c){ if(norm(c.name) === fm68[1].trim() || norm(c.name).indexOf(fm68[1].trim()) === 0) cf68 = c; });
+      if(cf68){
+        var owf = owedOf(cf68);
+        if(owf > 0) return cf68.name + " دفع " + owf;
+      }
+    }
+    /* «سجل مصروف ٨٠ نت وخالد دفع ١٠٠» = سجّل المصروف الأول */
+    var xm68 = n.match(/(?:^|\s)(?:مصروف|صرفت|صرف)\s*(\d{1,6})\s+([^\d]{2,20}?)(?=\s+و|\s*$)/);
+    if(xm68 && /دفع\s*\d/.test(n) && !/^\s*(?:دفعت|صرفت)/.test(n))
+      return "صرفت " + xm68[1] + " " + xm68[2].trim();
     /* «اشتريت نت بـ ١٢٠» = مصروف */
     var bm = n.match(/^(?:اشتريت|شريت|جبت)\s+(.{2,30}?)\s*(?:بـ|ب|بـ\s*)?\s*(\d{1,6})\s*(?:جنيه|جنية)?$/);
     if(bm && !/(عميل|اشتراك|باقة)/.test(n))
@@ -1190,13 +1213,13 @@
     try{
       var rw = rewriteForCard(text);
       if(rw){
+        /* بنبعت النص المصلَّح للمسار، وبعد ما يرد بنرجّع فقاعة المستخدم لنصه الأصلي */
         var beforeLen = chatMessages.length;
-        chatMessages.push({ who:"user", text:String(text || "") });
-        var inpR = document.getElementById("chatInput"); if(inpR) inpR.value = "";
-        var res = chain.apply(this, [rw]);
-        for(var di = beforeLen + 1; di < chatMessages.length; di++){
+        var extraArgs = Array.prototype.slice.call(arguments, 1);
+        var res = chain.apply(this, [rw].concat(extraArgs));
+        for(var di = beforeLen; di < chatMessages.length; di++){
           if(chatMessages[di] && chatMessages[di].who === "user" && chatMessages[di].text === rw){
-            chatMessages.splice(di, 1); break;
+            chatMessages[di].text = String(text || ""); break;
           }
         }
         if(typeof renderChatMessages === "function") renderChatMessages();
