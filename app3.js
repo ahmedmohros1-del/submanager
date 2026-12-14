@@ -277,12 +277,14 @@ function prepareChatAction(a){
     if(!custName) return actionQuestion("اشتراك لمين؟ اسم العميل إيه؟");
     var customer = null, createCustomer = null;
     if(actionBool(a.isNewCustomer, false)){
-      var exists = state.customers.some(function(c){
+      /* العميل موجود بنفس الاسم: بنربط الاشتراك بيه على طول بدل ما نسأل
+         سؤال من الجهاز (قرار أحمد: مفيش كلام من الجهاز، والبطاقة هي اللي
+         بتوضح العميل قبل التنفيذ). */
+      var existC = state.customers.filter(function(c){
         return normalizeChatText(c.name) === normalizeChatText(custName);
-      });
-      if(exists)
-        return actionQuestion("فيه عميل اسمه «" + custName + "» موجود أصلاً، فهضيف الاشتراك عليه هو؟");
-      createCustomer = { name:custName, phone:actionText(a.customerPhone, 30) };
+      })[0];
+      if(existC) customer = existC;
+      else createCustomer = { name:custName, phone:actionText(a.customerPhone, 30) };
     } else {
       var cm = matchCustomerForAction(custName);
       if(cm.question) return actionQuestion(cm.question);
@@ -2159,4 +2161,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-            }
+    }
