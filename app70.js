@@ -59,6 +59,48 @@
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* عميل مش هيدفع الشهر ده */
+    if(/(مش فاضي|مش فاضى|مش قادر|مش هيدفع|هيأجل|هياجل|هيأجلها|مش هيدفعلي)\s*(?:يدفع|الدفع|يدفعلي)?/.test(q) && /(دفع|الدفع)/.test(q)){
+      var cNp2 = null;
+      customers().forEach(function(c){ if(!cNp2 && q.indexOf(norm(c.name)) >= 0) cNp2 = c; });
+      if(cNp2){
+        var owNp = owedOf(cNp2);
+        return cNp2.name + " مش هيدفع الشهر ده — عليه " + money(owNp) + ".\n" +
+          "الأنضف: قسّمها «" + (owNp >= 200 ? money(Math.round(owNp/2)) + " النهاردة و" + money(owNp - Math.round(owNp/2)) + " الشهر الجاي" : "على قسطين") + "» واكتبها ملاحظة على العميل،\n" +
+          "ولو مفيش استجابة، اوقف الخدمة قبل ما تكمل عليه. تحب أسجل الملاحظة؟";
+      }
+    }
+    /* اشتراكات مش متسجلة على حساب */
+    if(/(اشتراكات|اشتراك)\s*(اللي|الي)?\s*(مش|غير)\s*(متسجل[هة]|مسجل|مربوط|علي حساب|على حساب)/.test(q)){
+      var orphan = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && !x.accountId; });
+      if(!orphan.length) return "كل الاشتراكات الشغالة مربوطة على حسابات ✅";
+      return "اشتراكات من غير حساب (" + orphan.length + "):\n" + orphan.map(function(x){
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        return "• " + ((cc && cc.name) || "عميل") + " — " + platOf(x) + " — " + money(x.price);
+      }).join("\n") + "\nاربطها بحساب من شاشة الحسابات عشان تعرف الأماكن الفاضية.";
+    }
+    /* سعر لشخصين على نفس الحساب */
+    if(/(سعر|بكام|تكلفة)/.test(q) && /(شخصين|اتنين|٢|2)\s*(علي|على|في)?\s*(نفس)?\s*(الحساب|حساب)/.test(q)){
+      var plW = null;
+      Object.keys(aliases).forEach(function(k){ if(!plW && q.indexOf(k) >= 0) plW = aliases[k]; });
+      if(!plW){
+        q.split(/[^\u0600-\u06FF\w]+/).forEach(function(w){ if(!plW && w){ var a = aliasFor(w); if(a) plW = a; } });
+      }
+      var plS = plW ? (state.platforms || []).filter(function(p){ return String(p.name||"").toLowerCase().indexOf(plW) >= 0; })[0] : null;
+      if(plS && plS.plans && plS.plans.length){
+        var plan0 = plS.plans[0];
+        var seats0 = (+plan0.seats||0) || 1;
+        var perSeat = Math.round((+plan0.price||0) / seats0);
+        return plS.name + ": الباقة " + money(plan0.price) + " على " + seats0 + " أماكن، يعني " + money(perSeat) +
+          " للشخص. شخصين = " + money(perSeat * 2) + " (والتكلفة عليك " + money(plan0.cost) + " للحساب كله).";
+      }
+    }
+    /* مزاج حلو */
+    if(/(مبسوط|الحمد لله|ربنا يكرم|ماشي كويس|الشغل ماشي|تمام كده)/.test(q) && !/(\?|كام|مين|ازاي|إزاي)/.test(q)){
+      var tM = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      return "ربنا يزيدك يا أحمد 🙌 " + (tM ? "الشهر ده ربحك " + money(tM.profit) + " والمحصّل " + money(tM.paid) + "." : "") +
+        " لو حابب، أقدر أقولك أسرع حاجة تكسب منها الأسبوع ده.";
+    }
     /* إغلاق كلام ودّي */
     if(/^(النهارده فاتت علي خير|النهاردة فاتت على خير|تسلم|شكرا|شكرًا|ميرسي|تمام كده|خلاص كده|ده كفايه|ده كفاية)/.test(q) || /(فاتت علي خير|فاتت على خير)/.test(q)){
       return "تسلم يا أحمد 🙌 لو احتجت أي رقم أو أي حاجة تتسجل، أنا هنا.";
