@@ -45,6 +45,88 @@
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* ٠٠) مصروف بتاريخ قديم: «سجل مصروف ٥٠ نت امبارح» */
+    if(/(سجل|ضيف|اضف|أضف)/.test(q) && /(امبارح|أمس|امس)/.test(q) && /\d/.test(q)){
+      var mB = q.match(/(\d{1,6})(?!\d)\s*(.*)$/);
+      if(mB){
+        var amtB = parseInt(mB[1], 10);
+        var ttlB = (mB[2] || "").replace(/(امبارح|أمس|امس)/g, " ").split(/\s+/).filter(function(w){
+          return w && !/^(و|كمان|سجل|سجللي|مصروف)$/.test(w);
+        }).join(" ").trim();
+        var canonB = "";
+        try{ canonB = (typeof aiMatchService === "function") ? aiMatchService(ttlB) : ""; }catch(e){}
+        var yB = (typeof addDays === "function" && typeof todayStr === "function") ? addDays(todayStr(), -1) : null;
+        if(yB){
+          emit({ type:"add_expense", title: canonB || ttlB || "مصروف", amount:amtB, date:yB });
+          return "هسجل مصروف «" + (canonB || ttlB || "مصروف") + "» " + money(amtB) +
+            " بتاريخ " + (typeof fmtDate === "function" ? fmtDate(yB) : yB) + ".\nأكد البطاقة وأنا أسجله.";
+        }
+      }
+    }
+
+    /* ٠١) «امبارح بعت ايه» */
+    if(/(امبارح|أمس|امس)/.test(q) && /(بعت|مبيعات|بيع|دخل)/.test(q)){
+      var y = (typeof addDays === "function" && typeof todayStr === "function") ? addDays(todayStr(), -1) : null;
+      if(y){
+        var ySales = (state.sales || []).filter(function(x){ return x.date === y; });
+        if(!ySales.length) return "مفيش بيع مسجل امبارح (" + (typeof fmtDate === "function" ? fmtDate(y) : y) + ").";
+        var yTot = ySales.reduce(function(a,x){ return a + (+x.amount||0); }, 0);
+        return "بيع امبارح (" + ySales.length + "):\n" + ySales.slice(0,8).map(function(x){
+          return "• " + (x.customerName || "عميل") + " — " + (x.service || "بيع") + " — " + money(x.amount);
+        }).join("\n") + "\nالإجمالي " + money(yTot) + ".";
+      }
+    }
+
+    /* ٠٢) «الأسبوع الجاي كام تجديد» */
+    if(/(الاسبوع الجاي|الأسبوع الجاي|الاسبوع القادم|الأسبوع القادم)/.test(q) && /(تجديد|هيخلص|ينتهي|اشتراك)/.test(q)){
+      var t0 = (typeof todayStr === "function") ? todayStr() : "";
+      var from0 = (typeof addDays === "function") ? addDays(t0, 7) : t0;
+      var to0 = (typeof addDays === "function") ? addDays(t0, 14) : t0;
+      var due0 = (state.subscriptions || []).filter(function(x){
+        return x && x.end && String(x.status||"") !== "cancelled" && x.end >= from0 && x.end <= to0;
+      });
+      if(!due0.length) return "مفيش تجديد الأسبوع الجاي (" + (typeof fmtDate === "function" ? fmtDate(from0) : from0) + " → " + (typeof fmtDate === "function" ? fmtDate(to0) : to0) + ").";
+      return "تجديدات الأسبوع الجاي (" + due0.length + "):\n" + due0.map(function(x){
+        var c = customers().filter(function(y2){ return y2.id === x.customerId; })[0];
+        return "• " + ((c && c.name) || "عميل") + " — " + (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+      }).join("\n");
+    }
+
+    /* ٠٣) دفع زيادة عن المطلوب */
+    var overM = q.match(/دفع\s*(\d{2,6})\s*(?:وهو|و)\s*عليه\s*(\d{2,6})/);
+    if(overM && /(زيادة|الزياده|فين|تروح|أعمل|اعمل)/.test(q)){
+      var paidO = parseInt(overM[1],10), dueO = parseInt(overM[2],10);
+      var extraO = paidO - dueO;
+      if(extraO > 0)
+        return "الزيادة " + money(extraO) + ". خيارين: تسجلها دفعة مقدمة لـ" +
+          "الشهر الجاي (وتتخصم من أول فاتورة)، أو ترجّعها للعميل. سجّل الدفعة بالمبلغ الفعلي (" + money(paidO) +
+          ") والنظام هيفضل له رصيد " + money(extraO) + ".";
+    }
+
+    /* ٠٤) أول الشهر الجاي */
+    if(/(اول|أول)\s*(الشهر|شهر)\s*(الجاي|القادم)/.test(q)){
+      var tN = (typeof todayStr === "function") ? todayStr() : "";
+      var yN = parseInt(tN.slice(0,4),10), mN = parseInt(tN.slice(5,7),10);
+      var nmY = (mN === 12) ? (yN+1) : yN, nmM = (mN === 12) ? 1 : (mN+1);
+      var firstNext = nmY + "-" + (nmM < 10 ? "0"+nmM : nmM) + "-01";
+      return "أول الشهر الجاي: " + (typeof fmtDate === "function" ? fmtDate(firstNext) : firstNext) + ".";
+    }
+
+    /* ٠٥) توقّع سنوي */
+    if(/(السنة كلها|السنه كلها|سنة كاملة|سنوي|سنويا|في السنة)/.test(q) && /(هكسب|الدخل|ربح|مكسب)/.test(q)){
+      var fY = finTotals();
+      if(fY && fY.month){
+        var pr = +fY.month.profit||0;
+        return "لو الدخل ثابت زي الشهر ده: ربح " + money(pr) + " × 12 = " + money(pr*12) + " في السنة.";
+      }
+    }
+
+    /* ٠٦) «نسيت أسجل امبارح» */
+    if(/(نسيت|فاتني|مش سجلت)/.test(q) && /(امبارح|أمس|قبل|قديم)/.test(q)){
+      return "تقدر تسجله بتاريخ امبارح: من شاشة المبيعات أو المصاريف غيّر التاريخ،" +
+        "\nأو قولي «سجل مصروف ٥٠ نت امبارح» وأنا أعمله بتاريخه الصح.";
+    }
+
     /* ٠أ) أحسن/أسوأ شهر */
     if(/(احسن شهر|أحسن شهر|احلي شهر|أسوأ شهر|اسوأ شهر|اوحش شهر|أوحش شهر)/.test(q)){
       var byMonth = {};
