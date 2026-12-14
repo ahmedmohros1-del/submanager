@@ -38,6 +38,7 @@
     return null;
   }
   function answer(text){
+    var rawQ = String(text || "").replace(/\s+/g, " ").trim();
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
     /* تحية في أول الكلام وبعدها سؤال: نشيل التحية ونجاوب السؤال */
@@ -413,6 +414,72 @@
         }
       }
       if(lastOw) return oweText(lastOw);
+    }
+    /* مين هيدفعلي النهاردة ومين لسه */
+    if(/مين\s*(هيدفع|هيدفعلي|هيدفع ل[يى]|لسه|لسة|مش دفع)/.test(q) && !/مكان|كرسي|سعه|سعة|سعات/.test(q)){
+      var owedNow = customers().map(function(c){ return { c:c, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; });
+      if(!owedNow.length) return "مفيش حد عليه فلوس دلوقتي — كله متحصّل ✅";
+      var owedNowSum = 0; owedNow.forEach(function(x){ owedNowSum += x.o; });
+      return "اللي عليهم فلوس (" + owedNow.length + "):\n" + owedNow.map(function(x){ return "• " + x.c.name + " — " + money(x.o); }).join("\n") +
+        "\nالإجمالي " + money(owedNowSum) + ".";
+    }
+    /* سعر منصة: «عايز يشترك شاهد شهر بكام» */
+    if(/(بكام|بكم|سعره كام|السعر كام)/.test(q)){
+      var plAsked = null;
+      (state.platforms || []).forEach(function(p){
+        var pn = norm(p.name || "").toLowerCase(), raw = String(p.name || "").toLowerCase();
+        if((pn && q.indexOf(pn) >= 0) || (raw && q.indexOf(raw) >= 0)) plAsked = p;
+      });
+      var aliasKey = null;
+      Object.keys(aliases).forEach(function(k){ if(!aliasKey && q.indexOf(k) >= 0) aliasKey = k; });
+      if(plAsked && plAsked.plans && plAsked.plans.length){
+        var pl0 = plAsked.plans[0];
+        return plAsked.name + ": " + (pl0.name || "شهري") + " " + money(pl0.price) + " للعميل (تكلفتك " + money(pl0.cost) + ").";
+      }
+      if(aliasKey){
+        var knownPl = (state.platforms || []).filter(function(p){ return String(p.name || "").toLowerCase().indexOf(aliases[aliasKey]) >= 0; })[0];
+        if(!knownPl) return aliasKey + " مش مسجل عندك كمنصة لسه. قولي سعره للعميل وتكلفته عليك وأنا أضيفه، وبعدها أقولك تكسب فيه كام.";
+      }
+    }
+    /* «الاشتراك بتاع سارة وقف ولا لسه شغال» */
+    if(/(وقف|واقف|لسه شغال|شغال ولا|منتهي ولا|مكمل ولا|شغال لسه)/.test(q)){
+      var cSt = null;
+      customers().forEach(function(c){ if(!cSt && q.indexOf(norm(c.name)) >= 0) cSt = c; });
+      if(cSt){
+        var subsSt = (state.subscriptions || []).filter(function(x){ return x.customerId === cSt.id && String(x.status || "") !== "cancelled"; });
+        if(!subsSt.length) return cSt.name + " مفيهوش اشتراك شغال دلوقتي.";
+        var t0s = todayStr();
+        return cSt.name + ":\n" + subsSt.map(function(x){
+          var dS = 0;
+          try{ dS = Math.round((new Date(x.end + "T00:00:00") - new Date(t0s + "T00:00:00")) / 86400000); }catch(e){}
+          var stS = dS < 0 ? "خلص من " + Math.abs(dS) + " يوم — مش شغال" : (dS === 0 ? "بينتهي النهاردة" : "شغال، باقي " + dS + " يوم");
+          var plNm = x.platformName || "";
+          if(!plNm){ var pObj = (state.platforms || []).filter(function(p){ return p.id === x.platformId; })[0]; plNm = (pObj && pObj.name) || "اشتراك"; }
+          return "• " + plNm + " — " + stS;
+        }).join("\n");
+      }
+    }
+    /* سجلي ملاحظة على عميل */
+    if(/(سجل[يى]|ضيف[يى]|اكتب[يى]|حط[يى]?)\s*(ملاحظة|ملاحظه)/.test(q)){
+      var cNote = null;
+      customers().forEach(function(c){ if(!cNote && q.indexOf(norm(c.name)) >= 0) cNote = c; });
+      if(cNote){
+        var noteTxt = rawQ.replace(/[،,]?\s*(سجل[يى]|ضيف[يى]|اكتب[يى]|حط[يى]?)\s*(ملاحظة|ملاحظه).*$/, "").replace(/^.*?(?:ملاحظة|ملاحظه)\s*:?\s*/, "").trim();
+        if(!noteTxt) noteTxt = rawQ;
+        cNote.notes = (String(cNote.notes || "") ? String(cNote.notes || "") + " | " : "") + noteTxt;
+        try{ if(typeof persist === "function") persist(); if(typeof render === "function") render(); }catch(e){}
+        return "سجلت ملاحظة على " + cNote.name + ": «" + noteTxt + "».";
+      }
+    }
+    /* رسالة تذكير لعميل */
+    var remM = q.match(/(?:رسال(?:ة|ه))\s*(?:تذكير|متابعة|متابعه)?\s*(?:ل|الى|إلى)\s*([\u0600-\u06FF]{2,15})/);
+    if(remM && /(تذكير|متابعة|متابعه|رسال)/.test(q)){
+      var cRem = findCust(remM[1]);
+      if(cRem){
+        var owRem = owedOf(cRem);
+        return "جاهزة للنسخ — تذكير لـ " + cRem.name + ":\n«أهلاً " + cRem.name + "، تذكير بسيط إن فاضل " +
+          (owRem > 0 ? money(owRem) : "مبلغ بسيط") + " عليك. لو تحب نظبطها على دفعتين قولي وأنا أظبطها معاك.»";
+      }
     }
     /* اجمالي مصاريفي (بعد ما تتسجل) */
     if(!/(سجل|سجّل|ضيف|أضيف|اضيف|صرفت|بعت)\s/.test(q) &&
