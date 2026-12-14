@@ -59,6 +59,45 @@
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* نقل مكان في الحساب */
+    if(/(ياخد|تاخد|واخد)\s*مكان\s*([\u0600-\u06FF]{2,15})/.test(q)){
+      var seatM = q.match(/([\u0600-\u06FF]{2,15})\s*(?:عايز|عايزة|محتاج|محتاجة)?\s*(?:ياخد|تاخد|واخد)\s*مكان\s*([\u0600-\u06FF]{2,15})/);
+      if(seatM){
+        var cNew = findCust(seatM[1]), cOld = findCust(seatM[2]);
+        if(cNew && cOld){
+          var oldSub = (state.subscriptions || []).filter(function(x){ return x.customerId === cOld.id && String(x.status||"") !== "cancelled"; })[0];
+          var newSub = (state.subscriptions || []).filter(function(x){ return x.customerId === cNew.id && String(x.status||"") !== "cancelled"; })[0];
+          if(oldSub && !oldSub.accountId) return cOld.name + " مش مربوطة بحساب أصلاً، فمفيش مكان بيتنقل. " + (newSub ? cNew.name + " عنده " + platOf(newSub) + " بالفعل." : "لو تحب أسجل " + cNew.name + " على حسابك، قولي وأنا أعملك بطاقة.");
+          if(!oldSub) return cOld.name + " مفيهوش اشتراك شغال، فمفيش مكان يتنقل منه. الحساب فاضي " + (function(){
+            var free = 0;
+            (state.accounts || []).forEach(function(a){ var used = (state.subscriptions || []).filter(function(x){ return x.accountId === a.id && String(x.status||"") !== "cancelled"; }).length; free += Math.max(0, (+a.seats||0) - used); });
+            return free;
+          })() + " مكان.";
+          return "النقل نفسه من شاشة الاشتراكات: افتح اشتراك " + cOld.name + " وغيّر الحساب/العميل. عندي " + cOld.name + " على " + platOf(oldSub) + " و" + cNew.name + (newSub ? " على " + platOf(newSub) : " مش على أي اشتراك") + ".";
+        }
+      }
+    }
+    /* لو عميل ساب: كام عميل يفضل */
+    var leaveM = q.match(/لو\s*([\u0600-\u06FF]{2,15})\s*(?:ساب|سابني|مشي|مشى|راح)/);
+    if(leaveM && /(كام\s*عميل|يبقي\s*كام|هيبقي\s*كام|يفضل\s*كام)/.test(q)){
+      var cLv = findCust(leaveM[1]);
+      if(cLv) return "لو " + cLv.name + " ساب: يفضل عندك " + Math.max(0, customers().length - 1) + " عميل بدل " + customers().length +
+        "، ودخلك ينقص " + money(billed(cLv)) + ".";
+    }
+    /* دخل من عميل: «امبارح دخلت ٤٠٠ من محمد» */
+    var incM = q.match(/(?:دخلت|دخل|جالي|جالي من|استلمت|خدت)\s*(\d{2,6})[^0-9]{0,12}(?:من|علي|على)\s*([\u0600-\u06FF]{2,15})/);
+    if(!incM) incM = q.match(/(\d{2,6})\s*(?:دخلوا|جالي)\s*(?:من)\s*([\u0600-\u06FF]{2,15})/);
+    if(incM && typeof aiEmitAction === "function" && !/مصروف/.test(q)){
+      var amtInc = parseInt(incM[1], 10);
+      var nmInc = norm(incM[2]).replace(/[^\u0600-\u06FF]+$/, "");
+      var cInc = findCust(nmInc) || null;
+      var dateInc = today();
+      if(/امبارح|البارحه/.test(q)){ var dInc = new Date(today() + "T00:00:00"); dInc.setDate(dInc.getDate() - 1); dateInc = ymd(dInc); }
+      try{
+        aiEmitAction({ type:"add_sale", customer:(cInc && cInc.name) || nmInc, service:"دخل", amount:amtInc, paidAmount:amtInc, date:dateInc });
+      }catch(e){}
+      return "دخل " + money(amtInc) + " من " + ((cInc && cInc.name) || nmInc) + " بتاريخ " + fmtD(dateInc) + " — سجلته كبيع مدفوع كامل، أكّد البطاقة فوق.";
+    }
     /* عميل مش هيدفع الشهر ده */
     if(/(مش فاضي|مش فاضى|مش قادر|مش هيدفع|هيأجل|هياجل|هيأجلها|مش هيدفعلي)\s*(?:يدفع|الدفع|يدفعلي)?/.test(q) && /(دفع|الدفع)/.test(q)){
       var cNp2 = null;
@@ -204,6 +243,16 @@
         (state.subscriptions || []).forEach(function(x){ if(x.customerId === cPb.id && String(x.status||"") !== "cancelled") subRem += Math.max(0, (+x.price||0) - (+x.paid||0)); });
         (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(cPb.name)) saleRem += Math.max(0, (+x.amount||0) - (+x.paid||0)); });
         var amtPb = parseInt(payBig[2], 10);
+        if(subRem > 0 && saleRem > 0 && amtPb >= subRem + saleRem && typeof aiEmitAction === "function"){
+          var subFull = (state.subscriptions || []).filter(function(x){ return x.customerId === cPb.id && String(x.status||"") !== "cancelled" && Math.max(0, (+x.price||0) - (+x.paid||0)) > 0; })[0];
+          try{
+            if(subFull){
+              aiEmitAction({ type:"record_payment", customer:cPb.name, platform:platOf(subFull), amount:subRem });
+            }
+            aiEmitAction({ type:"sale_payment", customer:cPb.name, amount:saleRem });
+          }catch(e){}
+          return cPb.name + " عليه " + money(subRem + saleRem) + " — عملتلك بطاقتين: " + money(subRem) + " على الاشتراك و" + money(saleRem) + " على البيع. أكّد الاتنين ويبقى دافع كل حاجة ✅";
+        }
         if(subRem > 0 && saleRem > 0 && amtPb > subRem){
           return cPb.name + " عليه " + money(subRem + saleRem) + " بالظبط: " + money(subRem) + " اشتراك و" + money(saleRem) + " مبيعات.\n" +
             "الدفعة " + money(amtPb) + " أكبر من باقي الاشتراك لوحده، فمش هينفع تتسجل على الاشتراك بس.\n" +
@@ -548,7 +597,32 @@
     if(!/(ازاي|إزاي|يتحسب|هيتحسب|يعني|رأيك|رايك|صح ولا)/.test(tail)) return null;
     return { head:head, tail:tail };
   }
+  function subRewrite(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    var m = n.match(/([\u0600-\u06FF]{2,15})\s*(?:عايز[هة]?|محتاج[هة]?|عاوز[هة]?)\s*(?:تشترك|يشترك|تسجل|يسجل|تخش)\s*(?:في|علي|على)?\s*([\u0600-\u06FF\w]{2,20})/);
+    if(!m) return null;
+    var c = findCust(m[1]);
+    if(!c) return null;
+    var key = aliasFor(m[2]) || norm(m[2]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+    var pl = (state.platforms || []).filter(function(p){ return String(p.name||"").toLowerCase().indexOf(key) >= 0; })[0];
+    if(!pl) return null;
+    var price = (pl.plans && pl.plans[0]) ? (+pl.plans[0].price||0) : 0;
+    if(!price) return null;
+    return "سجل اشتراك ل" + c.name + " " + pl.name + " شهر " + price;
+  }
   window.sendChat = function(text){
+    try{
+      var sr = subRewrite(text);
+      if(sr){
+        var bR = chatMessages.length;
+        chain.apply(this, [sr]);
+        for(var iR = bR; iR < chatMessages.length; iR++){
+          if(chatMessages[iR] && chatMessages[iR].who === "user" && chatMessages[iR].text === sr){ chatMessages[iR].text = String(text||""); break; }
+        }
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
+    }catch(e){}
     try{
       if(relExpense(text)) return;
     }catch(e){}
