@@ -264,6 +264,18 @@
     var n = norm(t).replace(/\s+/g, " ").trim();
     var m = n.match(/^(?:ازود|أزود|ازيد|أزيد|ضيف|أضيف|اضيف|عايز ازود|عاوز ازود)\s+(اشتراك|باقه|باقة)\s+(ل.*)$/);
     if(m) return "سجل " + m[1] + " " + m[2];
+    /* «عايز أشتركه نتفليكس شهر بـ ٤٠٠» = اشتراك لآخر عميل اتكلمنا عنه */
+    var refM = n.match(/^(?:عايز|عاوز|محتاج|ممكن|خلينا)?\s*(?:اشتركه|أشتركه|اشتركها|أشتركها|اسجله|أسجله|سجله|أجددله|اجددله)\s+(.+)$/);
+    if(refM){
+      var lastC = null;
+      for(var mi = (typeof chatMessages !== "undefined" && chatMessages ? chatMessages.length - 1 : -1); mi >= 0 && !lastC; mi--){
+        var mt = String((chatMessages[mi] && chatMessages[mi].text) || "");
+        if(!mt) continue;
+        var mn = norm(mt);
+        (state.customers || []).forEach(function(c){ if(!lastC && mn.indexOf(norm(c.name)) >= 0) lastC = c; });
+      }
+      if(lastC) return "سجل اشتراك ل" + lastC.name + " " + refM[1];
+    }
     return null;
   }
   window.sendChat = function(text){
