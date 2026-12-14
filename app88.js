@@ -113,7 +113,7 @@
     }
 
     /* ٦) تكلفة التجديد في السنة */
-    if(/(في السن[هة]|سنوي|سنويا|سنوياً|السنة كلها)/.test(q) && /(تجديد|الحسابات)/.test(q)){
+    if(/(في السن[هة]|سنوي|سنويا|سنوياً|السنة كلها)/.test(q) && /(تجديد|الحسابات)/.test(q) && !/(لو|مشد|مشي|خسر|هيخسرني)/.test(q)){
       var accY = 0;
       (state.accounts || []).forEach(function(a){ if(String(a.status||"active") !== "archived") accY += (+a.renewalCost||0); });
       var subsY = 0;
