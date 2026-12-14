@@ -666,16 +666,13 @@ function prepareChatAction(a){
         (pPlatName ? " في " + pPlatName : "") + "، دافع كله ✅");
     if(!pSubs.length)
       return prepareSalePayment({ customer:pm.customer.name, amount:amount }, "sale_payment");
-    if(paySales.length && payTarget !== "sub" && payTarget !== "sale"){
-      var subOwed = pSubs.reduce(function(t,s){ return t + Math.max(0, num(s.price) - num(s.paid)); }, 0);
-      var saleOwed = paySales.reduce(function(t,x){ return t + Math.max(0, num(x.amount) - num(x.paid)); }, 0);
-      try{
-        window.__smPayChoice = { customerId:pm.customer.id, customer:pm.customer.name,
-          amount:amount, platformName:pPlatName || "", at:Date.now() };
-      }catch(e){}
-      return actionQuestion("الدفعة دي على إيه؟\n" + pm.customer.name + " عليه باقي اشتراك " +
-        money(subOwed) + " وباقي مبيعات " + money(saleOwed) +
-        ".\nاكتب «اشتراك» لو الدفعة للاشتراك، أو «بيع» لو للمبيعات.");
+    /* عنده اشتراك وباقي مبيعات: الافتراضي إن الدفعة على الاشتراك،
+       وبنقولها في البطاقة نفسها — مش بنوقّف الدفعة بسؤال. */
+    var payDefaultNote = "";
+    if(paySales.length && payTarget !== "sub" && payTarget !== "sale" && pSubs.length){
+      var saleOwed0 = paySales.reduce(function(t,x){ return t + Math.max(0, num(x.amount) - num(x.paid)); }, 0);
+      payDefaultNote = "\nحسبتها على الاشتراك. لو كانت على البيع (باقي " + money(saleOwed0) +
+        ") الغي البطاقة واكتب «دفعة على البيع».";
     }
     if(payTarget === "sale")
       return prepareSalePayment({ customer:pm.customer.name, amount:amount }, "sale_payment");
@@ -698,7 +695,7 @@ function prepareChatAction(a){
         "\nالمبلغ: " + money(applied) +
         (amount > pRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
         "\nالباقي قبل: " + money(pRemain) +
-        " — وبعد: " + money(pRemain - applied) };
+        " — وبعد: " + money(pRemain - applied) + payDefaultNote };
   }
 
   if(type === "edit_account" || type === "delete_account"){
@@ -2141,4 +2138,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-}
+             }
