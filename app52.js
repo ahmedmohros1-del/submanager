@@ -64,13 +64,17 @@
     var newCust = (state.customers || []).filter(function(c){
       return c.createdAt && monthKey(String(c.createdAt).slice(0, 10)) === mk;
     }).length;
-    var activeSubs = (state.subscriptions || []).filter(function(s){ return String(s.status || "") !== "cancelled"; }).length;
+    var activeSubs = (state.subscriptions || []).filter(function(s){
+      return (typeof subActive === "function") ? subActive(s)
+        : (String(s.status || "") !== "cancelled" && String(s.end || "") >= todayS());
+    }).length;
     if(!cnt && !exp) return "الشهر ده لسه مفيهوش حركة مسجّلة: مفيش مبيعات ولا مصاريف.";
     var fSales = ft ? ft.sales : sales, fPaid = ft ? ft.paid : paid;
     var fExp = ft ? ft.expTotal : exp, fCost = ft ? ft.costTotal : 0;
     var fProfit = ft ? ft.profit : (sales - exp);
     var out = "ملخص الشهر (" + mk + "):\n" +
-      "• " + (ft ? ft.rows.length : cnt) + " بيع بإجمالي " + money(fSales) + " (اتحصّل منها " + money(fPaid) + ")\n" +
+      "• " + (ft ? ft.rows.length : cnt) + " سطر بإجمالي " + money(fSales) + " (اتحصّل منها " + money(fPaid) + ")" +
+        (ft && ft.rows.length > cnt ? " — منهم " + money(fSales - sales) + " سطر اشتراك، و" + cnt + " بيع مسجل بـ " + money(sales) : "") + "\n" +
       "• مصروفات " + money(fExp) + (fCost ? " + تكلفة اشتراكات " + money(fCost) : "") + "\n" +
       "• الربح " + money(fProfit);
     if(topName) out += "\n• أكتر عميل: " + topName + " بـ " + money(topVal);
