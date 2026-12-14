@@ -291,9 +291,68 @@
       return "العملاء المسجلين هيفضلوا في البيانات (" + customers().length + ") حتى لو وقفت — مفيش حاجة بتتمسح لوحدها.\n" +
         "اللي هيقف هو الدخل الجديد، والاشتراكات الشغالة هتخلص واحدة واحدة. لو ناوي توقف، ابلغهم قبلها بأسبوع وسدد اللي ليك عندهم.";
     }
+    /* كل عميل جدد شهر: متوقع الكسب */
+    if(/(كل عميل|الكل|الجميع)\s*(?:جدد|يجدد|هيجدد)\s*(?:شهر|شهرين)?/.test(q) && /(هكسب|اكسب|أكسب|كام|احسب)/.test(q)){
+      var act = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+      if(act.length){
+        var revP = 0, costP = 0;
+        act.forEach(function(x){ revP += (+x.price||0); costP += (+x.cost||0); });
+        return "لو كل عميل جدد شهر واحد (" + act.length + " اشتراك):\n" +
+          "• هتحصّل: " + money(revP) + "\n• تكلفتك: " + money(costP) + "\n• مكسبك: " + money(revP - costP) + "\n" +
+          "ولو جددوا ٣ شهور: مكسبك " + money((revP - costP) * 3) + ".";
+      }
+    }
+    /* أنا فاتح من امتى */
+    if(/(فاتح|شغال|بدأت)\s*(من\s*)?(امتي|امتى|إمتى|امتى)|(من\s*امتي|من\s*امتى)\s*(انا|أنا)?\s*(فاتح|شغال)/.test(q) || /(بدايتي|بدأت امتي|بدأت امتى)/.test(q)){
+      var firstEver = "";
+      (state.sales || []).forEach(function(x){ if(x.date && (!firstEver || x.date < firstEver)) firstEver = x.date; });
+      (state.subscriptions || []).forEach(function(x){ if(x.start && (!firstEver || x.start < firstEver)) firstEver = x.start; });
+      (state.expenses || []).forEach(function(x){ if(x.date && (!firstEver || x.date < firstEver)) firstEver = x.date; });
+      if(!firstEver) return "مفيش أي حركة مسجلة لسه، فمش عارف أقولك بدأت امتى.";
+      var daysOpen = 0;
+      try{ daysOpen = Math.round((new Date(today() + "T00:00:00") - new Date(firstEver + "T00:00:00")) / 86400000); }catch(e){}
+      return "أول حركة مسجلة عندك: " + fmtD(firstEver) + " — يعني شغال بقالك " + daysOpen + " يوم.";
+    }
+    /* سيناريو: دفع النص والباقي مشي */
+    if(/دفع\s*(?:النص|نصف)/.test(q) && /(مشي|مشى|ساب|سابني|راح)/.test(q) && /(الخزن[هة]|الكاش|في ايدي|معايا)/.test(q)){
+      var cashS = 0;
+      (state.sales || []).forEach(function(x){ cashS += (+x.paid||0); });
+      (state.subscriptions || []).forEach(function(x){ if(String(x.status||"") !== "cancelled") cashS += (+x.paid||0); });
+      (state.expenses || []).forEach(function(x){ cashS -= (+x.amount||0); });
+      var halfAll = 0; customers().forEach(function(c){ halfAll += Math.round(owedOf(c) / 2); });
+      return "سيناريو: لو كل اللي عليهم فلوس دفعوا النص والباقي مشي:\n" +
+        "• الكاش في إيدك دلوقتي: " + money(cashS) + "\n• هيتحصّل: " + money(halfAll) + "\n" +
+        "• يبقى الخزنة " + money(cashS + halfAll) + " (وتخسر " + money(halfAll) + " من المتأخرات).";
+    }
+    /* دفعة + سؤال: حسابه هيبقى كام */
+    var payAsk = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})/);
+    if(payAsk && /(حسابه|حسابي|هيبقي عليه|يبقي عليه|هيبقى عليه|فاضل)/.test(q)){
+      var cPA = findCust(payAsk[1]);
+      if(cPA){
+        var owPA = owedOf(cPA), amtPA = parseInt(payAsk[2], 10);
+        var afterPA = Math.max(0, owPA - amtPA);
+        var subRemPA = 0, saleRemPA = 0;
+        (state.subscriptions || []).forEach(function(x){ if(x.customerId === cPA.id && String(x.status||"") !== "cancelled") subRemPA += Math.max(0, (+x.price||0) - (+x.paid||0)); });
+        (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(cPA.name)) saleRemPA += Math.max(0, (+x.amount||0) - (+x.paid||0)); });
+        if(typeof aiEmitAction === "function"){
+          try{
+            if(subRemPA > 0 && saleRemPA > 0 && amtPA >= subRemPA + saleRemPA){
+              aiEmitAction({ type:"record_payment", customer:cPA.name, amount:subRemPA });
+              aiEmitAction({ type:"sale_payment", customer:cPA.name, amount:saleRemPA });
+            } else if(subRemPA > 0){
+              aiEmitAction({ type:"record_payment", customer:cPA.name, amount:Math.min(amtPA, subRemPA) });
+            } else if(saleRemPA > 0){
+              aiEmitAction({ type:"sale_payment", customer:cPA.name, amount:Math.min(amtPA, saleRemPA) });
+            }
+          }catch(e){}
+        }
+        return "بعد ما تأكد البطاقة: " + cPA.name + " كان عليه " + money(owPA) + "، ويدفع " + money(amtPA) +
+          "، فيبقى فاضل " + money(afterPA) + (afterPA === 0 ? " — دافع كل حاجة ✅" : "") + ".";
+      }
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
-    if(halfOwed){
+    if(halfOwed && !/(الخزن[هة]|الكاش|في ايدي|معايا)/.test(q)){
       var cHalf = findCust(halfOwed[1]);
       if(cHalf){
         var owH = owedOf(cHalf);
