@@ -49,6 +49,21 @@
     if(!q) return "";
     /* حشو في أول الكلام: «طب خالد دفع كام» = «خالد دفع كام» */
     q = q.replace(/^(طب|طيب|تمام|ماشي|بص|يعني|وبعدين|كمان|خلاص|اه|آه)\s+/, "");
+    /* «آخر مرة دخلتلي فلوس ومين دفع» */
+    if(/(اخر|آخر)\s*مر(ة|ه)/.test(q) && /(دخلت|دخل|دفع|فلوس)/.test(q)){
+      var pays0 = [];
+      (state.sales || []).forEach(function(x){ if((+x.paid||0) > 0 && x.date) pays0.push({ d:x.date, who:x.customerName || "عميل", amt:+x.paid||0, k:"بيع" }); });
+      (state.subscriptions || []).forEach(function(x){
+        if((+x.paid||0) > 0 && x.start) pays0.push({ d:x.start, who:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل", amt:+x.paid||0, k:"اشتراك" });
+      });
+      pays0.sort(function(a,b){ return a.d < b.d ? 1 : -1; });
+      if(pays0.length){
+        var p0 = pays0[0];
+        return "آخر فلوس دخلت: " + money(p0.amt) + " من " + p0.who + " (" + p0.k + ") في " +
+          (typeof fmtDate === "function" ? fmtDate(p0.d) : p0.d) + ".";
+      }
+      return "مفيش دفعات مسجلة لسه.";
+    }
     /* «فكرني لما اشتراك محمود يخلص» — ميعاد + كام يوم فاضل */
     if(/(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى)/.test(q) && /(يخلص|هيخلص|ينتهي|ينتهى|يخلص|قبل ما)/.test(q)){
       var cRem = null;
@@ -160,6 +175,62 @@
         var pd = paidOf(lastP68), od = owedOf(lastP68);
         return lastP68.name + " دفع " + money(pd) + " من " + money(pd + od) + (od > 0 ? "، وفاضل عليه " + money(od) + "." : " — دافع كل حاجة ✅");
       }
+    }
+
+    /* «لو خالد دفع نص اللي عليه» */
+    var halfM = q.match(/لو\s+([\u0600-\u06FF]{2,15})\s+دفع\s+(نص|نصف|تلت|ثلث)/);
+    if(halfM){
+      var cHalf = null;
+      customers().forEach(function(c){ if(norm(c.name) === norm(halfM[1])) cHalf = c; });
+      if(cHalf){
+        var owH = owedOf(cHalf);
+        var frac = /نص|نصف/.test(halfM[2]) ? 0.5 : (1/3);
+        var payH = Math.round(owH * frac);
+        return "لو " + cHalf.name + " دفع " + money(payH) + " (نص اللي عليه " + money(owH) + ")، يفضل عليه " + money(owH - payH) + ".";
+      }
+    }
+
+    /* «مين أرخص عميل ومين أغلى واحد» */
+    if(/(ارخص|أرخص)/.test(q) && /(اغلي|أغلى|اعلي|أعلى)/.test(q)){
+      var rowsC = customers().map(function(c){ return { n: c.name, v: paidOf(c) + owedOf(c) }; })
+        .filter(function(r){ return r.v > 0; }).sort(function(a,b){ return a.v - b.v; });
+      if(rowsC.length){
+        return "أرخص عميل: " + rowsC[0].n + " (" + money(rowsC[0].v) + ")، وأغلى عميل: " +
+          rowsC[rowsC.length-1].n + " (" + money(rowsC[rowsC.length-1].v) + ").";
+      }
+    }
+
+    /* «مصاريف الشهر كام والأكبر فيها إيه» */
+    if(/(مصاريف|مصروفات)/.test(q) && /(الشهر|شهر)/.test(q) && /(اكبر|أكبر|اكتر|أكتر|كام)/.test(q)){
+      var mth0 = (typeof todayStr === "function") ? todayStr().slice(0,7) : "";
+      var exps = (state.expenses || []).filter(function(x){ return String(x.date||"").slice(0,7) === mth0; });
+      if(exps.length){
+        var tot = exps.reduce(function(a,x){ return a + (+x.amount||0); }, 0);
+        var top = exps.slice().sort(function(a,b){ return (+b.amount||0) - (+a.amount||0); })[0];
+        return "مصاريف الشهر " + money(tot) + " في " + exps.length + " بند. أكبر واحد: " +
+          (top.title || "مصروف") + " — " + money(top.amount) + ".";
+      }
+      return "مفيش مصاريف مسجلة الشهر ده.";
+    }
+
+    /* «ملخص سطر لكل عميل» */
+    if(/(ملخص|سطر)/.test(q) && /(كل عميل|لكل عميل|العملاء)/.test(q)){
+      var linesC = customers().map(function(c){
+        var p = paidOf(c), o = owedOf(c);
+        return "• " + c.name + " — بيدفع " + money(p + o) + "، دفع " + money(p) + "، فاضل " + money(o);
+      });
+      if(linesC.length) return "ملخص العملاء:\n" + linesC.join("\n");
+    }
+
+    /* «اللي مش دافع خالص» */
+    if(/(مش دافع|مدفعش|مش دافعين)\s*(خالص|حاجه|حاجة)?/.test(q) && /(مين|اللي)/.test(q)){
+      var nonePaid = customers().filter(function(c){ return owedOf(c) > 0 && paidOf(c) === 0; });
+      if(nonePaid.length)
+        return "اللي مدفعوش حاجة خالص:\n" + nonePaid.map(function(c){ return "• " + c.name + " — " + money(owedOf(c)); }).join("\n");
+      var worst = customers().map(function(c){ return { c: c, o: owedOf(c) }; })
+        .filter(function(r){ return r.o > 0; }).sort(function(a,b){ return b.o - a.o; })[0];
+      return "مفيش حد مش دافع خالص — كل اللي عليهم فلوس دفعوا جزء." +
+        (worst ? "\nأكبر واحد لسه عليه: " + worst.c.name + " " + money(worst.o) + "، ولو سيبته هتخسر الدخل ده وتفضل واقف على تحصيله." : "");
     }
 
     /* «[حشو] خالد دفع كام» — بعد شيل الحشو */
