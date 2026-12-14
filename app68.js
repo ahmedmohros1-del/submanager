@@ -79,6 +79,43 @@
       return fq2 && fq2.month ? "ربح الشهر " + money(fq2.month.profit) + "." : "لسه مفيش أرقام.";
     }
 
+    /* «أشتري حساب نتفلكس جديد بكام وهل يستاهل لو عندي ٣ عملاء» */
+    if(/(اشتري|أشتري|اجيب|أجيب|افتح|أفتح)\s*(حساب|اكاونت|أكاونت)/.test(q) && /(يستاهل|بكام|ينفع|احسن|أحسن|ولا لا)/.test(q)){
+      var platW = "";
+      ["نتفلكس","netflix","شاهد","سبوتيفاي","spotify","يوتيوب","youtube","شاهد vip"].forEach(function(k){
+        if(!platW && q.indexOf(k) >= 0) platW = k;
+      });
+      var keysW = [];
+      ["نتفلكس","netflix","شاهد","سبوتيفاي","spotify","يوتيوب","youtube"].forEach(function(k){
+        if(q.indexOf(k) >= 0) keysW.push(norm(k));
+      });
+      function sumAcc(list){ var c = 0, s2 = 0; list.forEach(function(a){ c += (+a.renewalCost||0); s2 += (+a.seats||0); }); return {c:c, s:s2}; }
+      var matched = (state.accounts || []).filter(function(a){
+        var nmA = norm(a.name || "");
+        return keysW.some(function(k){ return nmA.indexOf(k) >= 0; });
+      });
+      var aggW = sumAcc(matched.length ? matched : (state.accounts || []));
+      var costW = aggW.c, seatsW = aggW.s;
+      var prices = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; })
+        .map(function(x){ return +x.price || 0; }).filter(function(v){ return v > 0; });
+      var avgW = prices.length ? Math.round(prices.reduce(function(a,b){ return a + b; }, 0) / prices.length) : 0;
+      var seatsFree = 0;
+      (state.accounts || []).forEach(function(a){
+        var used = (state.subscriptions || []).filter(function(x){ return x.accountId === a.id && String(x.status||"") !== "cancelled"; }).length;
+        seatsFree += Math.max(0, (+a.seats || 0) - used);
+      });
+      var line = "الحساب اللي عندك تكلفته " + money(costW) + " في الشهر";
+      if(seatsW) line += " وبيشيل " + seatsW + " عميل";
+      line += "، ومتوسط سعرك للعميل " + money(avgW) + ".\n";
+      if(costW === 0)
+        return line + "مفيش حساب مسجل بالاسم ده، فمش عارف تكلفته الحقيقية. سجّل الحساب وتكلفته وأنا أحسبها بالظبط.";
+      var need = avgW ? Math.ceil(costW / avgW) : 0;
+      return line + "عشان يغطي نفسه محتاج " + need + " عميل على الأقل. عندك " + seatsFree + " مكان فاضي؛ " +
+        (seatsFree >= need
+          ? "يعني تقدر تشغّله على عملاء عندك من غير حساب جديد."
+          : "لو هتجيب حساب جديد، لازم تجيب " + (need - seatsFree) + " عميل زيادة عشان تكسب منه.");
+    }
+
     /* «طب اجدده ولا اسيبه؟» بعد الكلام عن عميل */
     if(/(اجدده|أجدده|اجددها|أجددها|اجدد|أجدد|اسيبه|أسيبه|اسيبها|أسيبه)/.test(q) && /(ولا|أو|او)/.test(q)){
       var lastR = null;
