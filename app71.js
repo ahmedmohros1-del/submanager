@@ -94,6 +94,13 @@
         var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
         affected.push({ n:(cc && cc.name) || "عميل", old:(+x.price||0), paid:(+x.paid||0) });
       });
+      var keyC2 = norm(chgPrice[1]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+      (state.sales || []).forEach(function(x){
+        var svcL = String(x.service||"").toLowerCase();
+        if(svcL.indexOf(keyC) < 0 && svcL.indexOf(keyC2) < 0) return;
+        if(affected.some(function(a){ return a.n === x.customerName; })) return;
+        affected.push({ n:x.customerName || "عميل", old:(+x.amount||0), paid:(+x.paid||0), sale:true });
+      });
       if(affected.length){
         return "لو سعر " + chgPrice[1] + " بقى " + money(newPrice) + " (" + affected.length + " عميل):\n" +
           affected.map(function(x){
@@ -101,7 +108,7 @@
               (x.paid > 0 ? " — دفع " + money(x.paid) + " بالفعل" : "");
           }).join("\n") + "\nأسهل واحد هيوافق: اللي دافع أكتر، وأصعب واحد: اللي لسه مدفعش.";
       }
-      return "مفيش عميل شغال على " + chgPrice[1] + " دلوقتي، فالسعر الجديد مش بيأثر على حد.";
+      return "مفيش عميل مسجل على " + chgPrice[1] + " دلوقتي (لا اشتراك ولا بيع)، فسعر " + money(newPrice) + " مش بيأثر على حد. لو عندك عميل قديم على " + chgPrice[1] + " قولي اسمه.";
     }
 
     /* قايمة عملاء بأرقامهم */
