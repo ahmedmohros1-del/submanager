@@ -79,6 +79,21 @@
       return fq2 && fq2.month ? "ربح الشهر " + money(fq2.month.profit) + "." : "لسه مفيش أرقام.";
     }
 
+    /* «وكام دفع من إجمالي» بعد الكلام عن عميل = مدفوعاته هو */
+    if(/(كام|قد ايه|قدايه)\s*(هو\s*)?(دفع|اتدفع|دفعوا|دفعت)/.test(q) && /(اجمالي|إجمالي|حسابه|حسابها|عليه)/.test(q)){
+      var lastP68 = null;
+      for(var mi2 = (typeof chatMessages !== "undefined" && chatMessages ? chatMessages.length - 1 : -1); mi2 >= 0 && !lastP68; mi2--){
+        var mt2 = String((chatMessages[mi2] && chatMessages[mi2].text) || "");
+        if(!mt2) continue;
+        var mn2 = norm(mt2);
+        customers().forEach(function(c){ if(!lastP68 && mn2.indexOf(norm(c.name)) >= 0) lastP68 = c; });
+      }
+      if(lastP68){
+        var pd = paidOf(lastP68), od = owedOf(lastP68);
+        return lastP68.name + " دفع " + money(pd) + " من " + money(pd + od) + (od > 0 ? "، وفاضل عليه " + money(od) + "." : " — دافع كل حاجة ✅");
+      }
+    }
+
     /* «[حشو] خالد دفع كام» — بعد شيل الحشو */
     var dm68 = q.match(/^(?:العميل|العميله|الاستاذ|المهندس|مدام|مستر)?\s*([\u0600-\u06FF\w]{2,20}(?:\s+[\u0600-\u06FF\w]{2,20}){0,2})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
     if(dm68){
