@@ -1254,11 +1254,20 @@ function prepareChatAction(a){
 }
 function executeChatAction(action){
   if(action.type === "add_customer"){
-    var dup = state.customers.some(function(c){
+    /* نفس العميل اتنفّذ قبل كده (بطاقة الاشتراك ضافته، أو دوس تنفيذ مرتين):
+       مفيش داعي نرفض — نقوله موجود خلاص. */
+    var sameC = state.customers.filter(function(c){
       return normalizeChatText(c.name) === normalizeChatText(action.name);
     });
-    if(dup && !action.force)
-      throw new Error("فيه عميل بنفس الاسم موجود أصلاً، فمنفّذتش حاجة.");
+    var samePhoneC = sameC.filter(function(c){
+      var a = String(c.phone || "").replace(/\D/g, "");
+      var b = String(action.phone || "").replace(/\D/g, "");
+      return !a || !b || a === b;
+    });
+    if(samePhoneC.length && !action.force)
+      return "العميل «" + action.name + "» موجود بالفعل ✅ — مفيش حاجة تانية تتعمل.";
+    if(sameC.length && !action.force)
+      throw new Error("فيه عميل بنفس الاسم موجود أصلاً برقم تاني، فمنفّذتش حاجة.");
     state.customers.push({ id:uid(), name:action.name, phone:action.phone, notes:"" });
     return "اتضاف العميل «" + action.name + "» ✅";
   }
@@ -1285,11 +1294,23 @@ function executeChatAction(action){
         return normalizeChatText(c.name) ===
           normalizeChatText(action.createCustomer.name);
       });
-      if(dupNew)
-        throw new Error("العميل ده بقى موجود أصلاً، فمنفّذتش حاجة عشان ميبقاش مكرر.");
-      customer = { id:uid(), name:action.createCustomer.name,
-        phone:action.createCustomer.phone || "", notes:"" };
-      state.customers.push(customer);
+      if(dupNew){
+        /* العميل اتضاف من بطاقة العميل اللي فوق (أو من تنفيذ سابق) —
+           نربط الاشتراك بيه بدل ما نرفض، بشرط نفس الرقم. */
+        var dupPhoneOk = state.customers.filter(function(c){
+          if(normalizeChatText(c.name) !== normalizeChatText(action.createCustomer.name)) return false;
+          var a = String(c.phone || "").replace(/\D/g, "");
+          var b = String(action.createCustomer.phone || "").replace(/\D/g, "");
+          return !a || !b || a === b;
+        });
+        if(!dupPhoneOk.length)
+          throw new Error("فيه عميل بنفس الاسم برقم تاني، فمنفّذتش حاجة عشان ميبقاش مكرر.");
+        customer = dupPhoneOk[0];
+      } else {
+        customer = { id:uid(), name:action.createCustomer.name,
+          phone:action.createCustomer.phone || "", notes:"" };
+        state.customers.push(customer);
+      }
     } else {
       customer = findCustomer(action.customerId);
       if(!customer) throw new Error("العميل ده مش موجود دلوقتي، فمنفّذتش حاجة.");
@@ -2138,4 +2159,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-             }
+       }
