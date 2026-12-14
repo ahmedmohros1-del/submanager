@@ -640,7 +640,7 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
   function failToGroqOrLocal(kind, status){
     /* قرار أحمد: مفيش رد من الجهاز خالص. فشل الموديل = مفيش إجابة. */
     if(window.SM_DEVICE_OFF && typeof window.SM_noReply === "function"){
-      window.SM_noReply(placeholder, kind);
+      window.SM_noReply(placeholder, kind, status);
       return false;
     }
     /* احتياطي المزوّد التاني مرة واحدة بس ولو لسه فيه وقت في المهلة،
@@ -718,7 +718,7 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
   function fail(kind, status){
     /* قرار أحمد: مفيش رد من الجهاز خالص. */
     if(window.SM_DEVICE_OFF && typeof window.SM_noReply === "function"){
-      window.SM_noReply(placeholder, kind);
+      window.SM_noReply(placeholder, kind, status);
       return;
     }
     var saidSomeG = !!(placeholder && placeholder.text &&
@@ -2390,4 +2390,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-           }
+                        }
