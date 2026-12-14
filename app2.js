@@ -401,7 +401,7 @@ function aiGuardReply(placeholder){
           }
         }
         /* محاولة تانية فشلت: سؤال واحد قصير بدل أي كلام عن فلوس */
-        placeholder.text = "عايز أضيف العميل والاشتراك؟ ابعتلي السعر الإجمالي وأنا أجهّز البطاقة.";
+        placeholder.text = "عايز أضيف العميل والاشتراك؟ ابعتلي سعر الاشتراك كله وأنا أجهّز البطاقة.";
         return "";
       }
       /* ملاحظة: ممنوع نمسح أرقام من نص بطاقة (السعر/المدفوع/الباقي جزء من
@@ -426,7 +426,7 @@ function aiGuardReply(placeholder){
       if(violG && typeof placeholder.__fallback === "function"){
         placeholder.__reasked = true;
         aiRepeatNudge = "رسالة المستخدم فيها الحقول دي بالفعل: استخرجها كلها من نفس الرسالة ومتسألش عن أي حقل موجود فيها. " +
-          "طلّع كتلة add_customer وبعدها add_subscription بالسعر null والمدفوع اللي قاله، وبعدهم اسأل عن السعر الإجمالي بس.";
+          "طلّع كتلة add_customer وبعدها add_subscription بالسعر null والمدفوع اللي قاله، وبعدهم اسأل عن سعر الاشتراك كله بس.";
         placeholder.text = "بيفكر…";
         placeholder.thinking = true;
         var fbG = placeholder.__fallback;
@@ -1173,7 +1173,7 @@ function aiAddMissing(f){
 function aiAddQuestion(kind, f){
   if(kind === "name") return "اسم العميل إيه؟";
   if(kind === "service") return "الاشتراك في إيه؟";
-  if(kind === "amount") return "بكام الاشتراك؟";
+  if(kind === "amount") return "سعر الاشتراك كله كام؟";
   if(kind === "amountConflict") return "فيه أكتر من رقم، السعر كام بالظبط؟";
   return "المدة قد إيه؟ شهر ولا كام؟";
 }
@@ -2390,4 +2390,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-    }
+           }
