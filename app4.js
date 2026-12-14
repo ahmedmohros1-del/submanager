@@ -56,7 +56,7 @@ function renderChatMessages(){
     } else if(m.who === "bot" && !m.action && !m.opener){
       var srcTag = document.createElement("div");
       srcTag.className = "meta";
-      srcTag.textContent = m.source === "model" ? "🤖 من الموديل" : "💻 من الجهاز";
+      srcTag.textContent = "🤖 من الموديل";
       div.appendChild(srcTag);
     }
     if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
