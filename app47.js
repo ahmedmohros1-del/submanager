@@ -56,7 +56,10 @@
         var sales = 0, paid = 0, exp = 0;
         (state.sales || []).forEach(function(x){ if(x.date === today){ sales += n(x.amount); paid += n(x.paid); } });
         (state.expenses || []).forEach(function(x){ if(x.date === today) exp += n(x.amount); });
-        var subsActive = (state.subscriptions || []).filter(function(s){ return String(s.status || "") !== "cancelled"; }).length;
+        var subsActive = (state.subscriptions || []).filter(function(s){
+          return (typeof subActive === "function") ? subActive(s)
+            : (String(s.status || "") !== "cancelled" && String(s.end || "") >= today);
+        }).length;
         say("تقرير النهاردة:\n• مبيعات " + money(sales) + " (اتدفع منها " + money(paid) + ")\n• مصروفات " + money(exp) +
           "\n• " + (state.customers || []).length + " عميل، و" + subsActive + " اشتراك شغال");
         return;
