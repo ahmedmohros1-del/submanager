@@ -81,6 +81,12 @@
         var subsR = (state.subscriptions || []).filter(function(x){
           return String(x.status||"") !== "cancelled" && norm(platOf(x)).indexOf(keyR) >= 0;
         });
+        var isInc = /(جنيه)?\s*(علي|على|لكل|علي كل|على كل)/.test(q) || !/(لـ|الى|إلى|بقى|خليه)\s*$/.test(q.slice(0, q.indexOf(String(newPrice))));
+        if(isInc){
+          var pInc = platformByKey(keyR);
+          var curInc = pInc && pInc.plans && pInc.plans[0] ? (+pInc.plans[0].price||0) : 0;
+          if(curInc > 0) newPrice = curInc + newPrice;
+        }
         var gain = 0, lines = [];
         subsR.forEach(function(x){
           var c = customers().filter(function(cc){ return cc.id === x.customerId; })[0];
