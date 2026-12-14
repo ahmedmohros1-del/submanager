@@ -1351,6 +1351,29 @@
             chatMessages[di].text = String(text || ""); break;
           }
         }
+        /* لو الرسالة فيها سؤال عن الكاش/الربح بعد الحركات، نضيف الرد المختصر بعد البطاقة */
+        try{
+          var nt = norm(text);
+          if(/(الكاش|في ايدي|في إيدي|فاضل)/.test(nt) && /(ربحت|مكسب|صافي|ربح)/.test(nt)){
+            var paid0 = 0, exp0 = 0;
+            (state.sales || []).forEach(function(x){ paid0 += (+x.paid||0); });
+            (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")!=="cancelled") paid0 += (+x.paid||0); });
+            (state.expenses || []).forEach(function(x){ exp0 += (+x.amount||0); });
+            var addExp = 0, addInc = 0;
+            (nt.match(/\d{1,6}/g) || []).forEach(function(v){
+              var idx = nt.indexOf(v);
+              var pre = nt.slice(Math.max(0, idx - 12), idx);
+              if(/دفع\s*$/.test(pre)) addInc += parseInt(v, 10);
+              else if(/صرفت|مصروف|مواصلات|نت|اكل|أكل|بقاله|كهربا|صرف/.test(pre)) addExp += parseInt(v, 10);
+            });
+            var cashAfter = paid0 + addInc - exp0 - addExp;
+            chatMessages.push({ who:"bot", source:"local",
+              text:"بعد ما تسجل الحركات دي: الكاش يبقى " + money(cashAfter) +
+                   " (داخل " + money(addInc) + " − مصاريف " + money(addExp) + ")، " +
+                   "وصافي النهاردة " + money((addInc - addExp)) + " قبل تكاليف الحسابات." });
+            if(typeof renderChatMessages === "function") renderChatMessages();
+          }
+        }catch(e){}
         if(typeof renderChatMessages === "function") renderChatMessages();
         return res;
       }
