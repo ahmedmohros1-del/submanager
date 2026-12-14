@@ -33,6 +33,118 @@
     if(/^(شكرا|شكراً|متشكر|تسلم|ربنا يكرمك)(\s|$)/.test(q) && q.split(" ").length <= 3)
       return "العفو يا أحمد 🙌";
 
+    /* ١ل) متابعة دفع: «وكمان ١٠٠» بعد بطاقة دفع */
+    var contM = q.match(/^(?:و\s*)?(?:كمان|وكمان|وزياده|وكذا|و)\s*(\d{1,6})(?!\d)\s*$/);
+    if(contM){
+      var lastPay = null;
+      for(var ci = chatMessages.length - 1; ci >= 0; ci--){
+        var cm = chatMessages[ci];
+        if(cm && cm.action && cm.action.type === "record_payment"){ lastPay = cm.action; break; }
+      }
+      if(lastPay){
+        comboActions = [{ type:"record_payment", customer:lastPay.customerName || lastPay.customer,
+          platform:lastPay.platformName || lastPay.platform, amount:parseInt(contM[1], 10) }];
+        return "تمام، هسجل كمان " + money(parseInt(contM[1], 10)) + " على " +
+          (lastPay.platformName || lastPay.platform || "نفس الاشتراك") + " لـ" +
+          (lastPay.customerName || lastPay.customer || "العميل") + ".\nأكد تحت وأنا أسجلها.";
+      }
+    }
+
+    /* ١م) عميل عنده مبيعات ومفيش اشتراكات: «محمود بيخلص امتي» */
+    if(/(هيخلص|بيخلص|هتخلص|ينتهي|تنتهي|امتي|امتى)/.test(q) && /(اشتراك|اشتراكات)/.test(q) === false){
+      var custN = null;
+      (customers() || []).some(function(c){ if(q.indexOf(norm(c.name)) >= 0){ custN = c; return true; } return false; });
+      if(custN){
+        var subsN = (state.subscriptions || []).filter(function(x){
+          return x.customerId === custN.id && String(x.status||"") !== "cancelled";
+        });
+        if(!subsN.length){
+          var salesN = (state.sales || []).filter(function(x){
+            return norm(x.customerName || "") === norm(custN.name);
+          });
+          var owedN = salesN.reduce(function(a,x){ return a + Math.max(0, (+x.amount||0) - (+x.paid||0)); }, 0);
+          if(salesN.length)
+            return custN.name + " معندوش اشتراكات، عنده " + salesN.length + " بيع بس" +
+              (owedN > 0 ? "، وفاضل عليه " + money(owedN) + " من مبيعات." : " ودفعهم كله ✅") +
+              "\nلو عايز تعملّه اشتراك قولي المنصة والسعر.";
+        }
+      }
+    }
+
+    /* ١ن) متابعة عدد: «ولو ضفت واحد جديد يبقوا كام» */
+    if(/(لو|ولو)\s*(ضفت|زودت|اضفت|أضفت)\s*(واحد|عميل|عميلين|اتنين)/.test(q) && /(يبقوا|هيبقوا|يبقى|كام)/.test(q)){
+      var cntNow = customers().length;
+      return "عندك " + cntNow + " عميل دلوقتي، ولو ضفت واحد يبقوا " + (cntNow + 1) + ".";
+    }
+
+    /* ١س) «لو كل واحد دفع نص اللي عليه» — توقّع تحصيل */
+    if(/(لو|ولو)\s*(كل\s*(واحد|اللي|ال)?|الكل)/.test(q) && /(نص|نصف)/.test(q) && /(دفع|يدفع|سدّد|سدد)/.test(q)){
+      var owedAll = 0, owedPeople = {};
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var r = Math.max(0, (+x.price||0) - (+x.paid||0));
+        if(r > 0) owedAll += r;
+      });
+      (state.sales || []).forEach(function(x){
+        owedAll += Math.max(0, (+x.amount||0) - (+x.paid||0));
+      });
+      var half = Math.round(owedAll / 2);
+      return "لو كل واحد دفع نص اللي عليه: هتتحصل " + money(half) +
+        " ويفضل " + money(owedAll - half) + " (الإجمالي " + money(owedAll) + ").";
+    }
+
+    /* ١ع) قائمة عليهم فلوس مرتبة: «من الأكتر للأقل» */
+    if(/(عليهم|مدفعوش|مدفوعش|باقي)/.test(q) && /(ترتيب|الاكتر|الأكتر|الاكبر|الأكبر|اقل|أقل)/.test(q)){
+      var owedBy = {};
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var r = Math.max(0, (+x.price||0) - (+x.paid||0));
+        if(r > 0){
+          var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+          var nm = (c && c.name) || "عميل";
+          owedBy[nm] = (owedBy[nm] || 0) + r;
+        }
+      });
+      (state.sales || []).forEach(function(x){
+        var r = Math.max(0, (+x.amount||0) - (+x.paid||0));
+        if(r > 0){
+          var nm2 = x.customerName || "عميل";
+          owedBy[nm2] = (owedBy[nm2] || 0) + r;
+        }
+      });
+      var arrO = Object.keys(owedBy).map(function(k){ return { name:k, owed:owedBy[k] }; })
+        .sort(function(a,b){ return b.owed - a.owed; });
+      if(!arrO.length) return "مفيش حد عليه فلوس ✅";
+      var totO = arrO.reduce(function(a,x){ return a + x.owed; }, 0);
+      return "مرتبين من الأكتر للأقل:\n" + arrO.map(function(x){
+        return "• " + x.name + " — " + money(x.owed);
+      }).join("\n") + "\nالإجمالي " + money(totO) + ".";
+    }
+
+    /* ١ف) سفر/غياب: «مسافر أسبوع، أعمل إيه» */
+    if(/(مسافر|هسافر|اسافر|أسافر|سفر|اجازه|أجازة|اجازة|غايب)/.test(q) && /(اسبوع|أسبوع|شهر|يوم|ايام|أيام|كم يوم)/.test(q)){
+      try{
+        var tTr = (typeof todayStr === "function") ? todayStr() : "";
+        var toTr = (typeof addDays === "function") ? addDays(tTr, 7) : tTr;
+        var dueTr = (state.subscriptions || []).filter(function(x){
+          return x && x.end && String(x.status||"") !== "cancelled" && x.end >= tTr && x.end <= toTr;
+        }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+        var unpaidTr = (state.subscriptions || []).filter(function(x){
+          return String(x.status||"") !== "cancelled" && ((+x.price||0) - (+x.paid||0)) > 0;
+        }).length;
+        var outTr = "قبل ما تسافر:";
+        outTr += "\n• " + (dueTr.length
+          ? dueTr.length + " اشتراك هيخلص وانت مسافر: " + dueTr.slice(0,5).map(function(x){
+              var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+              return ((c && c.name) || "عميل") + " " + (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+            }).join("، ")
+          : "مفيش اشتراك هيخلص خلال الأسبوع");
+        outTr += "\n• " + (unpaidTr ? unpaidTr + " اشتراك لسه عليه فلوس — حصّلها قبل السفر" : "كل الاشتراكات مدفوعة ✅");
+        outTr += "\n• سجّل مصاريف السفر أول ما ترجع عشان الربح يفضل مظبوط.";
+        return outTr;
+      }catch(e){}
+    }
+
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
     if(/(ناقص|زائد|زايد|ضيف|طرح|يساوي|تساوي)/.test(q) && (q.match(/\d{1,7}/g)||[]).length >= 2 &&
        !/(مصروف|مصاريف|بيع|عميل|اشتراك|مبيعات)/.test(q)){
