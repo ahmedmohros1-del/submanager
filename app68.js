@@ -1293,6 +1293,16 @@
         if(owf > 0) return cf68.name + " دفع " + owf;
       }
     }
+    /* أكتر من مصروف في رسالة واحدة = بطاقة لكل واحد */
+    var expItems = [];
+    n.split(/\s+و/).forEach(function(seg){
+      seg = seg.trim();
+      if(!seg) return;
+      if(/دفع(?!ت)/.test(seg) && !/صرفت|مصروف|صرف/.test(seg)) return;  /* دفعة داخل مش مصروف */
+      var mm = seg.match(/(\d{1,6})\s+([^\d]{2,15}?)(?=\s|$)/);
+      if(mm && !/دفع|دفعة/.test(mm[2])) expItems.push("صرفت " + mm[1] + " " + mm[2].trim());
+    });
+    if(expItems.length >= 2) return expItems.join(" و");
     /* «سجل مصروف ٨٠ نت وخالد دفع ١٠٠» = سجّل المصروف الأول */
     var xm68 = n.match(/(?:^|\s)(?:مصروف|صرفت|صرف)\s*(\d{1,6})\s+([^\d]{2,20}?)(?=\s+و|\s*$)/);
     if(xm68 && /دفع\s*\d/.test(n) && !/^\s*(?:دفعت|صرفت)/.test(n))
@@ -1338,6 +1348,40 @@
       return "صرفت " + bm[2] + " " + bm[1];
     return null;
   }
+  /* بعد أي بطاقة: لو الرسالة فيها سؤال (كاش/ربح/أعداد)، نضيف سطر محسوب */
+  function afterChain(text, beforeLen){
+    try{
+      var made = chatMessages.slice(beforeLen).some(function(m){ return m && m.action; });
+      if(!made) return;
+        var nt = norm(text);
+        if((/(الكاش|في ايدي|في إيدي|فاضل)/.test(nt) && /(ربحت|مكسب|صافي|ربح)/.test(nt)) ||
+           (/كام عميل|عدد العملاء|كام اشتراك/.test(nt) && /(مصروف|صرفت|دفع)/.test(nt))){
+          var paid0 = 0, exp0 = 0;
+          (state.sales || []).forEach(function(x){ paid0 += (+x.paid||0); });
+          (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")!=="cancelled") paid0 += (+x.paid||0); });
+          (state.expenses || []).forEach(function(x){ exp0 += (+x.amount||0); });
+          var addExp = 0, addInc = 0;
+          (nt.match(/\d{1,6}/g) || []).forEach(function(v){
+            var idx = nt.indexOf(v);
+            var pre = nt.slice(Math.max(0, idx - 12), idx);
+            if(/دفع\s*$/.test(pre)) addInc += parseInt(v, 10);
+            else if(/صرفت|مصروف|مواصلات|نت|اكل|أكل|بقاله|كهربا|صرف/.test(pre)) addExp += parseInt(v, 10);
+          });
+          var cashAfter = paid0 + addInc - exp0 - addExp;
+          var extraTxt = "بعد ما تسجل الحركات دي: الكاش يبقى " + money(cashAfter) +
+               " (داخل " + money(addInc) + " − مصاريف " + money(addExp) + ")، " +
+               "وصافي النهاردة " + money((addInc - addExp)) + " قبل تكاليف الحسابات.";
+          if(/كام عميل|عدد العملاء/.test(nt)) extraTxt += "\nعندك " + customers().length + " عميل.";
+          if(/كام اشتراك|عدد الاشتراكات/.test(nt)){
+            var act = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; }).length;
+            extraTxt += " و" + act + " اشتراك شغال.";
+          }
+          if(addInc > 0) extraTxt += "\nالدفعة (" + money(addInc) + ") لسه محتاجة بطاقة — قولي على إيه وأنا أسجلها.";
+          chatMessages.push({ who:"bot", source:"local", text: extraTxt });
+          if(typeof renderChatMessages === "function") renderChatMessages();
+        }
+    }catch(e){}
+  }
   window.sendChat = function(text){
     try{
       var rw = rewriteForCard(text);
@@ -1351,29 +1395,7 @@
             chatMessages[di].text = String(text || ""); break;
           }
         }
-        /* لو الرسالة فيها سؤال عن الكاش/الربح بعد الحركات، نضيف الرد المختصر بعد البطاقة */
-        try{
-          var nt = norm(text);
-          if(/(الكاش|في ايدي|في إيدي|فاضل)/.test(nt) && /(ربحت|مكسب|صافي|ربح)/.test(nt)){
-            var paid0 = 0, exp0 = 0;
-            (state.sales || []).forEach(function(x){ paid0 += (+x.paid||0); });
-            (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")!=="cancelled") paid0 += (+x.paid||0); });
-            (state.expenses || []).forEach(function(x){ exp0 += (+x.amount||0); });
-            var addExp = 0, addInc = 0;
-            (nt.match(/\d{1,6}/g) || []).forEach(function(v){
-              var idx = nt.indexOf(v);
-              var pre = nt.slice(Math.max(0, idx - 12), idx);
-              if(/دفع\s*$/.test(pre)) addInc += parseInt(v, 10);
-              else if(/صرفت|مصروف|مواصلات|نت|اكل|أكل|بقاله|كهربا|صرف/.test(pre)) addExp += parseInt(v, 10);
-            });
-            var cashAfter = paid0 + addInc - exp0 - addExp;
-            chatMessages.push({ who:"bot", source:"local",
-              text:"بعد ما تسجل الحركات دي: الكاش يبقى " + money(cashAfter) +
-                   " (داخل " + money(addInc) + " − مصاريف " + money(addExp) + ")، " +
-                   "وصافي النهاردة " + money((addInc - addExp)) + " قبل تكاليف الحسابات." });
-            if(typeof renderChatMessages === "function") renderChatMessages();
-          }
-        }catch(e){}
+        afterChain(text, beforeLen);
         if(typeof renderChatMessages === "function") renderChatMessages();
         return res;
       }
@@ -1389,6 +1411,9 @@
         return;
       }
     }catch(e){}
-    return chain.apply(this, arguments);
+    var beforeLen2 = chatMessages.length;
+    var res2 = chain.apply(this, arguments);
+    afterChain(text, beforeLen2);
+    return res2;
   };
 })();
