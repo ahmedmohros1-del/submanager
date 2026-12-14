@@ -45,6 +45,123 @@
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* ٠أ) أحسن/أسوأ شهر */
+    if(/(احسن شهر|أحسن شهر|احلي شهر|أسوأ شهر|اسوأ شهر|اوحش شهر|أوحش شهر)/.test(q)){
+      var byMonth = {};
+      var monthsSeen = {};
+      (state.sales || []).forEach(function(x){ if(x.date) monthsSeen[String(x.date).slice(0,7)] = 1; });
+      (state.subscriptions || []).forEach(function(x){ if(x.start) monthsSeen[String(x.start).slice(0,7)] = 1; });
+      Object.keys(monthsSeen).forEach(function(m){
+        if(typeof financeTotals !== "function") return;
+        try{
+          var from = m + "-01";
+          var to = m + "-31";
+          var f = financeTotals({ from:from, to:to, label:m });
+          byMonth[m] = +f.sales || 0;
+        }catch(e){}
+      });
+      var keys = Object.keys(byMonth);
+      if(!keys.length) return "مفيش مبيعات مسجلة لسه عشان أقارن الشهور.";
+      keys.sort(function(a,b){ return byMonth[b] - byMonth[a]; });
+      var best = /(احسن|أحسن|احلي)/.test(q);
+      var k = best ? keys[0] : keys[keys.length-1];
+      return (best ? "أحسن شهر: " : "أضعف شهر: ") + k + " بمبيعات " + money(byMonth[k]) +
+        (keys.length > 1 ? "\n(المقارنة بين " + keys.length + " شهور مسجلة)" : "");
+    }
+
+    /* ٠ب) عميل بيشتكي — نصيحة عملية */
+    if(/(بيشتكي|زعلان|متضايق|شاكي|شكوى|مش راضي)/.test(q)){
+      var who = "";
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who = c.name; });
+      return "ردك على الشكوى: اسمع للآخر من غير ما تدافع، واعتذر عن الإزعاج مش عن الحق." +
+        (who ? "\nلو " + who + " عنده باقي فلوس، متخلطش الشكوى بالتحصيل في نفس المكالمة." : "") +
+        "\nوبعدها حل واحد محدد بميعاد: «هعمل كذا النهاردة وهكلمك بكره» — والالتزام أهم من الاعتذار.";
+    }
+
+    /* ٠ج) رفع سعر منصة: مين هيتأثر وكام الفرق */
+    if(/(رفعت|ازود|أزود|زياده|زيادة)\s*(سعر)?/.test(q) && /%|بالميه|بالمية|جنيه/.test(q)){
+      var platQ = "";
+      try{ platQ = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      var pctM = q.match(/(\d{1,3})\s*(%|بالميه|بالمية)/);
+      var addM = q.match(/(\d{2,5})\s*جنيه/);
+      var affected = [], delta = 0;
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var pn = (typeof subPlatformName === "function") ? subPlatformName(x) : (x.platformName||"");
+        if(platQ && norm(pn).indexOf(norm(platQ)) < 0) return;
+        var price = +x.price||0;
+        var inc = pctM ? Math.round(price * parseInt(pctM[1],10) / 100) : (addM ? parseInt(addM[1],10) : 0);
+        if(inc > 0){ delta += inc; affected.push({ pn:pn, price:price, inc:inc }); }
+      });
+      if(!affected.length && platQ){
+        /* مفيش اشتراك على المنصة دي — بنحسب على كل الشغال ونقولها صريح */
+        var allAff = [], allDelta = 0;
+        (state.subscriptions || []).forEach(function(x){
+          if(String(x.status||"") === "cancelled") return;
+          var pr = +x.price||0;
+          var inc2 = pctM ? Math.round(pr * parseInt(pctM[1],10) / 100) : (addM ? parseInt(addM[1],10) : 0);
+          if(inc2 > 0){ allDelta += inc2; allAff.push({ pn:(typeof subPlatformName === "function" ? subPlatformName(x) : ""), price:pr, inc:inc2 }); }
+        });
+        if(!allAff.length) return "مفيش اشتراكات شغالة عندك دلوقتي عشان أحسب عليها.";
+        return "مفيش اشتراكات شغالة على " + platQ + " دلوقتي، فمفيش حد هيتأثر منها." +
+          "\nعلى الاشتراكات الشغالة (" + allAff.length + "): الدخل يزيد " + money(allDelta) + " في الشهر — " +
+          allAff.slice(0,4).map(function(x){ return x.pn + ": " + money(x.price) + " → " + money(x.price + x.inc); }).join("، ") + ".";
+      }
+      return "لو رفعت السعر" + (platQ ? " على " + platQ : "") + ": " +
+        affected.length + " اشتراك هيتأثر، والدخل يزيد " + money(delta) + " في الشهر.\n" +
+        affected.slice(0,6).map(function(x){
+          return "• " + x.pn + ": " + money(x.price) + " → " + money(x.price + x.inc);
+        }).join("\n") + "\nابدأ بالجداد، والقدامى بإشعار قبلها بأسبوع.";
+    }
+
+    /* ٠د) لو عميل ساب الخدمة: الدخل ينقص كام */
+    if(/(ساب|سيب|مشى|وقف|الغي|ألغي|الغى)/.test(q) && /(الخدمة|الاشتراك|الشغل|الدخل)/.test(q)){
+      var whoC = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) whoC = c; });
+      if(whoC){
+        var monthly = 0;
+        (state.subscriptions || []).forEach(function(x){
+          if(x.customerId === whoC.id && String(x.status||"") !== "cancelled") monthly += (+x.price||0);
+        });
+        if(!monthly){
+          (state.sales || []).forEach(function(x){
+            if(norm(x.customerName||"") === norm(whoC.name)) monthly += (+x.amount||0);
+          });
+        }
+        return "لو " + whoC.name + " ساب: الدخل الشهري ينقص " + money(monthly) +
+          "، والسنوي " + money(monthly * 12) + ".";
+      }
+    }
+
+    /* ٠هـ) «محتاج X، هل دخلي يكفي» */
+    if(/(محتاج|مصاريفي|عايز)\s*(\d{2,6})/.test(q) && /(يكفي|كفايه|كفاية|هل)/.test(q)){
+      var need = parseInt((q.match(/(\d{2,6})(?!\d)/)||[])[1], 10);
+      var f3 = finTotals();
+      if(f3 && f3.month && need){
+        var profit3 = +f3.month.profit||0, paid3 = +f3.month.paid||0;
+        var canFromProfit = profit3 >= need;
+        return "محتاج " + money(need) + "، والربح الشهر ده " + money(profit3) +
+          " والمتحصّل " + money(paid3) + ".\n" +
+          (canFromProfit ? "الربح يكفي ✅" : "الربح مش كافي — الفرق " + money(need - profit3) +
+            (paid3 >= need ? "، بس لو حصّلت اللي عند العملاء تكفي." : "، ولازم تحصّل " + money(Math.max(0, need - paid3)) + " من العملاء."));
+      }
+    }
+
+    /* ٠و) رسائل تذكير لكل اللي عليهم فلوس */
+    if(/(رسالة|رساله|اكتبلي|اكتب لي)/.test(q) && /(تذكير|تفكير|فكره|فكرة|تحصيل)/.test(q) && /(عليهم|مدفعوش|فلوس)/.test(q)){
+      var owedL = [];
+      customers().forEach(function(c){
+        var ow = owedOf(c);
+        if(ow > 0) owedL.push({ name:c.name, owed:ow });
+      });
+      if(!owedL.length) return "مفيش حد عليه فلوس — مفيش رسائل مطلوبة ✅";
+      owedL.sort(function(a,b){ return b.owed - a.owed; });
+      return "جاهزة للنسخ — " + owedL.length + " رسالة:\n" + owedL.slice(0,6).map(function(x){
+        return "• " + x.name + ": «مساء الخير " + x.name + " 👋 تذكير بسيط إن فاضل " + money(x.owed) +
+          ". لو تحب نظبطها على أول الشهر قولي وأنا أظبطها معاك.»";
+      }).join("\n");
+    }
+
     /* ١) «لو ملت الأماكن الفاضية بعملاء بـ X» — توقّع دخل */
     if(/(مليت|ملت|ملات|املا|أملا|ملأ|املأ)/.test(q) && /(مكان|اماكن|أماكن|فاضي)/.test(q) && /\d/.test(q)){
       var price = parseInt((q.match(/(\d{2,6})(?!\d)/) || [])[0], 10);
