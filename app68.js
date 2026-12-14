@@ -257,6 +257,97 @@
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
     }
 
+    /* ٣١) «ليا كام عند الناس» */
+    if(/(ليا|عندي)\s*(كام|قد ايه|قدايه)?\s*(عند|على)\s*(الناس|العملاء|الزباين)/.test(q) ||
+       /(فلوسي عند|اللي ليا عند)/.test(q)){
+      var owed31 = 0, people31 = 0;
+      customers().forEach(function(c){
+        var ow31 = owedOf(c);
+        if(ow31 > 0){ owed31 += ow31; people31++; }
+      });
+      return "ليك عند الناس " + money(owed31) + " على " + people31 + " عميل" +
+        (owed31 ? " — ده غير المبيعات اللي اتحصّلت." : ".");
+    }
+
+    /* ٣٢) «اديني رقم واحد أعمل عليه» */
+    if(/(رقم واحد|حاجه واحده|حاجة واحدة|اول حاجه|أول حاجة)\s*(اعمل|أعمل)?/.test(q)){
+      var top32 = null;
+      customers().forEach(function(c){
+        var ow32 = owedOf(c);
+        if(ow32 > 0 && (!top32 || ow32 > top32.owed)) top32 = { name:c.name, owed:ow32 };
+      });
+      if(top32) return "الرقم اللي تبدأ بيه: " + money(top32.owed) + " على " + top32.name + " — حصّلها النهاردة.";
+      return "مفيش مديونيات. الرقم اللي تراقبه: صافي ربح الشهر — اسألني «مكسبي كام».";
+    }
+
+    /* ٣٣) «لو وقفت اشتراك X» */
+    if(/(وقفت|قفلت|الغيت|ألغيت|سيبت)\s*(اشتراك|حساب)/.test(q) || /لو\s*(وقفت|قفلت)\s*\S+\s*(الاشتراك)?/.test(q)){
+      var who33 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who33 = c; });
+      if(who33){
+        var subs33 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === who33.id && String(x.status||"") !== "cancelled";
+        });
+        var rev33 = subs33.reduce(function(a,x){ return a + (+x.price||0); }, 0);
+        var cost33 = 0;
+        (state.accounts || []).forEach(function(a){ cost33 += (+a.renewalCost||0); });
+        return "لو وقفت اشتراك " + who33.name + ": الدخل ينقص " + money(rev33) +
+          " في الشهر، والتكلفة تقل " + money(cost33) + "، فصافي الخسارة " + money(Math.max(0, rev33 - cost33)) + ".";
+      }
+    }
+
+    /* ٣٤) «دفع النص، الباقي امتى» */
+    if(/(دفع|دفعت)\s*(النص|نص)/.test(q) && /(الباقي|امتي|امتى|فاضل)/.test(q)){
+      var who34 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who34 = c; });
+      if(who34){
+        var sub34 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === who34.id && String(x.status||"") !== "cancelled";
+        })[0];
+        var rem34 = owedOf(who34);
+        return who34.name + " فاضل عليه " + money(rem34) +
+          (sub34 && sub34.end ? "، والاشتراك بينتهي " + (typeof fmtDate === "function" ? fmtDate(sub34.end) : sub34.end) +
+            " — الأفضل تحصّل الباقي قبل التاريخ ده." : ".");
+      }
+    }
+
+    /* ٣٥) «عايز أزود N عملاء» */
+    if(/(ازود|أزود|جيب|اجيب|أجيب)\s*(\d+)?\s*(عملاء|عميل)/.test(q) && /(ممكن|ينفع|الشهر)/.test(q)){
+      var addN = parseInt((q.match(/(\d+)\s*(عملاء|عميل)/)||[])[1], 10) || 1;
+      var free35 = 0;
+      (state.accounts || []).forEach(function(a){
+        var used35 = (state.subscriptions || []).filter(function(x){
+          return x.accountId === a.id && String(x.status||"") !== "cancelled";
+        }).length;
+        if((+a.seats||0) > used35) free35 += (+a.seats||0) - used35;
+      });
+      var avg35 = 0;
+      (state.subscriptions || []).forEach(function(x){ avg35 += (+x.price||0); });
+      var cnt35 = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; }).length || 1;
+      avg35 = Math.round(avg35 / cnt35);
+      return "ممكن لو عندك أماكن: فاضي " + free35 + " مكان. " + addN + " عميل × " + money(avg35) +
+        " = " + money(addN * avg35) + " دخل زيادة في الشهر." +
+        (free35 < addN ? "\nمحتاج " + (addN - free35) + " مكان زيادة (حساب جديد أو أماكن في حساب موجود)." : "");
+    }
+
+    /* ٣٦) «العميل اللي دفع ٢٠٠ مين» — بالدفعة مش بالإجمالي */
+    if(/(اللي|مين)\s*دفع\s*(\d{2,6})/.test(q) && /مين/.test(q)){
+      var want36 = parseInt((q.match(/دفع\s*(\d{2,6})/)||[])[1], 10);
+      var hits36 = [];
+      (state.sales || []).forEach(function(x){
+        if(Math.abs((+x.paid||0) - want36) < 1) hits36.push(x.customerName || "عميل");
+      });
+      (state.subscriptions || []).forEach(function(x){
+        if(Math.abs((+x.paid||0) - want36) < 1){
+          var c36 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+          if(c36) hits36.push(c36.name);
+        }
+      });
+      hits36 = hits36.filter(function(v,i,a){ return a.indexOf(v) === i; });
+      if(hits36.length) return "اللي دفع " + money(want36) + ": " + hits36.join("، ") + ".";
+      return "مفيش دفعة مسجلة بمبلغ " + money(want36) + ".";
+    }
+
     /* ٢٢) الكاش النهارده */
     if(/(الكاش|كاش|فلوس في ايدي|معايا كام)/.test(q) && /(النهارده|النهاردة|اليوم|دلوقتي)/.test(q)){
       var t22 = (typeof todayStr === "function") ? todayStr() : "";
