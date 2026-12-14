@@ -92,6 +92,13 @@
         var sr = (state.subscriptions || []).filter(function(x){
           return x.customerId === lastR.id && String(x.status||"") !== "cancelled";
         }).sort(function(a,b){ return String(a.end||"").localeCompare(String(b.end||"")); })[0];
+        if(!sr){
+          var lastSale = (state.sales || []).filter(function(x){ return norm(x.customerName || "") === norm(lastR.name); })
+            .sort(function(a,b){ return String(a.date||"").localeCompare(String(b.date||"")); }).pop();
+          return lastR.name + " معندوش اشتراك شغال أجدده" +
+            (lastSale ? "، وآخر بيع له " + money(lastSale.amount) + " في " + (typeof fmtDate === "function" ? fmtDate(lastSale.date) : lastSale.date) : "") +
+            ". لو عايز أشغّله قولي المنصة والسعر.";
+        }
         if(sr){
           var costR = (+sr.cost||0), priceR = (+sr.price||0);
           var dtR = (typeof fmtDate === "function") ? fmtDate(sr.end) : sr.end;
