@@ -95,6 +95,49 @@
           " كمان، الربح يبقى " + money(profitNow - add) + ".";
       }
     }
+    /* تقرير الشهر: مبيعات، مصاريف، ربح، وأكبر عميل */
+    if(/(تقرير|ملخص)/.test(q) && /(الشهر|شهر)/.test(q) && /(مبيعات|مصاريف|ربح)/.test(q)){
+      var t4 = totals();
+      if(t4){
+        var topC = customers().map(function(c){ return { n:c.name, b:billed(c) }; })
+          .sort(function(a,b){ return b.b - a.b; })[0];
+        return "تقرير الشهر:\n• المبيعات: " + money(t4.sales) +
+          "\n• المحصّل: " + money(t4.paid) +
+          "\n• المصاريف: " + money(t4.expTotal) +
+          "\n• تكلفة الاشتراكات: " + money(t4.costTotal) +
+          "\n• الربح: " + money(t4.profit) +
+          (topC ? "\n• أكبر عميل: " + topC.n + " (" + money(topC.b) + ")" : "");
+      }
+    }
+    /* لو عميل سابني: مين أكبر عميل بعد كده */
+    var leftM = q.match(/لو\s+([\u0600-\u06FF]{2,15})\s*(?:سابني|ساب|مشي|مشى|راح)/);
+    if(leftM && /(اكبر|أكبر|احسن|أحسن|مين)/.test(q)){
+      var gone = null;
+      customers().forEach(function(c){ if(norm(c.name) === norm(leftM[1])) gone = c; });
+      if(gone){
+        var rest = customers().filter(function(c){ return c.id !== gone.id; })
+          .map(function(c){ return { n:c.name, b:billed(c) }; })
+          .sort(function(a,b){ return b.b - a.b; });
+        if(rest.length && rest[0].b > 0)
+          return "لو " + gone.name + " سابك، أكبر عميل عندك يبقى " + rest[0].n + " (" + money(rest[0].b) + ").";
+        return "لو " + gone.name + " سابك، مفيش عميل تاني بأرقام.";
+      }
+    }
+    /* لو عميل دفع الباقي كله: الكاش يبقى كام */
+    var payAllM = q.match(/لو\s+([\u0600-\u06FF]{2,15})\s+دفع\s+(?:الباقي|الباقى|كل)/);
+    if(payAllM){
+      var cAll = null;
+      customers().forEach(function(c){ if(norm(c.name) === norm(payAllM[1])) cAll = c; });
+      if(cAll){
+        var cash0 = 0;
+        (state.sales || []).forEach(function(x){ cash0 += (+x.paid||0); });
+        (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")!=="cancelled") cash0 += (+x.paid||0); });
+        (state.expenses || []).forEach(function(x){ cash0 -= (+x.amount||0); });
+        return "لو " + cAll.name + " دفع الباقي (" + money(owedOf(cAll)) + ")، الكاش في إيدك يبقى " +
+          money(cash0 + owedOf(cAll)) + ".";
+      }
+    }
+
     /* لو عميلين مشيوا */
     if(/لو\s*(?:سبت|سيب)\s*(.+?)\s*(?:يمشوا|مشيوا|مشيو|راحوا)/.test(q)){
       var names = [];
@@ -108,7 +151,28 @@
     }
     return "";
   }
+  /* «ازود اشتراك لمحمود ...» = «سجل اشتراك لمحمود ...» (من غير ما الاسم يبقى «ازود محمود») */
+  function rewrite(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    var m = n.match(/^(?:ازود|أزود|ازيد|أزيد|ضيف|أضيف|اضيف|عايز ازود|عاوز ازود)\s+(اشتراك|باقه|باقة)\s+(ل.*)$/);
+    if(m) return "سجل " + m[1] + " " + m[2];
+    return null;
+  }
   window.sendChat = function(text){
+    try{
+      var rw = rewrite(text);
+      if(rw){
+        var before = chatMessages.length;
+        var res = chain.apply(this, [rw]);
+        for(var i = before; i < chatMessages.length; i++){
+          if(chatMessages[i] && chatMessages[i].who === "user" && chatMessages[i].text === rw){
+            chatMessages[i].text = String(text || ""); break;
+          }
+        }
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return res;
+      }
+    }catch(e){}
     try{
       var a = answer(text);
       if(a){
