@@ -96,8 +96,9 @@
           return "لو " + cQ.name + " دفع " + money(amtQ) + " وهو عليه " + money(odQ) + ": يبقى سدّد كل حاجة، وفاضل له " + money(amtQ - odQ) + " رصيد." +
             "\nاكتب «" + cQ.name + " دفع " + amtQ + "» وأنا أعملك بطاقة الدفعة، وبعد ما تأكدها الحساب يبقى مقفول.";
         }
+        try{ if(typeof aiEmitAction === "function") aiEmitAction({ type:"record_payment", customer:cQ.name, amount:amtQ }); }catch(e){}
         return "دفع " + money(amtQ) + " مش هيقفل حساب " + cQ.name + ": عليه " + money(odQ) + "، وبعد الدفعة يفضل " + money(odQ - amtQ) + "." +
-          "\nاكتب «" + cQ.name + " دفع " + amtQ + "» وأنا أعملك البطاقة بالمبلغ ده.";
+          "\nعملتلك بطاقة الدفعة بالمبلغ ده — أكّدها وأنا أسجلها.";
       }
     }
 
