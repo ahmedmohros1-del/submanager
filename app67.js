@@ -189,7 +189,7 @@
     }
 
     /* ١ر) «مين مش هجددلهم / محتاج اقفلهم» + «بيجدد ولا بيسيبني» */
-    if(/(مش هجددلهم|مش هجدد|مش هيدفع|هيسيبني|بيسيبني|اقفلهم|اقفله|اسيبه)/.test(q)){
+    if(/(مش هجددلهم|مش هجدد|مش هيدفع|هيسيبني|بيسيبني|اقفلهم|اقفله|اسيبه|مش بتجيب|مش بيجيب|مش مربح|مش مربحة|اقفل الاشتراكات|أقفل الاشتراكات)/.test(q)){
       var tR2 = (typeof todayStr === "function") ? todayStr() : "";
       var expR = (state.subscriptions || []).filter(function(x){
         return String(x.status||"") !== "cancelled" && x.end && x.end < tR2;
@@ -249,7 +249,13 @@
     }
 
     /* ١ث) سؤال افتراضي «لو دفعت كذا» — يتجاوب من غير أي بطاقة */
-    var hypM = (!/(^|\s)بيع(\s|$)/.test(q)) ? q.match(/(?:لو|اذا|إذا)\s*(?:صرفت|دفعت\s*(?:مصاريف|مصروف)|سجلت\s*(?:مصروف|مصاريف)|حطيت\s*مصروف)\s*(.+)$/) : null;
+    var hypM = null;
+    if(!/(^|\s)بيع(\s|$)/.test(q)){
+      hypM = q.match(/(?:لو|اذا|إذا)\s*(?:صرفت|دفعت\s*(?:مصاريف|مصروف)|سجلت\s*(?:مصروف|مصاريف)|حطيت\s*مصروف)\s*(.+)$/);
+      /* «دفعت ايجار المحل ٣٠٠٠ ... هيأثر على الربح ازاي» = سؤال توقّع كمان */
+      if(!hypM && /(هي[اأ]ثر|هت[اأ]ثر|[اأ]ثر على|هيو[اأ]ثر)/.test(q) && /(الربح|المكسب|صافي)/.test(q))
+        hypM = q.match(/دفعت\s+(.+)$/);
+    }
     if(hypM && /\d/.test(q)){
       var hyNums = (hypM[1].match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x, 10); });
       if(hyNums.length){
@@ -312,6 +318,60 @@
           return txtY + ".";
         }
       }
+    }
+
+    /* ١ض) «وهما مين» بعد سؤال عدد */
+    if(/^(و\s*)?(هما مين|مين هما|مين العملاء|اسماء العملاء|أسماء العملاء|قولي اسمائهم|قولي أسماءهم)\s*[?؟]?$/.test(q)){
+      var cl = (customers() || []);
+      if(!cl.length) return "مفيش عملاء مسجلين لسه.";
+      return "العملاء (" + cl.length + "):\n" + cl.slice(0, 12).map(function(c){
+        return "• " + c.name + (c.phone ? " — " + c.phone : "");
+      }).join("\n");
+    }
+
+    /* ١ظ) «كل عميل ومعاه ايه» — ملخص لكل عميل */
+    if(/(كل عميل|كل العملاء|كل واحد ومعاه|معاه ايه|معاه إيه)/.test(q) && !/(كام|عدد)/.test(q)){
+      var cl2 = (customers() || []);
+      if(!cl2.length) return "مفيش عملاء مسجلين لسه.";
+      var linesC = cl2.slice(0, 12).map(function(c){
+        var subsC = (state.subscriptions || []).filter(function(x){
+          return x.customerId === c.id && String(x.status||"") !== "cancelled";
+        });
+        var owedC = subsC.reduce(function(a,x){ return a + Math.max(0, (+x.price||0)-(+x.paid||0)); }, 0);
+        (state.sales || []).forEach(function(x){
+          if(norm(x.customerName || "") === norm(c.name)) owedC += Math.max(0, (+x.amount||0)-(+x.paid||0));
+        });
+        var plats = subsC.map(function(x){
+          return (typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك";
+        }).join("، ");
+        return "• " + c.name + ": " + (plats || "مفيش اشتراك") +
+          (owedC > 0 ? " — عليه " + money(owedC) : " — دافع ✅");
+      });
+      return "ملخص العملاء (" + cl2.length + "):\n" + linesC.join("\n");
+    }
+
+    /* ١غ) «فين الفلوس اللي مش عارف اوصلها» = اللي لسه عند العملاء */
+    if(/(مش عارف اوصلها|مش عارف أوصلها|مش لاقيها|مش واصلها|متأخر|متأخرة)/.test(q)){
+      var owedG = 0, peopleG = {};
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var r = Math.max(0, (+x.price||0)-(+x.paid||0));
+        if(r > 0){
+          var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+          var nm = (c && c.name) || "عميل";
+          peopleG[nm] = (peopleG[nm] || 0) + r; owedG += r;
+        }
+      });
+      (state.sales || []).forEach(function(x){
+        var r = Math.max(0, (+x.amount||0)-(+x.paid||0));
+        if(r > 0){ var nm2 = x.customerName || "عميل"; peopleG[nm2] = (peopleG[nm2] || 0) + r; owedG += r; }
+      });
+      if(!owedG) return "مفيش فلوس معلّقة — كل اللي ليك متحصّل ✅";
+      var arrG = Object.keys(peopleG).map(function(k){ return { name:k, owed:peopleG[k] }; })
+        .sort(function(a,b){ return b.owed - a.owed; });
+      return "الفلوس المعلّقة عند العملاء " + money(owedG) + ":\n" + arrG.map(function(x){
+        return "• " + x.name + " — " + money(x.owed);
+      }).join("\n") + "\nابدأ بالأكبر.";
     }
 
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
