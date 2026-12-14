@@ -210,7 +210,7 @@
     }
 
     /* ١ت) «اعمل ايه / اديني ٣ حاجات» — خطة من بياناته الحقيقية */
-    if(/(اعمل ايه|أعمل ايه|تعمل ايه|تنصحني|انصحني|خطه|خطة|حاجات اعملها|ابدأ منين|ابدأ بإيه)/.test(q)){
+    if(/(اعمل ايه|أعمل ايه|تعمل ايه|تنصحني|انصحني|خطه|خطة|حاجات اعملها|ابدأ منين|ابدأ بإيه|ازود عميل ولا|أزود عميل ولا|ولا اجدد|ولا أجدد|احسن ازود|أحسن أزود)/.test(q)){
       try{
         var tP2 = (typeof todayStr === "function") ? todayStr() : "";
         var owedP = {};
@@ -246,6 +246,72 @@
         if(steps.length < 3) steps.push("سجّل كل مصروف ودفعة النهاردة قبل ما تنام — الأرقام تفضل مظبوطة.");
         return "الخطة بالترتيب:\n" + steps.slice(0,3).map(function(x,i){ return (i+1) + ") " + x; }).join("\n");
       }catch(e){}
+    }
+
+    /* ١ث) سؤال افتراضي «لو دفعت كذا» — يتجاوب من غير أي بطاقة */
+    var hypM = (!/(^|\s)بيع(\s|$)/.test(q)) ? q.match(/(?:لو|اذا|إذا)\s*(?:صرفت|دفعت\s*(?:مصاريف|مصروف)|سجلت\s*(?:مصروف|مصاريف)|حطيت\s*مصروف)\s*(.+)$/) : null;
+    if(hypM && /\d/.test(q)){
+      var hyNums = (hypM[1].match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x, 10); });
+      if(hyNums.length){
+        try{
+          var tH = (typeof todayStr === "function") ? todayStr() : "";
+          var fH = (typeof financeTotals === "function")
+            ? financeTotals({ from:tH.slice(0,8)+"01", to:tH, label:"الشهر" }) : null;
+          if(fH){
+            var addH = hyNums.reduce(function(a,x){ return a + x; }, 0);
+            var newExpH = (+fH.expTotal||0) + addH;
+            var newProfH = (+fH.sales||0) - newExpH - (+fH.costTotal||0);
+            return "لو صرفت " + money(addH) + " زيادة: المصروفات تبقى " + money(newExpH) +
+              " والربح يبقى " + money(newProfH) + " بدل " + money(fH.profit) + ".\n(لسه مسجلتش حاجة — قولي «سجل» لو عايز أسجلها فعلاً.)";
+          }
+        }catch(e){}
+      }
+    }
+
+    /* ١خ) «هاتلي أكبر ٣ مبالغ وناوينها» */
+    if(/(اكبر|أكبر|اكتر|أكتر|اعلى|أعلى)\s*(\d+)?\s*(مبالغ|مبلغ|مديونيات|فلوس)/.test(q)){
+      var wantN = parseInt((q.match(/(?:اكبر|أكبر|اكتر|أكتر|اعلى|أعلى)\s*(\d+)/)||[])[1], 10) || 3;
+      var owedX = {};
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var r = Math.max(0, (+x.price||0) - (+x.paid||0));
+        if(r > 0){
+          var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+          var nm = (c && c.name) || "عميل";
+          owedX[nm] = (owedX[nm] || 0) + r;
+        }
+      });
+      (state.sales || []).forEach(function(x){
+        var r = Math.max(0, (+x.amount||0) - (+x.paid||0));
+        if(r > 0){ var nm2 = x.customerName || "عميل"; owedX[nm2] = (owedX[nm2] || 0) + r; }
+      });
+      var topX = Object.keys(owedX).map(function(k){ return { name:k, owed:owedX[k] }; })
+        .sort(function(a,b){ return b.owed - a.owed; }).slice(0, wantN);
+      if(!topX.length) return "مفيش مبالغ على حد دلوقتي ✅";
+      return "أكبر " + topX.length + " مبالغ عندك:\n" + topX.map(function(x, i){
+        return (i+1) + ") " + x.name + " — " + money(x.owed);
+      }).join("\n");
+    }
+
+    /* ١ذ) بيع من غير منصة: «سجل بيع لسارة ٣٠٠ ودفعت ١٠٠...» */
+    if(/(سجل|ضيف|اضف|أضف)\s*بيع/.test(q) && /\d/.test(q)){
+      var svcY = "";
+      try{ svcY = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      if(!svcY){
+        var custY = (q.match(/بيع\s*(?:لـ|ل)?\s*([\u0600-\u06FF]{2,20})/) || [])[1] || "";
+        var paidY = (q.match(/(?:دفعت|دفع|مدفوع)\s*(\d{1,6})/) || [])[1];
+        var numsY = (q.match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x, 10); });
+        var amtY = numsY[0] || null;
+        var paidYY = paidY ? parseInt(paidY, 10) : 0;
+        if(amtY && custY){
+          var remY = Math.max(0, amtY - paidYY);
+          var extra = numsY.length > 1 ? numsY[numsY.length - 1] : null;
+          var txtY = "البيع محتاج منصة — اكتب المنصة (نتفلكس/شاهد/سبوتيفاي) وأنا أسجله لـ" + custY + ".";
+          txtY += "\nلو سجلته بـ " + money(amtY) + " ودفع " + money(paidYY) + "، فاضل " + money(remY);
+          if(extra != null && extra < amtY) txtY += "، ولو دفع " + money(extra) + " كمان يبقى فاضل " + money(Math.max(0, remY - extra));
+          return txtY + ".";
+        }
+      }
     }
 
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
@@ -509,7 +575,7 @@
 
     /* ٢) سؤال انتهاء باسم عميل مش موجود */
     if(/(هيخلص|هتخلص|ينتهي|تنتهي|موعد|ميعاد|انتهاء)/.test(q)){
-      var words = q.split(" ").filter(function(w){
+      var words = q.replace(/(اللي|اللى)\s*(اسمه|اسمها|اسمو)|(العميل|العميله)\s+(اللي\s+)?(اسمه|اسمها)?/g, " ").split(" ").filter(function(w){
         return w.length > 1 && !/^(مين|امتي|امتى|كام|كم|عدد|قد|ايه|إيه|هيخلص|هتخلص|ينتهي|تنتهي|موعد|ميعاد|انتهاء|اشتراك|اشتراكات|عندي|النهارده|النهاردة|بكره|بكرة|قريب|خلال|اسبوع|أسبوع|شهر|يوم|ايام|أيام|مش|هو|هي|فيه|في|\d+)$/.test(w);
       });
       var named = words.filter(function(w){
