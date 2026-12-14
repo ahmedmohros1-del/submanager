@@ -257,6 +257,68 @@
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
     }
 
+    /* ١٨) هدف دخل: «عايز أوصل ٣٠٠٠، ناقصني كام» */
+    if(/(اوصل|أوصل|هدف|عايز دخل)/.test(q) && /(\d{3,6})/.test(q)){
+      var target = parseInt((q.match(/(\d{3,6})(?!\d)/)||[])[1], 10);
+      var f18 = finTotals();
+      if(f18 && f18.month && target){
+        var cur18 = +f18.month.sales||0, gap18 = target - cur18;
+        var owed18 = +f18.month.owed||0;
+        if(gap18 <= 0) return "وصلت للهدف: مبيعاتك " + money(cur18) + " والهدف " + money(target) + " ✅";
+        return "الهدف " + money(target) + "، ومبيعاتك " + money(cur18) + "، ناقصك " + money(gap18) + ".\n" +
+          (owed18 >= gap18
+            ? "لو حصّلت اللي عند العملاء (" + money(owed18) + ") توصل للهدف."
+            : "تحصيل اللي عند العملاء (" + money(owed18) + ") يوصل " + money(cur18 + owed18) +
+              "، وفاضل " + money(gap18 - owed18) + " بعملاء جداد.");
+      }
+    }
+
+    /* ١٩) «ضفت عميلين جداد بـ X» — عدد + دخل */
+    if(/(ضفت|زودت|جبت)\s*(\d+)?\s*(عميل|عميلين|عملاء)/.test(q) && /\d/.test(q)){
+      var nums19 = (q.match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x, 10); });
+      var count19 = 1;
+      if(/عميلين|اتنين|2\s*عميل/.test(q)) count19 = 2;
+      else if(nums19.length >= 2) count19 = nums19[0];
+      var price19 = nums19[nums19.length - 1];
+      var f19 = finTotals();
+      var curS = f19 && f19.month ? (+f19.month.sales||0) : 0;
+      return "لو ضفت " + count19 + " عميل بـ " + money(price19) + " للواحد: دخل زيادة " +
+        money(count19 * price19) + " في الشهر، وإجمالي المبيعات يبقى " + money(curS + count19*price19) +
+        " بدل " + money(curS) + "، وعملاءك يبقوا " + (customers().length + count19) + ".";
+    }
+
+    /* ٢٠) «متأخر في الدفع من امتى» */
+    if(/(متاخر|متأخر|متاخره|متأخرة)/.test(q) && /(من امتي|من امتى|امتي|امتى)/.test(q)){
+      var who20 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who20 = c; });
+      var list20 = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        if(who20 && x.customerId !== who20.id) return;
+        if((+x.price||0) - (+x.paid||0) > 0 && x.start) list20.push({ d:x.start, who:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل" });
+      });
+      if(!list20.length) return "مفيش تأخير مسجل" + (who20 ? " على " + who20.name : "") + " ✅";
+      list20.sort(function(a,b){ return a.d < b.d ? -1 : 1; });
+      var first = list20[0];
+      return "أقدم تأخير: " + first.who + " من " + (typeof fmtDate === "function" ? fmtDate(first.d) : first.d) +
+        " (" + list20.length + " حالة تأخير).";
+    }
+
+    /* ٢١) تقرير الحسابات */
+    if(/(تقرير|ملخص)\s*(عن|علي)?\s*(الحسابات|حسابات)/.test(q) || /(الحسابات|حساباتي)\s*(كله|كلها|باختصار)/.test(q)){
+      var accs = (state.accounts || []);
+      if(!accs.length) return "مفيش حسابات مسجلة لسه.";
+      var lines21 = accs.slice(0, 8).map(function(a){
+        var used = (state.subscriptions || []).filter(function(x){
+          return x.accountId === a.id && String(x.status||"") !== "cancelled";
+        }).length;
+        return "• " + (a.name || "حساب") + ": " + used + " من " + (+a.seats||0) + " مكان" +
+          (a.renewalCost ? " — تجديد " + money(a.renewalCost) : "") +
+          (a.end ? " — ينتهي " + (typeof fmtDate === "function" ? fmtDate(a.end) : a.end) : "");
+      });
+      return "الحسابات (" + accs.length + "):\n" + lines21.join("\n");
+    }
+
     /* ١٣) «X دفع كام مرة» / «كام مرة سجلت بيع لـX» */
     if(/(كام|كم)\s*مره|كام\s*مرة/.test(q)){
       var who13 = null;
