@@ -371,6 +371,12 @@ function aiGuardReply(placeholder){
       try{ cardsNowG = chatMessages.filter(function(m){ return !!m.action; }).length; }catch(e){}
       try{ cardsStartG = (typeof window.__smCardsAtTurnStart === "number") ? window.__smCardsAtTurnStart : 0; }catch(e){}
       var hasActionG = (cardsNowG > cardsStartG) || /\[\[ACTION\]\]/.test(String(placeholder.text || "")) || !!window.__smCardSuppressed;
+      /* ممنوع يقول «جهزت البطاقة / اضغط تنفيذ» وبطاقة مش موجودة */
+      var claimsCardG = /(جهزت|جهّزت|حضرت|عملت)[^\n]{0,25}البطاق[هة]|اضغط تنفيذ|دوس تنفيذ/.test(cur);
+      if(claimsCardG && cardsNowG <= cardsStartG){
+        placeholder.text = "مش قدرت أجهّز البطاقة، فمفيش حاجة اتسجلت. ابعت الرسالة كاملة: الاسم + الرقم + المنصة + المدة + السعر + المدفوع، وأنا أجهزها على طول.";
+        return "";
+      }
       if(kindG === "command" && !hasActionG){
         if(!placeholder.__forcedAction){
           placeholder.__forcedAction = true;
