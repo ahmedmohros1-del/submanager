@@ -45,7 +45,7 @@
     if(!q) return "";
 
     /* ١) لو عميل دفع مبلغ معيّن: يفضل كام */
-    var payM = q.match(/(?:دفع|سدد)\s*(\d{2,6})/);
+    var payM = q.match(/(?:دفع|دفعت|سدد|سددت)\s*(\d{2,6})/);
     if(/(لو|اذا|إذا)/.test(q) && payM){
       var namedP = 0;
       customers().forEach(function(c){ var n = norm(c.name); if(n && q.indexOf(n) >= 0) namedP++; });
