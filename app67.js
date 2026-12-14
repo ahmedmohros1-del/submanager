@@ -18,6 +18,9 @@
   }
   function money(n){ try{ return (typeof window.money === "function") ? window.money(n) : n + " جنيه"; }catch(e){ return n + " جنيه"; } }
   function fmt(d){ try{ return (typeof window.fmtDate === "function") ? window.fmtDate(d) : d; }catch(e){ return d; } }
+  function fuzzy(t){
+    try{ return norm(t).replace(/(.)\1+/g, "$1"); }catch(e){ return String(t||""); }
+  }
   function customers(){ return (typeof state !== "undefined" && state && state.customers) ? state.customers : []; }
   function answer(text){
     var q = norm(text).replace(/\s+/g," ").trim();
@@ -145,6 +148,22 @@
       }catch(e){}
     }
 
+    /* ١ص) عدد عملاء × سعر للواحد: «٣ عملاء نتفلكس بـ ٢٥٠ للواحد» */
+    if(/(جبت|هجيب|زودت|ضفت|جايلي|هييجي)/.test(q) && /(للواحد|للفرد|كل واحد|الواحد)/.test(q)){
+      var numsP = q.match(/\d{1,6}/g) || [];
+      if(numsP.length >= 2){
+        var cntP = parseInt(numsP[0], 10), priceP = parseInt(numsP[1], 10);
+        var platP = "";
+        try{ platP = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+        if(cntP > 0 && priceP > 0){
+          var totP = cntP * priceP;
+          return cntP + " عميل" + (platP ? " على " + platP : "") + " بـ " + money(priceP) +
+            " للواحد = " + money(totP) + " في الشهر" +
+            (/(هكسب|مكسبي|ربحي|صافي)/.test(q) ? " قبل أي تكلفة." : ".");
+        }
+      }
+    }
+
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
     if(/(ناقص|زائد|زايد|ضيف|طرح|يساوي|تساوي)/.test(q) && (q.match(/\d{1,7}/g)||[]).length >= 2 &&
        !/(مصروف|مصاريف|بيع|عميل|اشتراك|مبيعات)/.test(q)){
@@ -221,12 +240,15 @@
     }
 
     /* ١ي) حالة دفع عميل: «خالد دافع ولا لسه» / «باقي عليه ٢٠٠ صح؟» */
-    if(/(دافع|لسه|صح)/.test(q) && !/(^|\s)(بيع|مصروف)(\s|$)/.test(q) &&
-       (/(صح|لسه)/.test(q) || !/دفع\s*\d{1,6}|\d{1,6}\s*(جنيه)?\s*دفع/.test(q)) &&
+    if((/(دافع|لسه|صح)/.test(q) || (/ولا/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 2)) &&
+       !/(^|\s)(بيع|مصروف)(\s|$)/.test(q) &&
+       (/(صح|لسه)/.test(q) || (/ولا/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 2) ||
+        !/دفع\s*\d{1,6}|\d{1,6}\s*(جنيه)?\s*دفع/.test(q)) &&
        !/(هيخلص|هتخلص|خلص|امتي|امتى|جدد|هيكلفني|تكلفني|يكلفني)/.test(q)){
       var custS = null;
+      var qf = fuzzy(q);
       (customers() || []).some(function(c){
-        if(q.indexOf(norm(c.name)) >= 0){ custS = c; return true; }
+        if(q.indexOf(norm(c.name)) >= 0 || qf.indexOf(fuzzy(c.name)) >= 0){ custS = c; return true; }
         return false;
       });
       if(custS){
@@ -241,6 +263,18 @@
         var paidS = subsS.reduce(function(a,x){ return a + (+x.paid||0); }, 0) +
                     salesS.reduce(function(a,x){ return a + (+x.paid||0); }, 0);
         var remS = Math.max(0, billedS - paidS);
+        /* «دفع ٥٠٠ ولا ٣٠٠؟» = أي رقم هو المسجل */
+        if(/ولا/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 2){
+          var twoN = q.match(/\d{1,6}/g).map(function(x){ return parseInt(x, 10); });
+          var hitN = twoN.filter(function(v){ return Math.abs(v - paidS) < 1; })[0];
+          var missN = twoN.filter(function(v){ return Math.abs(v - paidS) >= 1; })[0];
+          if(hitN != null)
+            return "المسجل إن " + custS.name + " دفع " + money(hitN) + " من " + money(billedS) +
+              (missN != null ? "، مش " + money(missN) : "") +
+              ". وفاضل عليه " + money(remS) + ".";
+          return "المسجل إن " + custS.name + " دفع " + money(paidS) + " من " + money(billedS) +
+            "، وفاضل عليه " + money(remS) + ".";
+        }
         var asked = (q.match(/(\d{1,6})(?!\d)/)||[])[1];
         if(asked != null){
           var okS = Math.abs(parseInt(asked,10) - remS) < 1;
