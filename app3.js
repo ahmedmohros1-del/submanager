@@ -308,8 +308,8 @@ function prepareChatAction(a){
     var price = actionNum(a.price);
     /* قرار أحمد: مفيش قيمة من عندنا. سعر الخطة مش بديل عن السعر اللي
        قاله — لو السعر مش مذكور بنسأل عليه بس. */
-    if(price == null) return actionQuestion("بكام الاشتراك؟");
-    if(price < 0) return actionQuestion("بكام الاشتراك؟");
+    if(price == null) return actionQuestion("سعر الاشتراك كله كام؟");
+    if(price < 0) return actionQuestion("سعر الاشتراك كله كام؟");
     var paidAmount = actionNum(a.paidAmount);
     if(paidAmount != null && paidAmount < 0) return actionQuestion("دفع كام؟");
     /* مفيش دفعة مذكورة؟ يبقى لسه عليه السعر كامل. الافتراض القديم
@@ -2177,4 +2177,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-}
+  }
