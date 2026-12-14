@@ -12,6 +12,15 @@
     catch(e){ return String(t||""); }
   }
   function money(n){ try{ return (typeof window.money === "function") ? window.money(n) : n + " جنيه"; }catch(e){ return n + " جنيه"; } }
+  var aliases = { "نتفلكس":"netflix", "نيتفلكس":"netflix", "سبوتيفاي":"spotify", "سبوتفاي":"spotify", "شاهد":"shahid", "يوتيوب":"youtube", "انغامي":"anghami" };
+  function aliasFor(w){
+    var ww = norm(w || "").replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+    if(!ww) return null;
+    if(aliases[ww]) return aliases[ww];
+    var hit = null;
+    Object.keys(aliases).forEach(function(k){ if(!hit && (k.indexOf(ww) === 0 || ww.indexOf(k) === 0)) hit = aliases[k]; });
+    return hit;
+  }
   function customers(){ return (state && state.customers) ? state.customers : []; }
   function today(){ try{ return todayStr(); }catch(e){ return new Date().toISOString().slice(0,10); } }
   function ymd(d){
@@ -180,6 +189,89 @@
         }
         return "مفيش حركات مسجلة مع " + cSee.name + " لسه، فمش عارف أحسب آخر مرة.";
       }
+    }
+    /* فرق بين المسجل وكلام العميل */
+    var diffM = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})[^0-9]{0,25}(?:كتبلي|قالي|بيقول|بيقلي)[^0-9]{0,20}(\d{1,6})/);
+    if(diffM){
+      var cDf = findCust(diffM[1]);
+      if(cDf){
+        var said = parseInt(diffM[3], 10), real = parseInt(diffM[2], 10);
+        var diff = Math.abs(said - real);
+        return "المسجل عندي: " + cDf.name + " دفع " + money(real) + " (إجمالي " + money(paidOf(cDf)) + " وفاضل " + money(owedOf(cDf)) + ").\n" +
+          "اللي هو بيقوله: " + money(said) + " — الفرق " + money(diff) + ".\n" +
+          "المسجل هو اللي بيتحسب، ومش هسجل حاجة على كلامه؛ لو عايز تثبت الدفعة قولي «" + cDf.name + " دفع " + money(diff) + "» وأنا أعملك بطاقة.";
+      }
+    }
+    /* لو كل عميل دفع X زيادة */
+    var perM = q.match(/لو\s*(?:كل\s*عميل|الكل|كلهم)\s*دفع(?!ت)\s*(\d{1,6})/);
+    if(perM && /(هكسب|اكسب|أكسب|هيبقي|هيبقى|الزيادة|زياده)/.test(q)){
+      var extra = parseInt(perM[1], 10);
+      var nC = customers().length;
+      var tY = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      if(nC > 0 && extra > 0){
+        return "لو كل عميل دفع " + money(extra) + " زيادة: " + nC + " عميل × " + money(extra) + " = " + money(extra * nC) +
+          " زيادة في الشهر" + (tY ? "، والمحصّل يبقى " + money((+tY.paid||0) + extra * nC) + " بدل " + money(+tY.paid||0) : "") + ".";
+      }
+    }
+    /* قايمة أسعار للعملاء */
+    if(/(قايم|قائم|ليست)[ةه]?\s*(اسعار|أسعار)|(اسعار|أسعار)\s*(ابعت|أبعت|للعملاء|جاهزة)/.test(q)){
+      var pls = (state.platforms || []).filter(function(p){ return p.active !== false; });
+      if(!pls.length) return "مفيش منصات وأسعار مسجلة عندك لسه.";
+      var lines = [];
+      pls.forEach(function(p){
+        (p.plans || []).forEach(function(pl){
+          lines.push("• " + p.name + " — " + (pl.name || "شهري") + ": " + money(pl.price));
+        });
+        if(!(p.plans || []).length) lines.push("• " + p.name + " — السعر مش مسجل");
+      });
+      return "قايمة أسعار جاهزة للنسخ:\n" + lines.join("\n") + "\n(الأسعار دي من اللي مسجله عندك، عدّلها لو غيّرت.)";
+    }
+    /* عميل عايز يخش على منصة: ينفع؟ */
+    if(/(تخش|تشترك|يدخل|يشترك)/.test(q) && /(ينفع|ممكن|متاح|فيه مكان)/.test(q)){
+      var cJ = null;
+      customers().forEach(function(c){ if(!cJ && q.indexOf(norm(c.name)) >= 0) cJ = c; });
+      var pjWordM = q.match(/(?:تخش|تشترك|يدخل|يشترك)\s*(?:علي|على|في)?\s*(?:حساب|اشتراك)?\s*([\u0600-\u06FF]{2,20}|[A-Za-z]{2,20})/);
+      if(cJ && pjWordM){
+        var pjWord = norm(pjWordM[1]).replace(/[^A-Za-z\u0600-\u06FF]+$/, "");
+        var pjKey = null;
+        Object.keys(aliases).forEach(function(k){ if(!pjKey && (k.indexOf(pjWord) === 0 || pjWord.indexOf(k) === 0)) pjKey = aliases[k]; });
+        if(!pjKey) pjKey = pjWord;
+        var pj = (state.platforms || []).filter(function(p){ return String(p.name||"").toLowerCase().indexOf(pjKey) >= 0; })[0];
+        var hasIt = (state.subscriptions || []).some(function(x){ return x.customerId === cJ.id && String(x.status||"") !== "cancelled" && platOf(x).toLowerCase().indexOf(pjKey) >= 0; });
+        if(hasIt) return "أيوه، " + cJ.name + " أصلاً على " + (pj ? pj.name : pjWordM[1]) + " — مش محتاجة اشتراك جديد.";
+        var freeSeats = 0;
+        (state.accounts || []).forEach(function(a){
+          if(String(a.platformName||"").toLowerCase().indexOf(pjKey) >= 0){
+            var used = (state.subscriptions || []).filter(function(x){ return x.accountId === a.id && String(x.status||"") !== "cancelled"; }).length;
+            freeSeats += Math.max(0, (+a.seats||0) - used);
+          }
+        });
+        var priceTxt = (pj && pj.plans && pj.plans[0]) ? money(pj.plans[0].price) : "سعر مش مسجل";
+        return cJ.name + " مش على " + (pj ? pj.name : pjWordM[1]) + " دلوقتي. " +
+          (freeSeats > 0 ? "فيه " + freeSeats + " مكان فاضي على حسابك، فتنفع على طول. " : "مفيش مكان فاضي على الحساب، فهتحتاج حساب تاني. ") +
+          "السعر " + priceTxt + ".";
+      }
+    }
+    /* متابعة بكره */
+    var followM = q.match(/([\u0600-\u06FF]{2,15})\s*(?:مش رد|مردش|مكلمنيش|مجاليش|مش بيرد)/);
+    if(followM && /(متابعة|متابعه|بكره|بكرة|فكرني|افتكرني)/.test(q)){
+      var cF = findCust(followM[1]);
+      if(cF){
+        var noteF = "متابعة بكره (" + fmtD(today()) + ") — مش بيرد";
+        cF.notes = (String(cF.notes || "") ? String(cF.notes || "") + " | " : "") + noteF;
+        try{ if(typeof persist === "function") persist(); if(typeof render === "function") render(); }catch(e){}
+        return "سجلت متابعة على " + cF.name + ": «" + noteF + "». " +
+          (owedOf(cF) > 0 ? "وهو عليه " + money(owedOf(cF)) + "، فالمكالمة الجاية تبقى عن الفلوس دي." : "ومش عليه أي باقي دلوقتي.");
+      }
+    }
+    /* اشرحلي ببساطة */
+    if(/(مش فاهم|مش فاهمة|اشرحلي|اشرح لي|وضحلي|ببساطة|ببساطه)/.test(q) && /(ارقام|أرقام|حسابات|فلوس|الدنيا)/.test(q)){
+      var tZ = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      var owZ = 0; customers().forEach(function(c){ owZ += owedOf(c); });
+      if(tZ) return "ببساطة: بعت بـ " + money(tZ.sales) + " الشهر ده.\n" +
+        "منها اتقبض " + money(tZ.paid) + "، وفاضل عند الناس " + money(owZ) + ".\n" +
+        "صرفت " + money(tZ.expTotal) + " وتكلفة الاشتراكات " + money(tZ.costTotal) + "، فكسبت " + money(tZ.profit) + ".\n" +
+        "يعني كل ١٠٠ جنيه بتبيعها، بيفضل معاك " + (tZ.sales ? Math.round(tZ.profit / tZ.sales * 100) : 0) + " جنيه.";
     }
     /* مصاريف الشهر بالبند */
     if(/(مصاريف|مصروفات)/.test(q) && /(بند|بنود|بالبند|على ايه|علي ايه|تفصيل|كل بند)/.test(q)){
