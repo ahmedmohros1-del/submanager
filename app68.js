@@ -1295,7 +1295,8 @@
     }
     /* أكتر من مصروف في رسالة واحدة = بطاقة لكل واحد */
     var expItems = [];
-    n.split(/\s+و/).forEach(function(seg){
+    var expVerb = /(صرفت|مصروف|صرف|دفعت)/.test(n) && !/(هيجيب|هيجيبوا|دخل|ايراد|إيراد|ربح)/.test(n);
+    (expVerb ? n.split(/\s+و/) : []).forEach(function(seg){
       seg = seg.trim();
       if(!seg) return;
       if(/دفع(?!ت)/.test(seg) && !/صرفت|مصروف|صرف/.test(seg)) return;  /* دفعة داخل مش مصروف */
