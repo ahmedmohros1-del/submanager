@@ -215,7 +215,7 @@ function prepareSalePayment(a, type){
     action:{ type:(type || "sale_payment"), saleId:spSale.id, service:spSale.service || "",
       customerName:spSale.customerName || "", amount:spApplied,
       prevAmount:num(spSale.amount), prevPaid:num(spSale.paid) },
-    summary:"أسجّل دفع على البيع؟\nالخدمة: " + (spSale.service || "") +
+    summary:"دفعة على بيع\nالخدمة: " + (spSale.service || "") +
       (spSale.customerName ? "\nالعميل: " + spSale.customerName : "") +
       "\nالمبلغ: " + money(spApplied) +
       (spAmount > spRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
@@ -237,7 +237,7 @@ function prepareChatAction(a){
       return actionQuestion("فيه عميل اسمه «" + cName + "» موجود أصلاً. أضيفه تاني ولا تقصد الموجود؟");
     return { ok:true,
       action:{ type:type, name:cName, phone:phone, force:actionBool(a.force, false) },
-      summary:"أضيف عميل جديد؟\nالاسم: " + cName +
+      summary:"عميل جديد\nالاسم: " + cName +
         "\nالواتساب: " + (phone || "من غير رقم") };
   }
 
@@ -266,7 +266,7 @@ function prepareChatAction(a){
     return { ok:true,
       action:{ type:type, platformName:accPlat.name, name:accName, end:accEnd,
         seats:seats, renewalCost:renewalCost, email:email, force:actionBool(a.force, false) },
-      summary:"أضيف حساب رئيسي؟\nالمنصة: " + accPlat.name + "\nالاسم: " + accName +
+      summary:"حساب رئيسي جديد\nالمنصة: " + accPlat.name + "\nالاسم: " + accName +
         "\nهيخلص: " + fmtDate(accEnd) + "\nالأماكن: " + seats +
         "\nتكلفة التجديد: " + (renewalCost > 0 ? money(renewalCost) : "مش مذكورة") +
         (email ? "\nالبريد: " + email : "") };
@@ -375,7 +375,7 @@ function prepareChatAction(a){
       ? (durValue === 1 ? "يوم" : durValue + " يوم")
       : (durValue === 1 ? "شهر" : durValue === 2 ? "شهرين"
         : durValue === 12 ? "سنة" : durValue + " شهور");
-    var summary = "أضيف اشتراك؟\nالعميل: " + custName +
+    var summary = "اشتراك جديد\nالعميل: " + custName +
       (createCustomer ? " (عميل جديد)" : "") +
       (createCustomer && createCustomer.phone ?
         "\nالواتساب: " + createCustomer.phone : "") +
@@ -472,7 +472,7 @@ function prepareChatAction(a){
         paidFull:paidFull, paidAmount:rPaidAmount,
         prevEnd:sub.end, prevPrice:num(sub.price), prevPaid:num(sub.paid),
         prevStatus:sub.status || "active" },
-      summary:"أجدّد اشتراك؟\nالعميل: " + rm.customer.name +
+      summary:"تجديد اشتراك\nالعميل: " + rm.customer.name +
         "\nالمنصة: " + subPlatformName(sub) +
         "\nكان هيخلص " + fmtDate(sub.end) + " وهيخلص " + fmtDate(rEnd) +
         "\nسعر التجديد: " + money(rPrice) +
@@ -494,7 +494,7 @@ function prepareChatAction(a){
       return { ok:true, danger:true, confirmLabel:"امسح",
         action:{ type:type, saleId:lastSale.id, prevAmount:num(lastSale.amount),
           prevPaid:num(lastSale.paid) },
-        summary:"أمسح آخر بيع؟\nالخدمة: " + (lastSale.service || "") +
+        summary:"حذف آخر بيع\nالخدمة: " + (lastSale.service || "") +
           (lastSale.customerName ? "\nالعميل: " + lastSale.customerName : "") +
           "\nالمبلغ: " + money(lastSale.amount) +
           "\nالتاريخ: " + fmtDate(lastSale.date) };
@@ -519,7 +519,7 @@ function prepareChatAction(a){
     return { ok:true, danger:true, confirmLabel:"امسح",
       action:{ type:type, saleId:delSale.id, prevAmount:num(delSale.amount),
         prevPaid:num(delSale.paid) },
-      summary:"أمسح البيع ده؟\nالخدمة: " + (delSale.service || "") +
+      summary:"حذف بيع\nالخدمة: " + (delSale.service || "") +
         (delSale.customerName ? "\nالعميل: " + delSale.customerName : "") +
         "\nالمبلغ: " + money(delSale.amount) +
         "\nالتاريخ: " + fmtDate(delSale.date) };
@@ -543,7 +543,7 @@ function prepareChatAction(a){
     return { ok:true, action:{ type:"edit_sale", saleId:edSale.id,
         customer:edSale.customerName || "", service:edSale.service || "",
         amount:edSaleAmt, prevAmount:num(edSale.amount), date:edSale.date },
-      summary:"أعدّل البيع ده؟\nالخدمة: " + (edSale.service || "") +
+      summary:"تعديل بيع\nالخدمة: " + (edSale.service || "") +
         (edSale.customerName ? "\nالعميل: " + edSale.customerName : "") +
         "\nمن " + money(edSale.amount) + " لـ " + money(edSaleAmt) };
   }
@@ -565,7 +565,7 @@ function prepareChatAction(a){
     return { ok:true, action:{ type:"delete_expense", expenseId:delExp.id,
         title:delExp.title, amount:num(delExp.amount), date:delExp.date,
         prevAmount:num(delExp.amount) },
-      summary:"أمسح المصروف ده؟\n" + (delExp.title || "") +
+      summary:"حذف مصروف\n" + (delExp.title || "") +
         (delExp.category ? " (" + delExp.category + ")" : "") +
         "\nالمبلغ: " + money(delExp.amount) + "\nالتاريخ: " + fmtDate(delExp.date) +
         (expHits.length > 1 ? "\n⚠️ فيه " + expHits.length + " مصروف بنفس الاسم، هيمسح الأحدث." : "") };
@@ -587,7 +587,7 @@ function prepareChatAction(a){
     return { ok:true, action:{ type:"edit_expense", expenseId:edExp.id,
         title:edExp.title, amount:edNew, prevAmount:num(edExp.amount),
         date:edExp.date },
-      summary:"أعدّل المصروف ده؟\n" + (edExp.title || "") +
+      summary:"تعديل مصروف\n" + (edExp.title || "") +
         (edExp.category ? " (" + edExp.category + ")" : "") +
         "\nمن " + money(edExp.amount) + " لـ " + money(edNew) +
         "\nالتاريخ: " + fmtDate(edExp.date) };
@@ -608,7 +608,7 @@ function prepareChatAction(a){
     return { ok:true,
       action:{ type:type, title:expTitle, category:expCat,
         amount:expAmount, date:expDate },
-      summary:"أسجّل مصروف؟\nالاسم: " + expTitle +
+      summary:"مصروف جديد\nالاسم: " + expTitle +
         (expCat ? "\nالتصنيف: " + expCat : "") +
         "\nالمبلغ: " + money(expAmount) +
         "\nالتاريخ: " + fmtDate(expDate) };
@@ -633,7 +633,7 @@ function prepareChatAction(a){
     return { ok:true,
       action:{ type:type, service:saleService, customerName:saleCust,
         amount:saleAmount, paid:salePaid, date:saleDate },
-      summary:"أسجّل بيع؟\nالخدمة: " + saleService +
+      summary:"بيع جديد\nالخدمة: " + saleService +
         (saleCust ? "\nالعميل: " + saleCust : "") +
         "\nالمبلغ: " + money(saleAmount) +
         "\nالمدفوع: " + money(salePaid) +
@@ -690,7 +690,7 @@ function prepareChatAction(a){
         platformName:subPlatformName(pSub), amount:applied,
         prevPrice:num(pSub.price), prevPaid:num(pSub.paid),
         prevStatus:pSub.status || "active" },
-      summary:"أسجّل دفع؟\nالعميل: " + pm.customer.name +
+      summary:"تسجيل دفعة\nالعميل: " + pm.customer.name +
         "\nالمنصة: " + subPlatformName(pSub) +
         "\nالمبلغ: " + money(applied) +
         (amount > pRemain ? " (أكبر من الباقي، فهيتسجل الباقي بس)" : "") +
@@ -719,7 +719,7 @@ function prepareChatAction(a){
       return { ok:true, danger:true, confirmLabel:"تنفيذ الحذف",
         action:{ type:type, accountId:acc.id, prev:accPrev,
           prevLinked:idsOf(linked) },
-        summary:"⚠️ أمسح حساب رئيسي نهائياً؟\nالمنصة: " +
+        summary:"⚠️ حذف حساب رئيسي\nالمنصة: " +
           accountPlatformName(acc) + " — الاسم: " + acc.name +
           "\nهيخلص: " + fmtDate(acc.end) + "\n" +
           (linked.length
@@ -856,7 +856,7 @@ function prepareChatAction(a){
         action:{ type:type, customerId:cust.id,
           prev:snapshotOf(cust, ["name","phone","notes"]),
           prevSubs:idsOf(custSubs) },
-        summary:"⚠️ أمسح عميل نهائياً؟\nالاسم: " + cust.name +
+        summary:"⚠️ حذف عميل\nالاسم: " + cust.name +
           (cust.phone ? "\nالواتساب: " + cust.phone : "") + "\n" +
           (custSubs.length
             ? "عنده " + custSubs.length + " اشتراك (منهم " + custActive +
@@ -902,7 +902,7 @@ function prepareChatAction(a){
     return { ok:true,
       action:{ type:type, customerId:cust.id, updates:custUpd,
         prev:snapshotOf(cust, ["name","phone","notes"]) },
-      summary:"أعدّل عميل؟\nالاسم: " + cust.name + "\n" +
+      summary:"تعديل عميل\nالاسم: " + cust.name + "\n" +
         custChanges.join("\n") };
   }
 
@@ -948,14 +948,14 @@ function prepareChatAction(a){
       return { ok:true, danger:true, confirmLabel:"تنفيذ الحذف",
         action:{ type:type, subId:esub.id, prev:esubPrev,
           prevHist:histCount },
-        summary:"⚠️ أمسح اشتراك نهائياً؟\n" + esubHead +
+        summary:"⚠️ حذف اشتراك\n" + esubHead +
           "\nهيتمسح بسجل إنشائه وتجديداته ودفعاته (" + histCount +
           " حركة) ومش هيرجع." };
     }
     if(type === "cancel_subscription"){
       return { ok:true, danger:true, confirmLabel:"تنفيذ الإلغاء",
         action:{ type:type, subId:esub.id, prev:esubPrev },
-        summary:"⚠️ ألغي اشتراك؟\n" + esubHead +
+        summary:"⚠️ إلغاء اشتراك\n" + esubHead +
           "\nهيبقى ملغي ومكانه على الحساب الرئيسي هيفضى" +
           (esubRemain > 0
             ? "، والباقي " + money(esubRemain) + " مش هيتحسب عليه."
@@ -1085,7 +1085,7 @@ function prepareChatAction(a){
           durValue:pf.days || pf.months || 1,
           durUnit:pf.days ? "days" : "months",
           seats:pf.seats },
-        summary:"أضيف منصة؟\nالمنصة: " + platName +
+        summary:"منصة جديدة\nالمنصة: " + platName +
           "\nالخطة: " + newPlanName +
           "\nالسعر: " + (pf.price != null ? money(pf.price) : "مش مذكور") +
           "\nالمدة: " + (pf.days ? pf.days + " يوم"
@@ -1110,7 +1110,7 @@ function prepareChatAction(a){
           prev:snapshotOf(plat2, ["name","active"]),
           prevPlans:idsOf(plat2.plans || []),
           prevAccs:idsOf(platAccs), prevSubs:idsOf(platSubs) },
-        summary:"⚠️ أمسح منصة نهائياً؟\nالمنصة: " + plat2.name +
+        summary:"⚠️ حذف منصة\nالمنصة: " + plat2.name +
           "\nخططها (" + (plat2.plans || []).length + ") هتتمسح معاها. " +
           (platAccs.length || platSubs.length
             ? "عليها " + platAccs.length + " حساب رئيسي و" +
@@ -1149,7 +1149,7 @@ function prepareChatAction(a){
       return { ok:true,
         action:{ type:type, platformId:plat2.id, updates:platUpd,
           prev:snapshotOf(plat2, ["name","active"]) },
-        summary:"أعدّل منصة؟\nالمنصة: " + plat2.name + "\n" +
+        summary:"تعديل منصة\nالمنصة: " + plat2.name + "\n" +
           platChanges.join("\n") };
     }
     if(type === "add_plan"){
@@ -1170,7 +1170,7 @@ function prepareChatAction(a){
           price:apf.price, cost:apf.cost == null ? 0 : apf.cost,
           durValue:apf.days || apf.months || 1,
           durUnit:apf.days ? "days" : "months", seats:apf.seats },
-        summary:"أضيف خطة؟\nالمنصة: " + plat2.name +
+        summary:"خطة جديدة\nالمنصة: " + plat2.name +
           "\nالخطة: " + addPlanName +
           "\nالسعر: " + money(apf.price) +
           "\nالمدة: " + (apf.days ? apf.days + " يوم"
@@ -1188,7 +1188,7 @@ function prepareChatAction(a){
       return { ok:true, danger:true, confirmLabel:"تنفيذ الحذف",
         action:{ type:type, platformId:plat2.id, planId:plan2.id,
           prev:planPrev, prevSubs:idsOf(planSubs) },
-        summary:"⚠️ أمسح خطة نهائياً؟\nالمنصة: " + plat2.name +
+        summary:"⚠️ حذف خطة\nالمنصة: " + plat2.name +
           "\nالخطة: " + plan2.name + " — السعر: " + money(plan2.price) +
           "\n" + (planSubs.length
             ? "فيه " + planSubs.length +
@@ -1246,7 +1246,7 @@ function prepareChatAction(a){
     return { ok:true,
       action:{ type:type, platformId:plat2.id, planId:plan2.id,
         updates:planUpd, prev:planPrev },
-      summary:"أعدّل خطة؟\nالمنصة: " + plat2.name +
+      summary:"تعديل خطة\nالمنصة: " + plat2.name +
         "\nالخطة: " + plan2.name + "\n" + planChanges.join("\n") };
   }
 
@@ -2159,4 +2159,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-       }
+            }
