@@ -267,6 +267,128 @@
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
     }
 
+    /* ٤٩-ب) تجديد بسعر = التكلفة: رأي */
+    if(/(خلص|انتهى|خلصت)/.test(q) && /(اجدد|أجدد|جدد|ولا لا|رأيك|رايك)/.test(q) && /(تكلفتي|التكلفة|بتدفع)/.test(q)){
+      var pr49 = (q.match(/(\d{2,5})/g) || []).map(function(x){ return parseInt(x,10); });
+      if(pr49.length >= 2 && pr49[0] === pr49[1])
+        return "لو بتدفع " + money(pr49[0]) + " وتكلفتك " + money(pr49[1]) + "، يبقى مفيش مكسب خالص — شغال ببلاش.\n" +
+          "رأيي: جدّدها بسعر " + money(Math.round(pr49[0] * 1.5)) + " على الأقل، ولو رفضت سيبها؛ مفيش معنى تجدد بخسارة.";
+    }
+
+    /* ٥٠) رسالة طويلة فيها أكتر من طلب: نجاوب اللي بنعرفه كلهم */
+    var asks = 0;
+    if(/(مبيعاتي|مبيعات)/.test(q)) asks++;
+    if(/(مين عليه|عليهم فلوس|المتأخرين)/.test(q)) asks++;
+    if(/(ربحت|مكسبي|الربح)/.test(q)) asks++;
+    if(/(كام عميل|عدد العملاء)/.test(q)) asks++;
+    if(asks >= 2){
+      var f50 = finTotals();
+      var out50 = [];
+      if(/(مبيعاتي|مبيعات)/.test(q) && f50 && f50.month)
+        out50.push("• مبيعات الشهر: " + money(f50.month.sales) + " (اتحصّل " + money(f50.month.paid) + ")");
+      if(/(مين عليه|عليهم فلوس|المتأخرين)/.test(q)){
+        var owed50 = [];
+        customers().forEach(function(c){ var o = owedOf(c); if(o > 0) owed50.push(c.name + " " + money(o)); });
+        out50.push("• عليهم فلوس: " + (owed50.length ? owed50.join("، ") : "مفيش"));
+      }
+      if(/(ربحت|مكسبي|الربح)/.test(q) && f50 && f50.month)
+        out50.push("• ربح الشهر: " + money(f50.month.profit));
+      if(/(كام عميل|عدد العملاء)/.test(q))
+        out50.push("• عملاء: " + customers().length);
+      if(/(لو كلهم دفعوا|لو دفعوا كلهم)/.test(q) && f50 && f50.month)
+        out50.push("• لو الكل دفع: الخزنة " + money((+f50.month.paid||0)+(+f50.month.owed||0)));
+      if(out50.length) return "اللي سألت عنه:\n" + out50.join("\n");
+    }
+
+    /* ٥١) عميل بيأخر: قرار */
+    if(/(بيأخر|بياخر|مبيدفعش|مش بيدفع)/.test(q) && /(اسيبه|أسيبه|اكلمه|أكلمه|قرار|ولا)/.test(q)){
+      var who51 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who51 = c; });
+      if(who51){
+        var ow51 = owedOf(who51), pd51 = paidOf(who51);
+        return who51.name + ": دفع " + money(pd51) + " وفاضل " + money(ow51) + ".\n" +
+          (ow51 > 0
+            ? "القرار: كلّمه مرة واحدة برسالة قصيرة بمبلغ محدد وميعاد، ولو مردّش في ٣ أيام ابعته لآخر مرة وبعدها وقّف الخدمة — التأخير المتكرر بياكل ربحك."
+            : "مدفعش عليه حاجة، فمفيش سبب تقلقه.");
+      }
+    }
+
+    /* ٥٢) هدف زيادة دخل بمبلغ */
+    if(/(ازود|أزود|زياده|زيادة)\s*(دخلي|الدخل)/.test(q) && /(\d{2,5})/.test(q)){
+      var need52 = parseInt((q.match(/(\d{2,5})(?!\d)/)||[])[1], 10);
+      var avg52 = 0, cnt52 = 0;
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        avg52 += (+x.price||0); cnt52++;
+      });
+      avg52 = cnt52 ? Math.round(avg52 / cnt52) : 0;
+      var newCust52 = avg52 ? Math.ceil(need52 / avg52) : 0;
+      var free52 = 0;
+      (state.accounts || []).forEach(function(a){
+        var used52 = (state.subscriptions || []).filter(function(x){
+          return x.accountId === a.id && String(x.status||"") !== "cancelled";
+        }).length;
+        if((+a.seats||0) > used52) free52 += (+a.seats||0) - used52;
+      });
+      return "عشان تزوّد " + money(need52) + " في الشهر:\n" +
+        "• " + newCust52 + " عميل جديد بمتوسط " + money(avg52) + "، أو\n" +
+        "• ترفع سعر " + (avg52 ? Math.ceil(need52/avg52) : 0) + " عميل شغال.\n" +
+        "عندك " + free52 + " مكان فاضي — لو مليتهم بـ " + money(avg52) + " تجيب " + money(free52*avg52) + ".";
+    }
+
+    /* ٥٣) حركات النهاردة + الكاش (مصروف/دفع في نفس الرسالة) */
+    if(/(النهارده|النهاردة|اليوم)/.test(q) && /(دفعت|دفع)\s*\d/.test(q) && /(الكاش|في ايدي|في إيدي)/.test(q)){
+      var paidS53 = 0, paidSub53 = 0, exp53 = 0;
+      (state.sales || []).forEach(function(x){ paidS53 += (+x.paid||0); });
+      (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")==="cancelled") return; paidSub53 += (+x.paid||0); });
+      (state.expenses || []).forEach(function(x){ exp53 += (+x.amount||0); });
+      var inHand53 = paidS53 + paidSub53 - exp53;
+      var nums53 = (q.match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x,10); });
+      var expense53 = 0, income53 = 0;
+      nums53.forEach(function(v, i){
+        var before = q.slice(0, q.indexOf(String(v)));
+        var ctx = q.slice(Math.max(0, q.indexOf(String(v)) - 14), q.indexOf(String(v)) + 14);
+        if(/دفعت|مصروف|صرفت|مواصلات|نت|اكل|أكل/.test(ctx)) expense53 += v;
+        else if(/دفع/.test(ctx)) income53 += v;
+      });
+      var net53 = income53 - expense53;
+      return "الكاش في إيدك دلوقتي " + money(inHand53) + ".\n" +
+        "لو سجلت اللي قلته: مصاريف " + money(expense53) + " − داخل " + money(income53) +
+        " = " + (net53 >= 0 ? "زيادة " + money(net53) : "نقص " + money(-net53)) +
+        "، فيبقى الكاش " + money(inHand53 + net53) + ".\n" +
+        "أقول «سجلهم» وأنا أعمل البطاقات وأحفظهم؟";
+    }
+
+    /* ٥٤) عميل بيدفع أقل من تكلفته */
+    if(/(اقل|أقل)\s*من\s*(تكلفته|التكلفه|التكلفة)/.test(q)){
+      var cost54 = 0;
+      (state.accounts || []).forEach(function(a){ cost54 += (+a.renewalCost||0); });
+      var bad54 = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        if((+x.price||0) < cost54){
+          var c54 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+          bad54.push(((c54 && c54.name) || "عميل") + " — " + money(x.price) + " (التكلفة " + money(cost54) + ")");
+        }
+      });
+      if(!bad54.length) return "مفيش عميل بيدفع أقل من التكلفة (" + money(cost54) + ") ✅";
+      return "عملاء تحت التكلفة:\n• " + bad54.join("\n• ");
+    }
+
+    /* ٥٥) كسبان ولا خسران لكل عميل */
+    if(/(كسبان|خسران|مكسب|خسارة)\s*(ولا|في كل عميل|لكل عميل)/.test(q) || /(كل عميل لوحده)/.test(q)){
+      var cost55 = 0;
+      (state.accounts || []).forEach(function(a){ cost55 += (+a.renewalCost||0); });
+      var lines55 = customers().map(function(c){
+        var rev = owedOf(c) + paidOf(c);
+        var net = rev - cost55;
+        return "• " + c.name + ": دخل " + money(rev) + " − تكلفة " + money(cost55) + " = " +
+          (net >= 0 ? "مكسب " + money(net) : "خسارة " + money(-net));
+      });
+      if(!lines55.length) return "مفيش عملاء لسه.";
+      return "كل عميل لوحده:\n" + lines55.join("\n");
+    }
+
     /* ٤٤) نفي: «مش عايز أعرف المبيعات، المصاريف بس» */
     if(/(مش|ماب|ما)\s*(عايز|عاوز|محتاج)/.test(q) && /(مصاريف|مصروف)/.test(q)){
       var f44 = finTotals();
