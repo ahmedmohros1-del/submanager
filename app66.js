@@ -35,13 +35,12 @@
     if(/01\d{9}/.test(q)) return true;
     return false;
   }
+  /* قرار أحمد (14 ديسمبر): مفيش رد من الجهاز خالص — كل دور للموديل.
+     لو مفيش مفتاح أو الموديل فشل، مفيش إجابة أصلاً (مش رد محلي). */
   function route(text){
     var q = norm(text);
     if(!q) return { route:"model", why:"empty" };
-    if(pendingOut()) return { route:"device", why:"pending-question" };
-    if(isWriteIntent(q)) return { route:"device", why:"write-or-delete" };
-    if(!hasKey()) return { route:"device", why:"no-key" };
-    return { route:"model", why:"conversation" };
+    return { route:"model", why:"model-only" };
   }
   window.SM_routeTurn = route;
   window.SM_routeExplain = function(text){
