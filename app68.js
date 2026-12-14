@@ -257,6 +257,105 @@
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
     }
 
+    /* ٣٧) «مين مأخر عني» */
+    if(/(متاخر|مأخر|ماخر|مأخرين|متأخرين)\s*(عني|عنى|في الدفع)?/.test(q) && /(مين|قوليلي|اللي)/.test(q)){
+      var late37 = [];
+      customers().forEach(function(c){
+        var ow = owedOf(c);
+        if(ow > 0) late37.push({ name:c.name, owed:ow });
+      });
+      if(!late37.length) return "مفيش حد متأخر عنك ✅";
+      late37.sort(function(a,b){ return b.owed - a.owed; });
+      return "المتأخرين (" + late37.length + "):\n" + late37.map(function(x){
+        return "• " + x.name + " — " + money(x.owed);
+      }).join("\n");
+    }
+
+    /* ٣٨) «لو كل الناس دفعت، الخزنة تبقى كام» */
+    if(/(لو)\s*(كل)\s*(الناس|العملاء|الزباين)\s*(دفعوا|دفعت|سددوا)/.test(q) || /(الخزنه|الخزنة)\s*(تبقى|هتبقى)/.test(q)){
+      var f38 = finTotals();
+      if(f38 && f38.month){
+        var paid38 = +f38.month.paid||0, owed38 = +f38.month.owed||0;
+        return "لو كل الناس دفعت: الخزنة تبقى " + money(paid38 + owed38) +
+          " (المتحصّل " + money(paid38) + " + المعلّق " + money(owed38) + ").";
+      }
+    }
+
+    /* ٣٩) «بعت امتى آخر مرة» */
+    if(/(بعت|بيع)\s*(امتي|امتى|اخر مرة|آخر مرة)/.test(q) || /(اخر|آخر)\s*(مره|مرة)\s*(بعت|بيع)/.test(q)){
+      var lastS = null;
+      (state.sales || []).forEach(function(x){
+        if(x.date && (!lastS || x.date > lastS.date)) lastS = x;
+      });
+      if(lastS) return "آخر بيع: " + (typeof fmtDate === "function" ? fmtDate(lastS.date) : lastS.date) +
+        " — " + (lastS.customerName || "عميل") + " (" + (lastS.service || "بيع") + ") " + money(lastS.amount) + ".";
+      return "مفيش بيع مسجل لسه.";
+    }
+
+    /* ٤٠) «أكتر حاجة بتاكل فلوس» */
+    if(/(بتاكل|بتاخد|بتمتص)\s*(مني)?\s*(فلوس|مصاريف)?/.test(q) || /(اكتر|أكتر|اكبر|أكبر)\s*(مصروف|بند)/.test(q)){
+      var byTitle40 = {};
+      (state.expenses || []).forEach(function(x){
+        var k = x.title || "مصروف";
+        byTitle40[k] = (byTitle40[k] || 0) + (+x.amount||0);
+      });
+      var keys40 = Object.keys(byTitle40);
+      if(!keys40.length) return "مفيش مصاريف مسجلة لسه.";
+      keys40.sort(function(a,b){ return byTitle40[b] - byTitle40[a]; });
+      var top40 = keys40[0];
+      return "أكتر حاجة بتاكل منك: " + top40 + " — " + money(byTitle40[top40]) +
+        (keys40.length > 1 ? " (بعدها " + keys40[1] + " بـ " + money(byTitle40[keys40[1]]) + ")" : "") + ".";
+    }
+
+    /* ٤١) «مين أقل عميل بيدفع» */
+    if(/(اقل|أقل)\s*عميل/.test(q)){
+      var min41 = null;
+      customers().forEach(function(c){
+        var billed = owedOf(c) + paidOf(c);
+        if(!min41 || billed < min41.v) min41 = { name:c.name, v:billed };
+      });
+      if(min41) return "أقل عميل: " + min41.name + " بإجمالي " + money(min41.v) + ".";
+    }
+
+    /* ٤٢) زيادة سعر مبلغ ثابت على منصة */
+    if(/(زودت|زوّدت|رفعت)\s*سعر/.test(q) && /(\d{2,5})\s*(جنيه)?/.test(q) && !/%|بالميه|بالمية/.test(q)){
+      var inc42 = parseInt((q.match(/(\d{2,5})(?!\d)/)||[])[1], 10);
+      var plat42 = "";
+      try{ plat42 = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      var aff42 = [], tot42 = 0;
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var pn42 = (typeof subPlatformName === "function") ? subPlatformName(x) : (x.platformName||"");
+        if(plat42 && norm(pn42).indexOf(norm(plat42)) < 0) return;
+        aff42.push({ pn:pn42, price:(+x.price||0) });
+        tot42 += inc42;
+      });
+      if(aff42.length){
+        return "لو زودت " + money(inc42) + (plat42 ? " على " + plat42 : "") + ": " +
+          aff42.length + " اشتراك هيتأثر، والدخل يزيد " + money(tot42) + " في الشهر (" + money(tot42*12) + " في السنة)." +
+          "\n" + aff42.slice(0,5).map(function(x){ return "• " + x.pn + ": " + money(x.price) + " → " + money(x.price + inc42); }).join("\n");
+      }
+      return "مفيش اشتراك شغال" + (plat42 ? " على " + plat42 : "") + " عشان أحسب الزيادة.";
+    }
+
+    /* ٤٣) اشتراك عميل معيّن: بكام وهيخلص امتى */
+    if(/الاشتراك/.test(q) && /(بكام|سعره|هيخلص|قريب)/.test(q)){
+      var who43 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who43 = c; });
+      if(who43){
+        var subs43 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === who43.id && String(x.status||"") !== "cancelled";
+        });
+        if(subs43.length){
+          var x43 = subs43[0];
+          return who43.name + ": " + ((typeof subPlatformName === "function" ? subPlatformName(x43) : "") || "اشتراك") +
+            " — " + money(x43.price) + " — ينتهي " + (typeof fmtDate === "function" ? fmtDate(x43.end) : x43.end) +
+            (owedOf(who43) > 0 ? " — فاضل عليه " + money(owedOf(who43)) : " — دافع ✅");
+        }
+        return who43.name + " معندوش اشتراك شغال" + (owedOf(who43) > 0 ? "، بس عليه " + money(owedOf(who43)) + " من مبيعات." : ".");
+      }
+    }
+
     /* ٣١) «ليا كام عند الناس» */
     if(/(ليا|عندي)\s*(كام|قد ايه|قدايه)?\s*(عند|على)\s*(الناس|العملاء|الزباين)/.test(q) ||
        /(فلوسي عند|اللي ليا عند)/.test(q)){
