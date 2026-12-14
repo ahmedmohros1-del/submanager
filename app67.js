@@ -164,6 +164,90 @@
       }
     }
 
+    /* ١ق) «ليه الربح قليل» — شرح بالأرقام مش تكرار */
+    if(/(ليه|لماذا|اشرحلي|اشرح لى)/.test(q) && /(الربح|المكسب|قليل|اقل|أقل)/.test(q)){
+      try{
+        var tQ = (typeof todayStr === "function") ? todayStr() : "";
+        var fQ = (typeof financeTotals === "function")
+          ? financeTotals({ from:tQ.slice(0,8)+"01", to:tQ, label:"الشهر" }) : null;
+        if(fQ){
+          var salesQ = +fQ.sales||0, costQ = (+fQ.expTotal||0) + (+fQ.costTotal||0);
+          var pctQ = salesQ ? Math.round(costQ / salesQ * 100) : 0;
+          var topQ = null;
+          (state.expenses || []).forEach(function(x){
+            if(!topQ || (+x.amount||0) > (+topQ.amount||0)) topQ = x;
+          });
+          return "الربح " + money(fQ.profit) + " من مبيعات " + money(salesQ) + "، يعني التكاليف والمصاريف واخدة " +
+            pctQ + "% من المبيعات (" + money(costQ) + ")." +
+            (topQ ? "\nأكبر بند مصاريف: " + (topQ.title || "مصروف") + " بـ " + money(topQ.amount) + "." : "") +
+            "\nلو عايز الربح يعلى: قلل أكبر بند مصاريف أو حصّل اللي عند العملاء (" + money(
+              (state.subscriptions||[]).reduce(function(a,x){ return a + Math.max(0,(+x.price||0)-(+x.paid||0)); },0) +
+              (state.sales||[]).reduce(function(a,x){ return a + Math.max(0,(+x.amount||0)-(+x.paid||0)); },0)
+            ) + ").";
+        }
+      }catch(e){}
+    }
+
+    /* ١ر) «مين مش هجددلهم / محتاج اقفلهم» + «بيجدد ولا بيسيبني» */
+    if(/(مش هجددلهم|مش هجدد|مش هيدفع|هيسيبني|بيسيبني|اقفلهم|اقفله|اسيبه)/.test(q)){
+      var tR2 = (typeof todayStr === "function") ? todayStr() : "";
+      var expR = (state.subscriptions || []).filter(function(x){
+        return String(x.status||"") !== "cancelled" && x.end && x.end < tR2;
+      });
+      if(/(بيجدد|بيسيبني|بيسيبوا)/.test(q)){
+        var actR = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+        var liveR = actR.filter(function(x){ return !x.end || x.end >= tR2; });
+        return "من " + actR.length + " اشتراك مسجل: " + liveR.length + " لسه شغال، و" +
+          expR.length + " خلص ومتجددش (دول اللي بيسيبوك).";
+      }
+      if(!expR.length) return "مفيش عميل محتاج تقفله — كل الاشتراكات لسه شغالة ✅";
+      return "دول خلصوا ومتجددوش، قرارهم عندك:\n" + expR.slice(0,8).map(function(x){
+        var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+        return "• " + ((c && c.name) || "عميل") + " — " +
+          ((typeof subPlatformName === "function" ? subPlatformName(x) : "") || "اشتراك") + " — خلص " +
+          (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+      }).join("\n") + "\nابدأ بالأقدم، وابعت تذكير قبل ما تلغي.";
+    }
+
+    /* ١ت) «اعمل ايه / اديني ٣ حاجات» — خطة من بياناته الحقيقية */
+    if(/(اعمل ايه|أعمل ايه|تعمل ايه|تنصحني|انصحني|خطه|خطة|حاجات اعملها|ابدأ منين|ابدأ بإيه)/.test(q)){
+      try{
+        var tP2 = (typeof todayStr === "function") ? todayStr() : "";
+        var owedP = {};
+        (state.subscriptions || []).forEach(function(x){
+          if(String(x.status||"") === "cancelled") return;
+          var r = Math.max(0, (+x.price||0) - (+x.paid||0));
+          if(r > 0){
+            var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+            var nm = (c && c.name) || "عميل";
+            owedP[nm] = (owedP[nm] || 0) + r;
+          }
+        });
+        (state.sales || []).forEach(function(x){
+          var r = Math.max(0, (+x.amount||0) - (+x.paid||0));
+          if(r > 0){ var nm2 = x.customerName || "عميل"; owedP[nm2] = (owedP[nm2] || 0) + r; }
+        });
+        var topOwed = Object.keys(owedP).map(function(k){ return { name:k, owed:owedP[k] }; })
+          .sort(function(a,b){ return b.owed - a.owed; })[0];
+        var dueP = (state.subscriptions || []).filter(function(x){
+          return String(x.status||"") !== "cancelled" && x.end && x.end < tP2;
+        }).sort(function(a,b){ return a.end < b.end ? -1 : 1; })[0];
+        var steps = [];
+        if(topOwed) steps.push("حصّل من " + topOwed.name + " (" + money(topOwed.owed) + ") — ده أكبر مبلغ عندك.");
+        if(dueP){
+          var cD = (customers() || []).filter(function(y){ return y.id === dueP.customerId; })[0];
+          steps.push("جدد أو اقفل اشتراك " + ((cD && cD.name) || "عميل") + " (" +
+            ((typeof subPlatformName === "function" ? subPlatformName(dueP) : "") || "اشتراك") + ") — خلص " +
+            (typeof fmtDate === "function" ? fmtDate(dueP.end) : dueP.end) + ".");
+        }
+        var topExpP = null;
+        (state.expenses || []).forEach(function(x){ if(!topExpP || (+x.amount||0) > (+topExpP.amount||0)) topExpP = x; });
+        if(topExpP) steps.push("راجع " + (topExpP.title || "مصروف") + " (" + money(topExpP.amount) + ") — أكبر بند مصاريف، شوف تقدر تقلله.");
+        if(steps.length < 3) steps.push("سجّل كل مصروف ودفعة النهاردة قبل ما تنام — الأرقام تفضل مظبوطة.");
+        return "الخطة بالترتيب:\n" + steps.slice(0,3).map(function(x,i){ return (i+1) + ") " + x; }).join("\n");
+      }catch(e){}
+    }
+
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
     if(/(ناقص|زائد|زايد|ضيف|طرح|يساوي|تساوي)/.test(q) && (q.match(/\d{1,7}/g)||[]).length >= 2 &&
        !/(مصروف|مصاريف|بيع|عميل|اشتراك|مبيعات)/.test(q)){
