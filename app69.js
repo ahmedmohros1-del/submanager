@@ -135,6 +135,66 @@
       }
     }
 
+    /* الأسعار كفاية ولا محتاج أرفع */
+    if(/(الاسعار|الأسعار|اسعاري|أسعاري)/.test(q) && /(كافي|كفايه|كفاية|ارفع|أرفع|محتاج)/.test(q)){
+      var rowsP = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var pr = (+x.price||0), co = (+x.cost||0);
+        if(pr <= 0) return;
+        var c0 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        rowsP.push({ n:(c0 && c0.name) || "عميل", p:pr, c:co, m:pr - co, pct: co ? Math.round(((pr - co) / pr) * 100) : 100 });
+      });
+      if(rowsP.length){
+        var weak = rowsP.filter(function(r){ return r.m <= 0 || r.pct < 30; });
+        var avgM = Math.round(rowsP.reduce(function(a,r){ return a + r.m; }, 0) / rowsP.length);
+        return "متوسط مكسبك من الاشتراك " + money(avgM) + " في الشهر.\n" +
+          (weak.length
+            ? "محتاج ترفع على: " + weak.map(function(r){ return r.n + " (" + money(r.p) + " − تكلفة " + money(r.c) + ")"; }).join("، ") + "."
+            : "كل الأسعار كويسة، مفيش عميل تحت ٣٠٪ هامش.");
+      }
+      return "مفيش اشتراكات مسجلة بأسعار أحسب عليها.";
+    }
+    /* مين محتاج متابعة الأسبوع ده */
+    if(/(متابع|محتاج متابعه|محتاج متابعة)/.test(q) && /(اسبوع|أسبوع|الاسبوع|الأسبوع)/.test(q)){
+      var fol = [];
+      customers().forEach(function(c){
+        if(owedOf(c) > 0) fol.push("• " + c.name + " — عليه " + money(owedOf(c)) + " محتاج تحصيل");
+      });
+      var t7 = (typeof todayStr === "function") ? todayStr() : "";
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled" || !x.end) return;
+        var d7 = (typeof diffDays === "function") ? diffDays(t7, x.end) : 99;
+        if(d7 <= 7){
+          var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+          fol.push("• " + ((cc && cc.name) || "عميل") + " — " + (x.platformName || "اشتراك") + " " +
+            (d7 < 0 ? "خلص من " + Math.abs(d7) + " يوم" : "باقي " + d7 + " يوم"));
+        }
+      });
+      return fol.length ? "محتاجين متابعة:\n" + fol.join("\n") : "مفيش حد محتاج متابعة الأسبوع ده ✅";
+    }
+    /* ملخص جاهز للإرسال */
+    if(/(اكتبلي|اكتب لي|جهزلي)\s*(ملخص|رساله|رسالة|تقرير)/.test(q) || (/ملخص/.test(q) && /(واتساب|ابعته|أبعته)/.test(q))){
+      var t8 = totals();
+      if(t8){
+        var top8 = customers().map(function(c){ return { n:c.name, b:billed(c) }; }).sort(function(a,b){ return b.b - a.b; })[0];
+        return "جاهز للنسخ:\n«ملخص الشغل — " + (typeof fmtDate === "function" ? fmtDate((typeof todayStr === "function" ? todayStr() : "")) : "") + "»\n" +
+          "• المبيعات: " + money(t8.sales) + "\n• المحصّل: " + money(t8.paid) + "\n• المصاريف: " + money(t8.expTotal) +
+          "\n• الربح: " + money(t8.profit) +
+          (top8 ? "\n• أكبر عميل: " + top8.n : "");
+      }
+    }
+    /* نصيب كل عميل من المصاريف */
+    if(/نصيب/.test(q) && /(مصاريف|مصروفات)/.test(q)){
+      var t9 = totals();
+      var nC9 = customers().length;
+      if(t9 && nC9){
+        var share = Math.round((+t9.expTotal||0) / nC9);
+        return "مصاريف الشهر " + money(t9.expTotal) + " على " + nC9 + " عميل = " + money(share) + " نصيب كل عميل.\n" +
+          customers().map(function(c){ return "• " + c.name + " — " + money(share) + " مصاريف، وبيدفع " + money(billed(c)); }).join("\n");
+      }
+    }
+
     /* تقرير الشهر: مبيعات، مصاريف، ربح، وأكبر عميل */
     if(/(تقرير|ملخص)/.test(q) && /(الشهر|شهر)/.test(q) && /(مبيعات|مصاريف|ربح)/.test(q)){
       var t4 = totals();
