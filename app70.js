@@ -14,6 +14,10 @@
   function money(n){ try{ return (typeof window.money === "function") ? window.money(n) : n + " جنيه"; }catch(e){ return n + " جنيه"; } }
   function customers(){ return (state && state.customers) ? state.customers : []; }
   function today(){ try{ return todayStr(); }catch(e){ return new Date().toISOString().slice(0,10); } }
+  function ymd(d){
+    var m = d.getMonth() + 1, dd = d.getDate();
+    return d.getFullYear() + "-" + ("0" + m).slice(-2) + "-" + ("0" + dd).slice(-2);
+  }
   function fmtD(d){ try{ return (typeof fmtDate === "function") ? fmtDate(d) : d; }catch(e){ return d; } }
   function findCust(t){
     var hit = null;
@@ -62,6 +66,74 @@
             "قولي: «دفعة على البيع " + money(saleRem) + "» للباقي، وأنا أسجل الاشتراك لوحده.";
         }
       }
+    }
+    /* تحقق من كلام العميل: «بيقولي انه دفع ٣٠٠ امبارح» */
+    var claimM = q.match(/(?:بيقولي|بيقول|قالي|قالى|بيقلي|بيقولى)\s*(?:انه|إنه|ان|أن)\s*دفع(?!ت)\s*(\d{1,6})/);
+    if(claimM && /(بص|اتأكد|اتاكد|صح|راجع|كده)/.test(q)){
+      var cCl = null;
+      customers().forEach(function(c){ if(!cCl && q.indexOf(norm(c.name)) >= 0) cCl = c; });
+      if(cCl){
+        var pdCl = paidOf(cCl), owCl = owedOf(cCl);
+        var yD = ""; try{ var dY2 = new Date(today() + "T00:00:00"); dY2.setDate(dY2.getDate()-1); yD = ymd(dY2); }catch(e){}
+        var paidY = 0;
+        (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(cCl.name) && String(x.date||"") === yD) paidY += (+x.paid||0); });
+        (state.subscriptions || []).forEach(function(x){
+          if(x.customerId !== cCl.id) return;
+          (x.history || []).forEach(function(h){ if(String(h.date||"") === yD) paidY += (+h.paid||0); });
+        });
+        return "اللي مسجل عندي: " + cCl.name + " دفع " + money(pdCl) + " إجمالي، وفاضل " + money(owCl) +
+          ". امبارح (" + fmtD(yD) + ") مسجل " + money(paidY) + ".\n" +
+          (paidY >= (+claimM[1]||0) ? "كلامه مطابق للمسجل ✅" : "كلامه مش مطابق — اللي مسجل امبارح " + money(paidY) + " بس، فمتسجلش دفعة على كلامه قبل ما تتأكد.");
+      }
+    }
+    /* لو خالد دفع X بكره */
+    var projPay = q.match(/لو\s*([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})/);
+    if(projPay && /(بكره|بكرة|الشهر الجاي|الشهر القادم|هيبقي|هيبقى)/.test(q)){
+      var cPp = findCust(projPay[1]);
+      if(cPp){
+        var owPp = owedOf(cPp), amtPp = parseInt(projPay[2], 10);
+        var after = Math.max(0, owPp - amtPp);
+        return "لو " + cPp.name + " دفع " + money(amtPp) + ": كان عليه " + money(owPp) + "، ويبقى فاضل " + money(after) +
+          (after === 0 ? " — يبقى دافع كل حاجة ✅" : "") + ".";
+      }
+    }
+    /* الاشتراكات اللي بتخسر فيها */
+    if(/(الاشتراكات|اشتراكات)\s*(اللي|الي)\s*(بتخسر|خسران|مش مكسباني|بتبقى خسارة)/.test(q) || /(بتخسر)\s*(فيها|فيهم)/.test(q)){
+      var loss = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var ccL = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        var margin = (+x.price||0) - (+x.cost||0);
+        if(margin < 0 || (+x.paid||0) < (+x.price||0)) loss.push({ n:(ccL && ccL.name) || "عميل", p:platOf(x), m:margin, left:Math.max(0, (+x.price||0) - (+x.paid||0)) });
+      });
+      if(!loss.length) return "مفيش اشتراك خسران دلوقتي — كل الاشتراكات الشغالة بتكسب ✅";
+      return "اشتراكات محتاجة مراجعة (" + loss.length + "):\n" + loss.map(function(x){
+        return "• " + x.n + " — " + x.p + " — مكسب " + money(x.m) + (x.left > 0 ? "، ولسه فاضل " + money(x.left) : "");
+      }).join("\n");
+    }
+    /* حساباتي في سطرين */
+    if(/(حساباتي|ارقامي|أرقامي|ملخص سريع|صوره سريعة|صورة سريعة)/.test(q) && /(كلها|سطر|بسرعة|سريع)/.test(q)){
+      var tQ = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      var owQ = 0; customers().forEach(function(c){ owQ += owedOf(c); });
+      if(tQ) return "السطر الأول: مبيعات " + money(tQ.sales) + " — محصّل " + money(tQ.paid) + " — مصاريف " + money(tQ.expTotal) + " — ربح " + money(tQ.profit) + ".\n" +
+        "السطر التاني: " + customers().length + " عميل، ولسه عندهم " + money(owQ) + ".";
+    }
+    /* قايمة قبل السفر */
+    if(/(هسافر|مسافر|سفر)/.test(q) && /(قايم|قائم|ليست|اعمللي|باللي)/.test(q)){
+      var owedT = customers().map(function(c){ return { n:c.name, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; }).sort(function(a,b){ return b.o - a.o; });
+      var dueT = (state.subscriptions || []).filter(function(x){
+        if(String(x.status||"") === "cancelled") return false;
+        var d = 999; try{ d = Math.round((new Date(x.end + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000); }catch(e){}
+        return d <= 10;
+      }).map(function(x){
+        var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        return ((cc && cc.name) || "عميل") + " — " + platOf(x);
+      });
+      var lines = [];
+      if(owedT.length) lines.push("حصّل قبل السفر: " + owedT.map(function(x){ return x.n + " (" + money(x.o) + ")"; }).join("، "));
+      if(dueT.length) lines.push("هيخلص خلال ١٠ يوم: " + dueT.join("، "));
+      lines.push("قول لأي عميل جديد إنك مسافر وامتى ترجع، وسجّل أي مصاريف سفر أول ما ترجع.");
+      return "قايمة قبل السفر:\n" + lines.map(function(l, i){ return (i+1) + ") " + l; }).join("\n");
     }
     /* مصاريف الشهر بالبند */
     if(/(مصاريف|مصروفات)/.test(q) && /(بند|بنود|بالبند|على ايه|علي ايه|تفصيل|كل بند)/.test(q)){
@@ -138,9 +210,9 @@
     if(/(الشهر اللي فات|الشهر الماضي|الشهر اللي عدى|الشهر اللي مضى)/.test(q) && /(عملت|كسبت|مبيعات|دخل|ربح|كام)/.test(q)){
       var d = new Date(today() + "T00:00:00");
       d.setDate(1); d.setMonth(d.getMonth() - 1);
-      var from = d.toISOString().slice(0,10);
+      var from = ymd(d);
       var d2 = new Date(from + "T00:00:00"); d2.setMonth(d2.getMonth() + 1); d2.setDate(0);
-      var to = d2.toISOString().slice(0,10);
+      var to = ymd(d2);
       var tP = totalsFor(from, to, "الشهر اللي فات");
       if(tP) return "الشهر اللي فات: مبيعات " + money(tP.sales) + "، اتحصّل " + money(tP.paid) + "، مصاريف " + money(tP.expTotal) + "، الربح " + money(tP.profit) + ".";
     }
