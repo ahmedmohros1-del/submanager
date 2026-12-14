@@ -33,6 +33,8 @@
     });
     return t;
   }
+  /* «امبارح» بس — «امسح» مش امبارح */
+  function YEST(x){ return /امبارح/.test(x) || /(^|[\s،])امس(?=[\s؟،.!]|$)/.test(x); }
   function finTotals(){
     try{
       var t = (typeof todayStr === "function") ? todayStr() : "";
@@ -46,11 +48,11 @@
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
     /* ٠٠) مصروف بتاريخ قديم: «سجل مصروف ٥٠ نت امبارح» */
-    if(/(سجل|ضيف|اضف|أضف)/.test(q) && /(امبارح|أمس|امس)/.test(q) && /\d/.test(q)){
+    if(/(سجل|ضيف|اضف|أضف)/.test(q) && YEST(q) && /\d/.test(q)){
       var mB = q.match(/(\d{1,6})(?!\d)\s*(.*)$/);
       if(mB){
         var amtB = parseInt(mB[1], 10);
-        var ttlB = (mB[2] || "").replace(/(امبارح|أمس|امس)/g, " ").split(/\s+/).filter(function(w){
+        var ttlB = (mB[2] || "").replace(/امبارح|(?:^|\s)امس(?=\s|$)/g, " ").split(/\s+/).filter(function(w){
           return w && !/^(و|كمان|سجل|سجللي|مصروف)$/.test(w);
         }).join(" ").trim();
         var canonB = "";
@@ -75,7 +77,7 @@
     }
 
     /* ٠١) «امبارح بعت ايه» */
-    if(/(امبارح|أمس|امس)/.test(q) && /(بعت|مبيعات|بيع|دخل)/.test(q)){
+    if(YEST(q) && /(بعت|مبيعات|بيع|دخل)/.test(q)){
       var y = (typeof addDays === "function" && typeof todayStr === "function") ? addDays(todayStr(), -1) : null;
       if(y){
         var ySales = (state.sales || []).filter(function(x){ return x.date === y; });
