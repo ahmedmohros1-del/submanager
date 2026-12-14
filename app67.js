@@ -60,6 +60,94 @@
   function answer(text){
     var q = expandNums(norm(text).replace(/\s+/g," ").trim());
     if(!q) return "";
+    /* ١ب١) أسئلة عن عميل بالوصف */
+    (function(){
+      /* قائمة العملاء اللي عليهم باقي / مش دافعين / من غير اشتراك / أغلى عميل */
+      function owedOf(c){
+        var t = 0;
+        (state.subscriptions || []).forEach(function(x){
+          if(x.customerId === c.id && String(x.status||"") !== "cancelled")
+            t += Math.max(0, (+x.price||0) - (+x.paid||0));
+        });
+        (state.sales || []).forEach(function(x){
+          if(norm(x.customerName || "") === norm(c.name)) t += Math.max(0, (+x.amount||0) - (+x.paid||0));
+        });
+        return t;
+      }
+      function paidOf(c){
+        var t = 0;
+        (state.subscriptions || []).forEach(function(x){
+          if(x.customerId === c.id && String(x.status||"") !== "cancelled") t += (+x.paid||0);
+        });
+        (state.sales || []).forEach(function(x){
+          if(norm(x.customerName || "") === norm(c.name)) t += (+x.paid||0);
+        });
+        return t;
+      }
+      function billedOf(c){ return owedOf(c) + paidOf(c); }
+      if(!/(مين|قوليلي|اسمه|أسماء|اسماء|هما)/.test(q)) return "";
+
+      /* «العميل اللي دفع ٣٠٠ مين» */
+      var pm = q.match(/دفع\s*(\d{1,6})(?!\d)/);
+      if(pm && /مين/.test(q)){
+        var want = parseInt(pm[1], 10);
+        var hitsP = (customers() || []).filter(function(c){ return Math.abs(paidOf(c) - want) < 1; });
+        if(hitsP.length) return "اللي دفع " + money(want) + ": " + hitsP.map(function(c){ return c.name; }).join("، ") + ".";
+        return "مفيش عميل دفع " + money(want) + " بالظبط.";
+      }
+
+      /* «أغلى عميل عندي» */
+      if(/(اغلي|أغلى|اعلى|أعلى|اكبر|أكبر)\s*عميل/.test(q)){
+        var best = null;
+        (customers() || []).forEach(function(c){
+          var v = billedOf(c);
+          if(!best || v > best.v) best = { c:c, v:v };
+        });
+        if(best) return "أغلى عميل عندك: " + best.c.name + " بإجمالي " + money(best.v) +
+          "، وفاضل عليه " + money(owedOf(best.c)) + ".";
+        return "مفيش عملاء لسه.";
+      }
+
+      /* «اللي معندوش اشتراك» */
+      if(/(معندوش اشتراك|مفيش عنده اشتراك|من غير اشتراك|مش مشترك)/.test(q)){
+        var noSub = (customers() || []).filter(function(c){
+          return !(state.subscriptions || []).some(function(x){
+            return x.customerId === c.id && String(x.status||"") !== "cancelled";
+          });
+        });
+        if(!noSub.length) return "كل العملاء عندهم اشتراكات ✅";
+        return "من غير اشتراك (" + noSub.length + "):\n" + noSub.map(function(c){
+          var ow = owedOf(c);
+          return "• " + c.name + (ow > 0 ? " — عليه " + money(ow) + " من مبيعات" : "");
+        }).join("\n");
+      }
+
+      /* «اللي اشتراكه شغال بس مش دافع كامل» / «اللي مش دافع خالص» */
+      if(/(مش دافع|مدفعش|لسه مدفع|مش دفع|مش دافع كامل|مش دافعين)/.test(q)){
+        var partial = [], nonePaid = [];
+        (customers() || []).forEach(function(c){
+          var ow = owedOf(c), pd = paidOf(c);
+          if(ow <= 0) return;
+          if(pd <= 0) nonePaid.push({ name:c.name, owed:ow });
+          else partial.push({ name:c.name, owed:ow, paid:pd });
+        });
+        if(/خالص|تماماً|ابدا|أبدا/.test(q)){
+          if(!nonePaid.length) return "مفيش حد مش دافع خالص — كل اللي عليهم فلوس دفعوا جزء.";
+          return "مش دافع خالص (" + nonePaid.length + "):\n" +
+            nonePaid.map(function(x){ return "• " + x.name + " — " + money(x.owed); }).join("\n");
+        }
+        var outP = [];
+        if(partial.length) outP.push("دفعوا جزء (" + partial.length + "):\n" + partial.map(function(x){
+          return "• " + x.name + " — فاضل " + money(x.owed) + " (دفع " + money(x.paid) + ")";
+        }).join("\n"));
+        if(nonePaid.length) outP.push("مش دفعوا خالص (" + nonePaid.length + "):\n" + nonePaid.map(function(x){
+          return "• " + x.name + " — " + money(x.owed);
+        }).join("\n"));
+        return outP.length ? outP.join("\n") : "مفيش حد عليه باقي ✅";
+      }
+      return "";
+    })();
+
 
     /* ١) تحية أو شكر أو تأكيد قصير */
     if(/^(السلام عليكم|سلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|اهلا|أهلا|هاي|هلا)(\s|$)/.test(q) ||
@@ -615,7 +703,9 @@
        !/(^|\s)(بيع|مصروف)(\s|$)/.test(q) &&
        (/(صح|لسه)/.test(q) || (/ولا/.test(q) && (q.match(/\d{1,6}/g)||[]).length >= 2) ||
         !/دفع\s*\d{1,6}|\d{1,6}\s*(جنيه)?\s*دفع/.test(q)) &&
-       !/(هيخلص|هتخلص|خلص|امتي|امتى|جدد|هيكلفني|تكلفني|يكلفني)/.test(q)){
+       !/(هيخلص|هتخلص|خلص|امتي|امتى|جدد|هيكلفني|تكلفني|يكلفني)/.test(q) &&
+       /* «خالد دفع ٢٠٠ امبارح على شاهد والباقي عليه ٤٠٠ صح؟» = تسجيل دفعة مش سؤال تأكيد */
+       !/(دفع|دفعت|سدد|استلمت)\s*\d{1,6}\s*(جنيه|جنية)?\s*(امبارح|النهارده|النهاردة|اليوم|على|فى|في)/.test(q)){
       var custS = null;
       var qf = fuzzy(q);
       (customers() || []).some(function(c){
