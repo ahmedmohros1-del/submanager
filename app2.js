@@ -357,6 +357,77 @@ function aiGuardReply(placeholder){
     var norm = function(t){ return String(t || "").replace(/\s+/g, " ").trim(); };
     var cur = norm(placeholder.text);
     if(!cur) return "";
+    /* ٠أ) المال والحقيقة: لو الرسالة أمر إضافة/دفع والموديل رد بكلام من غير
+       [[ACTION]] — خصوصاً كلام فيه أرقام فلوس أو «دافع كل حاجة» — الرد مرفوض.
+       بنعيد التوليد مرة بتنبيه صريح، وبعدها نسأل سؤال واحد قصير. */
+    if(window.SM_DEVICE_OFF && typeof aiBundleKind === "function"){
+      var kindG = "chat";
+      try{ kindG = aiBundleKind(typeof aiQuestionText === "function" ? aiQuestionText() : ""); }catch(e){ kindG = "chat"; }
+      var moneyClaim = /(جنيه|ج\.م|ريال|دينار|دولار)/.test(cur) ||
+        /(دافع كل حاجة|مفيش عليه|مفيش عليها|عليه باقي|عليها باقي|الباقي|رصيد)/.test(cur);
+      var hasActionG = /\[\[ACTION\]\]/.test(String(placeholder.text || ""));
+      if(kindG === "command" && !hasActionG){
+        if(!placeholder.__forcedAction){
+          placeholder.__forcedAction = true;
+          /* شيل بطاقات المحاولة اللي اترفضت قبل إعادة التوليد */
+          try{
+            var keepN = (typeof window.__smCardsAtTurnStart === "number") ? window.__smCardsAtTurnStart : 0;
+            var seenN = 0;
+            chatMessages = chatMessages.filter(function(m){
+              if(!m || !m.action) return true;
+              seenN++;
+              return seenN <= keepN;
+            });
+          }catch(e){}
+          aiRepeatNudge = "الرسالة دي أمر تنفيذ (إضافة أو دفع). ممنوع ترد بكلام عادي أو أرقام فلوس. " +
+            "طلّع كتلة [[ACTION]] بالحقول اللي في الرسالة (اسم ورقم ومنصة ومدة ومدفوع) وبعدها اسأل سؤال واحد قصير عن الحقل الناقص بس.";
+          placeholder.text = "بيفكر…";
+          placeholder.thinking = true;
+          var fbA = placeholder.__fallback;
+          if(typeof fbA === "function"){
+            setTimeout(function(){ aiRepeatNudge = ""; try{ askAi(placeholder, fbA); }catch(e){ finishAiReply(placeholder, null); } }, 0);
+            return "regen";
+          }
+        }
+        /* محاولة تانية فشلت: سؤال واحد قصير بدل أي كلام عن فلوس */
+        placeholder.text = "عايز أضيف العميل والاشتراك؟ ابعتلي السعر الإجمالي وأنا أجهّز البطاقة.";
+        return "";
+      }
+      if(kindG === "command" && hasActionG && moneyClaim && !/\[\[ACTION\]\]/.test(cur)){
+        /* الكتلة موجودة والكلام حوالينها: نشيل أي كلام فيه فلوس، البطاقة بتوضح الأرقام */
+        placeholder.text = String(placeholder.text || "").replace(/[^\n]*?(جنيه|الباقي|مفيش عليه|دافع كل حاجة)[^\n]*/g, "").replace(/\n{2,}/g, "\n").trim() || "";
+      }
+    }
+    /* ٠) رد بيسأل عن حقل المستخدم قاله في نفس الرسالة: مرفوض (قرار أحمد).
+       بنعيد التوليد مرة واحدة بتنبيه إن الحقول موجودة، مش بنجاوب من الجهاز. */
+    if(window.SM_DEVICE_OFF && !placeholder.__reasked && /[?؟]/.test(cur)){
+      var lastUserG = "";
+      for(var gi = chatMessages.length - 1; gi >= 0; gi--){
+        var gm = chatMessages[gi];
+        if(gm && gm.who === "user" && !gm.thinking){ lastUserG = gm.text || ""; break; }
+      }
+      var unG = normalizeChatText(lastUserG);
+      var asksPhoneG = /(رقم|واتساب|موبايل)/.test(cur);
+      var asksNameG = /(اسمه|الاسم|اسم العميل)/.test(cur);
+      var asksPlatG = /(منصه|منصة|اشتراك ايه|منصة ايه)/.test(normalizeChatText(cur));
+      var violG = false;
+      if(asksPhoneG && /\d{9,}/.test(unG)) violG = true;
+      if(asksNameG && unG.split(/\s+/).length >= 4) violG = true;
+      if(asksPlatG && /(نتفلكس|نيتفلكس|سبوتيفاي|سبوتفاي|سوبتيفاي|شاهد|يوتيوب|انغامي|تود|netflix|spotify)/.test(unG)) violG = true;
+      if(violG && typeof placeholder.__fallback === "function"){
+        placeholder.__reasked = true;
+        aiRepeatNudge = "رسالة المستخدم فيها الحقول دي بالفعل: استخرجها كلها من نفس الرسالة ومتسألش عن أي حقل موجود فيها. " +
+          "طلّع كتلة add_customer وبعدها add_subscription بالسعر null والمدفوع اللي قاله، وبعدهم اسأل عن السعر الإجمالي بس.";
+        placeholder.text = "بيفكر…";
+        placeholder.thinking = true;
+        var fbG = placeholder.__fallback;
+        setTimeout(function(){
+          aiRepeatNudge = "";
+          try{ askAi(placeholder, fbG); }catch(e){ finishAiReply(placeholder, null); }
+        }, 0);
+        return "regen";
+      }
+    }
     /* ١) رد مطابق لواحد من آخر تلات ردود: مبيتعرضش */
     if(aiRepeatedReply(cur)){
       var lastUser = "";
