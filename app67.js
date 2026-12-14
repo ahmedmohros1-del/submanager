@@ -116,7 +116,7 @@
     }
 
     /* ٣) نفي: «كام عميل مش هيخلص بكره» */
-    if(/(مش|مش هيخلص|مش هتخلص|لا)/.test(q) && /(هيخلص|هتخلص|ينتهي|تنتهي)/.test(q) &&
+    if(/(^|\s)(مش|لا|مش هيخلص|مش هتخلص)(\s|$)/.test(q) && /(هيخلص|هتخلص|ينتهي|تنتهي)/.test(q) &&
        /(بكره|بكرة|النهارده|النهاردة|الاسبوع|الشهر|خلال)/.test(q)){
       var rng = null;
       try{ rng = (typeof parseChatDate === "function") ? parseChatDate(q) : null; }catch(e){}
@@ -126,6 +126,27 @@
         var outside = all.length - inside.length;
         return "اللي ميعادهم مش " + rng.label + ": " + outside + " اشتراك (من إجمالي " + all.length + ").";
       }
+    }
+
+    /* ١هـ) «الاشتراكات اللي هتخلص الأسبوع الجاي»: قائمة بالفترة الجاية */
+    if(/(هتخلص|هيخلص|هينتهي|تنتهي|ينتهي)/.test(q) &&
+       /(الاسبوع|اسبوع|الشهر|شهر|الجاي|بكره|بكرة|قريب|خلال|الايام)/.test(q) &&
+       !/(^|\s)(مش|لا)(\s|$)/.test(q)){
+      try{
+        var rngF = (typeof parseChatDate === "function") ? parseChatDate(q) : null;
+        if(rngF && !rngF.invalid && rngF.from && rngF.to){
+          var listF = (state.subscriptions || []).filter(function(x){
+            return x && x.end && String(x.status || "") !== "cancelled" && x.end >= rngF.from && x.end <= rngF.to;
+          }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+          if(!listF.length) return "مفيش اشتراك هيخلص " + rngF.label + ".";
+          return "هيخلص " + rngF.label + " (" + listF.length + "):\n" + listF.slice(0, 10).map(function(x){
+            var c = (customers() || []).filter(function(y){ return y.id === x.customerId; })[0];
+            var plat = (typeof subPlatformName === "function") ? subPlatformName(x) : (x.platformName || "");
+            return "• " + ((c && c.name) || "عميل") + " — " + (plat || "اشتراك") + " — " +
+              (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+          }).join("\n");
+        }
+      }catch(e){}
     }
 
     /* ٢) سؤال انتهاء باسم عميل مش موجود */
@@ -335,6 +356,20 @@
           var pr = +pl0.price || 0, cs = +pl0.cost || 0;
           return "لو ضفت عميل على " + platX + ": الباقة " + (pl0.name || "") + " بسعر " + money(pr) +
             " وتكلفتها عليك " + money(cs) + "، يعني مكسبك " + money(pr - cs) + " للعميل.";
+        }
+        /* مفيش باقة مسجلة، بس السعر في الرسالة: بنحسب على السعر ده */
+        var numsX = q.match(/\d{1,6}/g) || [];
+        var priceX = numsX.length ? parseInt(numsX[numsX.length - 1], 10) : null;
+        if(priceX){
+          var costX = 0, costKnown = false;
+          (state.accounts || []).forEach(function(ac){
+            if(norm(ac.platformName || "") === norm(platX) && ac.renewalCost != null){
+              costX += +ac.renewalCost || 0; costKnown = true;
+            }
+          });
+          return "لو زودت عميل على " + platX + " بـ " + money(priceX) + " في الشهر: " +
+            (costKnown ? "تكلفتها عليك " + money(costX) + "، فمكسبك " + money(priceX - costX) + " للعميل في الشهر."
+                       : "مفيش تكلفة مسجلة للمنصة دي، فمكسبك " + money(priceX) + " في الشهر لحد ما تسجل تكلفتها.");
         }
         return "مفيش باقة مسجلة لـ " + platX + " لسه — ضيفها من الإعدادات وأنا أحسبها.";
       }
