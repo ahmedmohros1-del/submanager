@@ -47,6 +47,26 @@
   function answer(text){
     var q = norm(text).replace(/\s+/g, " ").trim();
     if(!q) return "";
+    /* حشو في أول الكلام: «طب خالد دفع كام» = «خالد دفع كام» */
+    q = q.replace(/^(طب|طيب|تمام|ماشي|بص|يعني|وبعدين|كمان|خلاص|اه|آه)\s+/, "");
+    /* «[حشو] خالد دفع كام» — بعد شيل الحشو */
+    var dm68 = q.match(/^(?:العميل|العميله|الاستاذ|المهندس|مدام|مستر)?\s*([\u0600-\u06FF\w]{2,20}(?:\s+[\u0600-\u06FF\w]{2,20}){0,2})\s+دفع\s+(كام|قد ايه|قدايه|اد ايه)/);
+    if(dm68){
+      var w68 = norm(dm68[1]).split(" ");
+      var c68 = null;
+      for(var wi68 = w68.length; wi68 >= 1 && !c68; wi68--){
+        var try68 = w68.slice(0, wi68).join(" ");
+        c68 = customers().filter(function(c){
+          return norm(c.name) === try68 || norm(c.name).indexOf(try68) === 0;
+        })[0];
+      }
+      if(c68){
+        var pd68 = paidOf(c68), ow68 = owedOf(c68);
+        return c68.name + " دفع " + money(pd68) + " من " + money(pd68 + ow68) +
+          (ow68 > 0 ? "، وفاضل عليه " + money(ow68) + "." : " — دافع كل حاجة ✅");
+      }
+    }
+
     /* ٠٠) مصروف بتاريخ قديم: «سجل مصروف ٥٠ نت امبارح» */
     if(/(سجل|ضيف|اضف|أضف)/.test(q) && YEST(q) && /\d/.test(q)){
       var mB = q.match(/(\d{1,6})(?!\d)\s*(.*)$/);
