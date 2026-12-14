@@ -374,6 +374,82 @@
       }).join("\n") + "\nابدأ بالأكبر.";
     }
 
+    /* ١أ٢) «افترض إني زودت شهر» — تاريخ متوقّع */
+    if(/(افترض|لو)\s*(اني|أني|انى)?\s*(زودت|جددت|مددت)/.test(q) && /(شهر|شهرين|سنه|سنة|اسبوع)/.test(q)){
+      var custZ = null;
+      (customers() || []).some(function(c){ if(q.indexOf(norm(c.name)) >= 0){ custZ = c; return true; } return false; });
+      var addM = /(شهرين)/.test(q) ? 60 : (/(سنه|سنة)/.test(q) ? 365 : (/(اسبوع)/.test(q) ? 7 : 30));
+      if(custZ){
+        var subZ = (state.subscriptions || []).filter(function(x){
+          return x.customerId === custZ.id && String(x.status||"") !== "cancelled";
+        })[0];
+        if(subZ && subZ.end && typeof addDays === "function"){
+          var newEnd = addDays(subZ.end, addM);
+          return "لو زوّدت " + custZ.name + " " + (addM === 60 ? "شهرين" : (addM === 365 ? "سنة" : (addM === 7 ? "أسبوع" : "شهر"))) +
+            ": الاشتراك (كان خلص " + (typeof fmtDate === "function" ? fmtDate(subZ.end) : subZ.end) + ") هيبقى يخلص " +
+            (typeof fmtDate === "function" ? fmtDate(newEnd) : newEnd) + ".";
+        }
+      }
+    }
+
+    /* ١أ٣) «خالد ومحمود نفس الرقم؟» */
+    if(/(نفس الرقم|نفس رقم|نفس التليفون|نفس الموبايل)/.test(q)){
+      var foundZ = [];
+      (customers() || []).forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) foundZ.push(c); });
+      if(foundZ.length >= 2){
+        var aZ = foundZ[0], bZ = foundZ[1];
+        var sameZ = String(aZ.phone || "") === String(bZ.phone || "") && aZ.phone;
+        return (sameZ ? "أيوه، " : "لأ، ") + aZ.name + " رقمه " + (aZ.phone || "مش مسجل") +
+          " و" + bZ.name + " رقمه " + (bZ.phone || "مش مسجل") + ".";
+      }
+    }
+
+    /* ١أ٤) «وكمان ٥٠ مواصلات» بعد مصروف — مصروف إضافي */
+    if(/^(و\s*)?(كمان|وكمان)\s*\d{1,6}\s*[\u0600-\u06FF]/.test(q)){
+      var mE2 = q.match(/(\d{1,6})\s*([\u0600-\u06FF\s]{2,25})$/);
+      if(mE2){
+        var amtE2 = parseInt(mE2[1], 10);
+        var titleE2 = mE2[2].split(/\s+/).filter(function(w){
+          return w && !/^(و|كمان|سجل|سجللي|وكمان)$/.test(w);
+        }).join(" ").trim();
+        var canonE2 = "";
+        try{ canonE2 = (typeof aiMatchService === "function") ? aiMatchService(titleE2) : ""; }catch(e){}
+        comboActions = [{ type:"add_expense", title: canonE2 || titleE2 || "مصروف", amount: amtE2 }];
+        return "هسجل مصروف «" + (canonE2 || titleE2 || "مصروف") + "» " + money(amtE2) + ".\nأكد تحت وأنا أسجله.";
+      }
+    }
+
+    /* ١أ٥) «كام عميل دفع وكام لسه» */
+    if(/(كام|كم)\s*(عميل|واحد)\s*(دفع|مدفع|سدد)/.test(q) && /(لسه|لسا|مش دفع|مدفعش)/.test(q)){
+      var paidC = 0, unpaidC = 0;
+      (customers() || []).forEach(function(c){
+        var subsP2 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === c.id && String(x.status||"") !== "cancelled";
+        });
+        var owedP2 = subsP2.reduce(function(a,x){ return a + Math.max(0, (+x.price||0)-(+x.paid||0)); }, 0);
+        (state.sales || []).forEach(function(x){
+          if(norm(x.customerName || "") === norm(c.name)) owedP2 += Math.max(0, (+x.amount||0)-(+x.paid||0));
+        });
+        if(owedP2 > 0) unpaidC++; else paidC++;
+      });
+      return "دفعوا كامل: " + paidC + " عميل. لسه عليهم: " + unpaidC + " عميل.";
+    }
+
+    /* ١أ٦) «كسبت ولا خسرت» — حكم صريح */
+    if(/(كسبت|كسبان|خسرت|خسران)/.test(q) && /(^|\s)(ولا|ام|أم)(\s|$)|مش عارف|مش متأكد/.test(q)){
+      try{
+        var tV = (typeof todayStr === "function") ? todayStr() : "";
+        var fV = (typeof financeTotals === "function")
+          ? financeTotals({ from:tV.slice(0,8)+"01", to:tV, label:"الشهر" }) : null;
+        if(fV){
+          var pV = +fV.profit || 0;
+          return (pV >= 0 ? "كسبت " : "خسرت ") + money(Math.abs(pV)) + " الشهر ده." +
+            "\nمبيعات " + money(fV.sales) + " − مصروفات " + money(fV.expTotal) +
+            " − تكلفة اشتراكات " + money(fV.costTotal) + " = " + money(pV) + ".";
+        }
+      }catch(e){}
+    }
+
     /* ١ح) حساب بسيط بالكلام: «١٥٠٠ ناقص ٩٠٠ زائد ١٥٠» */
     if(/(ناقص|زائد|زايد|ضيف|طرح|يساوي|تساوي)/.test(q) && (q.match(/\d{1,7}/g)||[]).length >= 2 &&
        !/(مصروف|مصاريف|بيع|عميل|اشتراك|مبيعات)/.test(q)){
