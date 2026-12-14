@@ -64,6 +64,16 @@
       }
     }
 
+    /* ٤٧) «النهاردة ولا امبارح أكتر» */
+    if(/(النهارده|النهاردة|اليوم)\s*(ولا|و)\s*(امبارح|أمس)/.test(q) && /(اكتر|أكتر)/.test(q)){
+      var t47 = (typeof todayStr === "function") ? todayStr() : "";
+      var y47 = (typeof addDays === "function") ? addDays(t47, -1) : t47;
+      function sumDay(d){ var t2 = 0; (state.sales || []).forEach(function(x){ if(x.date === d) t2 += (+x.amount||0); }); return t2; }
+      var td47 = sumDay(t47), yd47 = sumDay(y47);
+      return "النهاردة " + money(td47) + "، وامبارح " + money(yd47) + " — " +
+        (td47 === yd47 ? "زي بعض." : (td47 > yd47 ? "النهاردة أكتر بـ " + money(td47 - yd47) : "امبارح أكتر بـ " + money(yd47 - td47)));
+    }
+
     /* ٠١) «امبارح بعت ايه» */
     if(/(امبارح|أمس|امس)/.test(q) && /(بعت|مبيعات|بيع|دخل)/.test(q)){
       var y = (typeof addDays === "function" && typeof todayStr === "function") ? addDays(todayStr(), -1) : null;
@@ -255,6 +265,68 @@
       if(oldest) return "أقدم عميل عندك: " + oldest.c.name + " (من " +
         (typeof fmtDate === "function" ? fmtDate(oldest.date) : oldest.date) + ").";
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
+    }
+
+    /* ٤٤) نفي: «مش عايز أعرف المبيعات، المصاريف بس» */
+    if(/(مش|ماب|ما)\s*(عايز|عاوز|محتاج)/.test(q) && /(مصاريف|مصروف)/.test(q)){
+      var f44 = finTotals();
+      if(f44 && f44.month)
+        return "المصاريف بس: " + money(f44.month.expTotal) + " مصروفات + " +
+          money(f44.month.costTotal) + " تكلفة اشتراكات = " + money((+f44.month.expTotal||0)+(+f44.month.costTotal||0)) + ".";
+    }
+
+    /* ٤٥) «مين عليه أكتر من X» */
+    if(/(اكتر|أكتر|فوق|اكثر)\s*من\s*(\d{2,6})/.test(q)){
+      var lim45 = parseInt((q.match(/(?:اكتر|أكتر|فوق|اكثر)\s*من\s*(\d{2,6})/)||[])[1], 10);
+      var hits45 = [];
+      customers().forEach(function(c){
+        var ow = owedOf(c);
+        if(ow > lim45) hits45.push({ name:c.name, owed:ow });
+      });
+      if(!hits45.length) return "مفيش حد عليه أكتر من " + money(lim45) + ".";
+      return "اللي عليهم أكتر من " + money(lim45) + " (" + hits45.length + "):\n" +
+        hits45.map(function(x){ return "• " + x.name + " — " + money(x.owed); }).join("\n");
+    }
+
+    /* ٤٦) «كل اللي دفعوا النهاردة» */
+    if(/(اللي|مين)\s*دفعوا\s*(النهارده|النهاردة|اليوم)/.test(q)){
+      var t46 = (typeof todayStr === "function") ? todayStr() : "";
+      var paid46 = [];
+      (state.sales || []).forEach(function(x){
+        if(x.date === t46 && (+x.paid||0) > 0) paid46.push({ who:x.customerName || "عميل", amt:+x.paid||0 });
+      });
+      (state.subscriptions || []).forEach(function(x){
+        if(x.start === t46 && (+x.paid||0) > 0){
+          var c46 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+          paid46.push({ who:(c46 && c46.name) || "عميل", amt:+x.paid||0 });
+        }
+      });
+      if(!paid46.length) return "مفيش حد دفع النهاردة (0).";
+      var tot46 = paid46.reduce(function(a,x){ return a + x.amt; }, 0);
+      return "دفعوا النهاردة (" + paid46.length + "):\n" +
+        paid46.map(function(x){ return "• " + x.who + " — " + money(x.amt); }).join("\n") +
+        "\nالإجمالي " + money(tot46) + ".";
+    }
+
+    /* ٤٨) «دفع ٠» / دفع صفر */
+    if(/دفع\s*0\b|دفع\s*صفر/.test(q)){
+      var who48 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who48 = c; });
+      return (who48 ? who48.name + ": " : "") + "مفيش دفعة تتسجل بمبلغ 0 — لو العميل مدفعش، سيبها من غير تسجيل. " +
+        (who48 ? "وفاضل عليه " + money(owedOf(who48)) + "." : "");
+    }
+
+    /* ٤٩) «دفع X بدل Y» */
+    var insteadM = q.match(/دفع\s*(\d{2,6})\s*بدل\s*(\d{2,6})/);
+    if(insteadM){
+      var pay49 = parseInt(insteadM[1], 10), was49 = parseInt(insteadM[2], 10);
+      var who49 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who49 = c; });
+      var owed49 = who49 ? owedOf(who49) : 0;
+      var rem49 = who49 ? Math.max(0, owed49 - pay49) : null;
+      return "لو دفع " + money(pay49) + " بدل " + money(was49) + ": " +
+        (who49 ? "الباقي عليه يبقى " + money(rem49) + ". " : "") +
+        "الفرق " + money(Math.abs(was49 - pay49)) + " هيفضل مستحق عليه.";
     }
 
     /* ٣٧) «مين مأخر عني» */
