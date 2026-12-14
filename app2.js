@@ -548,6 +548,11 @@ function askGemini(placeholder, fallback, snap, allowProviderFallback){
   }
   var handedOff = false;
   function failToGroqOrLocal(kind, status){
+    /* قرار أحمد: مفيش رد من الجهاز خالص. فشل الموديل = مفيش إجابة. */
+    if(window.SM_DEVICE_OFF && typeof window.SM_noReply === "function"){
+      window.SM_noReply(placeholder, kind);
+      return false;
+    }
     /* احتياطي المزوّد التاني مرة واحدة بس ولو لسه فيه وقت في المهلة،
        عشان مفيش حلقة ولا انتظار مضاعف. */
     /* لو المزوّد الأول بدأ يقول كلام فعلاً، منبدأش التاني من الأول:
@@ -611,12 +616,21 @@ function askGroq(placeholder, fallback, snap, allowProviderFallback){
     if(allowProviderFallback !== false && snap.geminiKey){
       askGemini(placeholder, fallback, snap, false); return;
     }
+    if(window.SM_DEVICE_OFF && typeof window.SM_noReply === "function"){
+      window.SM_noReply(placeholder, "no-key");
+      return;
+    }
     placeholder.text = "حط مفتاح Groq بتاعك من الإعدادات ⚙️ قسم «البوت الذكي» عشان أشتغل بيه." +
       fb.suffix();
     finishAiReply(placeholder, snap);
     return;
   }
   function fail(kind, status){
+    /* قرار أحمد: مفيش رد من الجهاز خالص. */
+    if(window.SM_DEVICE_OFF && typeof window.SM_noReply === "function"){
+      window.SM_noReply(placeholder, kind);
+      return;
+    }
     var saidSomeG = !!(placeholder && placeholder.text &&
       String(placeholder.text).replace(/[\s.…]/g, "").length > 8);
     if(allowProviderFallback !== false && snap.geminiKey && !saidSomeG &&
@@ -2286,4 +2300,4 @@ function sendChat(text){
      واللي مش حاطط بياخد إجابة كاملة من غير ما نحسّسه إن حاجة ناقصة. */
   aiSayBot(local, "local");
   if(input) input.focus();
-           }
+   }
