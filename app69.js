@@ -466,7 +466,7 @@
       }).join("\n") + (accs.length === 1 && Math.max(0, (+accs[0].seats||0) - (state.subscriptions||[]).filter(function(x){ return x.accountId === accs[0].id && String(x.status||"") !== "cancelled"; }).length) > 0 ? "\nينفع تزود عميل جديد عليه." : "");
     }
     /* مبيعات امبارح */
-    if(/(امبارح|امبارحه|البارحه|البارحة|امس|أمس)/.test(q) && /(عملت|كسبت|بعت|مبيعات|دخل(?!ت)|وقفت|جالي|صرفت)/.test(q) && !/(مكان|فاضي|فاضى|سعه|سعة)/.test(q) && !/(صرفت|سجل|ضيف|بعت|دفع)\s*\d/.test(q)){
+    if(/(امبارح|امبارحه|البارحه|البارحة|امس|أمس)/.test(q) && /(عملت|كسبت|بعت|مبيعات|دخل(?!ت)|وقفت|جالي|صرفت)/.test(q) && !/(مكان|فاضي|فاضى|سعه|سعة)/.test(q) && !/(صرفت|سجل|ضيف|بعت|دفع)\s*\d/.test(q) && !/(تذكير|ابعت|رسال)/.test(q)){
       var yT = "";
       try{ var dY = new Date(); dY.setDate(dY.getDate()-1); yT = dY.toISOString().slice(0,10); }catch(e){}
       if(yT && typeof financeTotals === "function"){
@@ -499,7 +499,7 @@
     }
     /* حالة منصة لوحدها */
     var platStM = q.match(/(?:بتاع|حق)\s*([\u0600-\u06FF\w]{3,15})/);
-    if(platStM && /(شغال|خلص|وقف|منتهي|لسه)/.test(q) && !customers().some(function(c){ return q.indexOf(norm(c.name)) >= 0; })){
+    if(platStM && /(شغال|خلص|وقف|منتهي|لسه)/.test(q) && !/بكام|بكم|سعره كام/.test(q) && !customers().some(function(c){ return q.indexOf(norm(c.name)) >= 0; })){
       var pwSt = norm(platStM[1]);
       var keySt = aliases[pwSt] || pwSt;
       var subsPl = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && platName(x).indexOf(keySt) >= 0; });
@@ -521,6 +521,72 @@
           return cOr.name + " مفيهوش اشتراك ومش عليه أي باقي مسجل، فمش هحسب " + money(parseInt(payOrphan[2],10)) +
             " على حاجة. تحب أسجله بيع جديد بالمبلغ ده، ولا أسيبه ملاحظة بس؟";
         }
+      }
+    }
+    /* خالد بيدفع كام في الشهر */
+    var priceRecall = q.match(/([\u0600-\u06FF]{2,15})\s*(?:بيدفع|بتدفع|هيدفع|بيدفعوا)\s*(?:كام|قد ايه|قدايه)/);
+    if(priceRecall){
+      var cPr = findCust(priceRecall[1]);
+      if(cPr){
+        var prSubs = (state.subscriptions || []).filter(function(x){ return x.customerId === cPr.id && String(x.status||"") !== "cancelled"; });
+        if(prSubs.length){
+          return cPr.name + " بيدفع " + prSubs.map(function(x){ return money(x.price) + " على " + platDisplay(x); }).join(" + ") +
+            " في الشهر" + (prSubs.length > 1 ? " (إجمالي " + money(prSubs.reduce(function(a,x){ return a + (+x.price||0); }, 0)) + ")" : "") + ".";
+        }
+        var prSales = (state.sales || []).filter(function(x){ return norm(x.customerName||"") === norm(cPr.name); });
+        if(prSales.length) return cPr.name + " عنده مبيعات بإجمالي " + money(prSales.reduce(function(a,x){ return a + (+x.amount||0); }, 0)) + " ومفيش اشتراك شهري مسجل.";
+        return cPr.name + " مفيهوش أي مبلغ مسجل لسه.";
+      }
+    }
+    /* ابعتله تذكير (ضمير) */
+    if(/(ابعت|ابعتله|ابعته|رسال)/.test(q) && /تذكير|تذكير|متابعة|متابعه/.test(q)){
+      var cRm = null;
+      customers().forEach(function(c){ if(!cRm && q.indexOf(norm(c.name)) >= 0) cRm = c; });
+      if(cRm){
+        var owRm2 = owedOf(cRm);
+        return "جاهزة للنسخ — تذكير لـ " + cRm.name + ":\n«أهلاً " + cRm.name + "، تذكير بسيط إن فاضل " +
+          (owRm2 > 0 ? money(owRm2) : "مبلغ بسيط") + " عليك. لو تحب نظبطها على دفعتين قولي وأنا أظبطها معاك.»";
+      }
+    }
+    /* كام عميل هيخلص الأسبوع ده */
+    if(/(كام|قد ايه|قدايه)\s*(عميل|اشتراك|واحد)\s*(هيخلص|هينتهي|هتخلص)/.test(q)){
+      var dueList = (state.subscriptions || []).filter(function(x){
+        if(String(x.status||"") === "cancelled") return false;
+        var d = 999; try{ d = Math.round((new Date(x.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+        return d <= 7;
+      });
+      if(!dueList.length) return "مفيش اشتراك هيخلص خلال الأسبوع الجاي ✅";
+      return dueList.length + " هيخلص خلال الأسبوع:\n" + dueList.map(function(x){
+        var cc3 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        var d3 = 0; try{ d3 = Math.round((new Date(x.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+        return "• " + ((cc3 && cc3.name) || "عميل") + " — " + platDisplay(x) + " — " + (d3 < 0 ? "خلص من " + Math.abs(d3) + " يوم" : "باقي " + d3 + " يوم");
+      }).join("\n");
+    }
+    /* لو محمود مش دفع خالص هعمل ايه */
+    var noPayM = q.match(/لو\s*([\u0600-\u06FF]{2,15})\s*مش\s*(?:دافع|هدفع|بيدفع|دفع(?!\s*\d))/);
+    if(noPayM && /(هعمل ايه|اعمل ايه|أعمل إيه|هحصل|أحصل|اعمل ايه)/.test(q)){
+      var cNP = findCust(noPayM[1]);
+      if(cNP){
+        var owNP = owedOf(cNP);
+        return "لو " + cNP.name + " مش دفع (" + money(owNP) + " لسه):\n" +
+          "1) ابعتله تذكير النهاردة — قولي «ابعتله تذكير» وأنا أجهزه.\n" +
+          "2) لو قال مش قادر، اقسمها: " + (owNP >= 200 ? money(Math.round(owNP/2)) + " الشهر ده والباقي بعده." : "قسطين صغيرين.") + "\n" +
+          "3) لو سكت خالص، اوقف الخدمة قبل ما تكمل عليه — دين على عميل مش بيدفع أحسن من خدمة بتشتغل ببلاش.";
+      }
+    }
+    /* أقفل أنهي اشتراك عشان أوفر */
+    if(/(اقفل|أقفل|اوقف|أوقف|الغي|ألغي)\s*(انهي|أنهي|اي|إيه)\s*اشتراك/.test(q)){
+      var platRows = (state.platforms || []).map(function(p){
+        var subsP = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && platName(x).indexOf(String(p.name||"").toLowerCase()) >= 0; });
+        var rev = 0, cost = 0;
+        subsP.forEach(function(x){ rev += (+x.price||0); cost += (+x.cost||0); });
+        return { n:p.name, rev:rev, cost:cost, n_subs:subsP.length };
+      }).filter(function(r){ return r.n_subs > 0; }).sort(function(a,b){ return (a.rev - a.cost) - (b.rev - b.cost); });
+      if(platRows.length){
+        var worst = platRows[0];
+        var unpaidC = customers().map(function(c){ return { n:c.name, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; }).sort(function(a,b){ return b.o - a.o; })[0];
+        return "أقل منصة بتكسب منها: " + worst.n + " (دخل " + money(worst.rev) + " − تكلفة " + money(worst.cost) + " = " + money(worst.rev - worst.cost) + ").\n" +
+          "أوفر حل: اقفل أو قسّم " + worst.n + (unpaidC ? "، وبعدها حصّل من " + unpaidC.n + " (" + money(unpaidC.o) + ") — التحصيل بيوفر أكتر من الإغلاق." : ".");
       }
     }
     /* قايمة المكالمات / مين أكلم */
@@ -605,15 +671,26 @@
         var pn = norm(p.name || "").toLowerCase(), raw = String(p.name || "").toLowerCase();
         if((pn && q.indexOf(pn) >= 0) || (raw && q.indexOf(raw) >= 0)) plAsked = p;
       });
-      var aliasKey = null;
-      Object.keys(aliases).forEach(function(k){ if(!aliasKey && q.indexOf(k) >= 0) aliasKey = k; });
+      var aliasKey = null, aliasWord = null;
+      Object.keys(aliases).forEach(function(k){ if(!aliasKey && q.indexOf(k) >= 0){ aliasKey = k; aliasWord = k; } });
+      if(!aliasKey){
+        q.split(/[^\u0600-\u06FF\w]+/).forEach(function(w){
+          if(aliasKey || !w) return;
+          var a = aliasFor(w);
+          if(a){ aliasKey = a; aliasWord = w; }
+        });
+      }
+      if(!plAsked && aliasKey){
+        plAsked = (state.platforms || []).filter(function(p){ return String(p.name || "").toLowerCase().indexOf(aliasKey) >= 0; })[0] || null;
+      }
       if(plAsked && plAsked.plans && plAsked.plans.length){
         var pl0 = plAsked.plans[0];
-        return plAsked.name + ": " + (pl0.name || "شهري") + " " + money(pl0.price) + " للعميل (تكلفتك " + money(pl0.cost) + ").";
+        return (aliasWord && norm(aliasWord) !== norm(plAsked.name) ? aliasWord + " (" + plAsked.name + ")" : plAsked.name) + ": " +
+          (pl0.name || "شهري") + " " + money(pl0.price) + " للعميل (تكلفتك " + money(pl0.cost) + ").";
       }
       if(aliasKey){
         var knownPl = (state.platforms || []).filter(function(p){ return String(p.name || "").toLowerCase().indexOf(aliases[aliasKey]) >= 0; })[0];
-        if(!knownPl) return aliasKey + " مش مسجل عندك كمنصة لسه. قولي سعره للعميل وتكلفته عليك وأنا أضيفه، وبعدها أقولك تكسب فيه كام.";
+        if(!knownPl) return (aliasWord || aliasKey) + " مش مسجل عندك كمنصة لسه. قولي سعره للعميل وتكلفته عليك وأنا أضيفه، وبعدها أقولك تكسب فيه كام.";
       }
     }
     /* «الاشتراك بتاع سارة وقف ولا لسه شغال» */
@@ -745,6 +822,14 @@
     var owT = subO + saleO;
     if(!owT) return c.name + " دافع كل حاجة ✅ مفيش عليه ولا جنيه.";
     return c.name + " عليه " + money(owT) + " لسه" + (subO && saleO ? " (" + money(subO) + " اشتراكات و" + money(saleO) + " مبيعات)" : "") + ".";
+  }
+  function aliasFor(w){
+    var ww = norm(w || "");
+    if(!ww) return null;
+    if(aliases[ww]) return aliases[ww];
+    var hit = null;
+    Object.keys(aliases).forEach(function(k){ if(!hit && (k.indexOf(ww) === 0 || ww.indexOf(k) === 0)) hit = aliases[k]; });
+    return hit;
   }
   function platName(x){
     var n = x && x.platformName;
