@@ -243,6 +243,101 @@
       return "لو جددت " + exp12.length + " اشتراك خلص: هيتحصل " + money(sum12) + " في الشهر.";
     }
 
+    /* ١٢ب) «مين أقدم عميل عندي» */
+    if(/(اقدم|أقدم|اول|أول)\s*(عميل|زبون)/.test(q)){
+      var oldest = null;
+      customers().forEach(function(c){
+        var starts = (state.subscriptions || []).filter(function(x){ return x.customerId === c.id && x.start; })
+          .map(function(x){ return x.start; }).sort();
+        var first = starts[0] || c.createdAt || c.created || null;
+        if(first && (!oldest || first < oldest.date)) oldest = { c:c, date:first };
+      });
+      if(oldest) return "أقدم عميل عندك: " + oldest.c.name + " (من " +
+        (typeof fmtDate === "function" ? fmtDate(oldest.date) : oldest.date) + ").";
+      return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
+    }
+
+    /* ١٣) «X دفع كام مرة» / «كام مرة سجلت بيع لـX» */
+    if(/(كام|كم)\s*مره|كام\s*مرة/.test(q)){
+      var who13 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who13 = c; });
+      if(who13){
+        var sales13 = (state.sales || []).filter(function(x){ return norm(x.customerName||"") === norm(who13.name); });
+        var subs13 = (state.subscriptions || []).filter(function(x){ return x.customerId === who13.id && String(x.status||"") !== "cancelled"; });
+        if(/(بيع|بعت)/.test(q))
+          return who13.name + ": " + sales13.length + " بيع مسجل" +
+            (sales13.length ? " بإجمالي " + money(sales13.reduce(function(a,x){ return a + (+x.amount||0); },0)) : "") + ".";
+        var paidCount = sales13.filter(function(x){ return (+x.paid||0) > 0; }).length +
+                        subs13.filter(function(x){ return (+x.paid||0) > 0; }).length;
+        return who13.name + " دفع " + paidCount + " مرة، بإجمالي " + money(paidOf(who13)) + "، وفاضل " + money(owedOf(who13)) + ".";
+      }
+    }
+
+    /* ١٤) مقارنة بين عميلين */
+    if(/(قارن|مقارنه|مقارنة|الفرق بين)/.test(q)){
+      var found14 = [];
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) found14.push(c); });
+      if(found14.length >= 2){
+        var a14 = found14[0], b14 = found14[1];
+        var rows14 = [a14, b14].map(function(c){
+          var billed = owedOf(c) + paidOf(c);
+          return "• " + c.name + ": إجمالي " + money(billed) + " — دفع " + money(paidOf(c)) + " — فاضل " + money(owedOf(c));
+        });
+        var better = (owedOf(a14) + paidOf(a14)) >= (owedOf(b14) + paidOf(b14)) ? a14.name : b14.name;
+        return "مقارنة:\n" + rows14.join("\n") + "\nالأحسن: " + better + ".";
+      }
+    }
+
+    /* ١٥) مصاريف بند معيّن شهر بشهر */
+    var cat15 = q.match(/(?:مصاريف|مصروف)\s+(?:ال)?([\u0600-\u06FF]{3,20})/);
+    if(cat15 && /(الشهر ده|الشهر اللي فات|الشهر الماضي|شهر)/.test(q) &&
+       !/(اكبر|أكبر|اعلي|أعلى|اكتر|أكتر)/.test(q) &&
+       !/^(شهر|الشهر|ده|النهارده|النهاردة|اليوم|سنه|السنه)$/.test(norm(cat15[1]))){
+      var word15 = norm(cat15[1]);
+      var t15 = (typeof todayStr === "function") ? todayStr() : "";
+      var curFrom15 = t15.slice(0,8) + "01";
+      var prevEnd15 = (typeof addDays === "function") ? addDays(curFrom15, -1) : curFrom15;
+      var prevFrom15 = prevEnd15.slice(0,8) + "01";
+      function sumCat(fromD, toD){
+        var tot = 0;
+        (state.expenses || []).forEach(function(x){
+          if(!x.date || x.date < fromD || x.date > toD) return;
+          var hay = norm((x.title||"") + " " + (x.category||""));
+          if(hay.indexOf(word15) >= 0) tot += (+x.amount||0);
+        });
+        return tot;
+      }
+      var curC = sumCat(curFrom15, t15), prevC = sumCat(prevFrom15, prevEnd15);
+      var diffC = curC - prevC;
+      return "مصاريف «" + cat15[1] + "»: " + money(prevC) + " الشهر اللي فات → " + money(curC) +
+        " الشهر ده (" + (diffC >= 0 ? "زيادة " : "نقص ") + money(Math.abs(diffC)) + ").";
+    }
+
+    /* ١٦) عميلين دفعوا كل اللي عليهم */
+    if(/(دفعوا|سددوا)\s*(كل)?\s*(اللي عليهم|حسابهم)/.test(q)){
+      var found16 = [];
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) found16.push(c); });
+      var owed16 = found16.reduce(function(a,c){ return a + owedOf(c); }, 0);
+      if(found16.length && owed16 > 0){
+        var f16 = finTotals();
+        var paid16 = f16 && f16.month ? (+f16.month.paid||0) : 0;
+        return "لو " + found16.map(function(c){ return c.name; }).join(" و") + " دفعوا: هيتحصل " +
+          money(owed16) + "، ويبقى إجمالي المتحصّل " + money(paid16 + owed16) + " بدل " + money(paid16) + ".";
+      }
+    }
+
+    /* ١٧) منصة جديدة: تكلفة وسعر */
+    if(/(منصه جديده|منصة جديدة|منصه جديد|منصة جديد)/.test(q) && /\d/.test(q)){
+      var nums17 = (q.match(/\d{2,6}/g) || []).map(function(x){ return parseInt(x, 10); });
+      if(nums17.length >= 2){
+        var cost17 = Math.min(nums17[0], nums17[1]);
+        var price17 = Math.max(nums17[0], nums17[1]);
+        return "منصة جديدة: سعر " + money(price17) + " وتكلفة " + money(cost17) +
+          " = مكسب " + money(price17 - cost17) + " للعميل في الشهر (" +
+          (price17 ? Math.round((price17-cost17)/price17*100) : 0) + "% هامش).";
+      }
+    }
+
     /* ٠أ) أحسن/أسوأ شهر */
     if(/(احسن شهر|أحسن شهر|احلي شهر|أسوأ شهر|اسوأ شهر|اوحش شهر|أوحش شهر)/.test(q)){
       var byMonth = {};
