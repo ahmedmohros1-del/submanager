@@ -306,7 +306,8 @@ function prepareChatAction(a){
     }
     if(plan) planName = plan.name;
     var price = actionNum(a.price);
-    if(price == null) price = plan && num(plan.price) > 0 ? num(plan.price) : null;
+    /* قرار أحمد: مفيش قيمة من عندنا. سعر الخطة مش بديل عن السعر اللي
+       قاله — لو السعر مش مذكور بنسأل عليه بس. */
     if(price == null) return actionQuestion("بكام الاشتراك؟");
     if(price < 0) return actionQuestion("بكام الاشتراك؟");
     var paidAmount = actionNum(a.paidAmount);
@@ -2161,4 +2162,4 @@ function processBotReply(msg, raw){
       chatMessages.splice.apply(chatMessages,
         [idx + 1, 0].concat(results.slice(1)));
   }
-    }
+                                      }
