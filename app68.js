@@ -49,6 +49,139 @@
     if(!q) return "";
     /* حشو في أول الكلام: «طب خالد دفع كام» = «خالد دفع كام» */
     q = q.replace(/^(طب|طيب|تمام|ماشي|بص|يعني|وبعدين|كمان|خلاص|اه|آه)\s+/, "");
+    /* «ولو رفعته ١٠٠ يبقى كام؟» بعد الكلام عن عميل */
+    var incM = q.match(/ولو\s*(?:رفعت|زودت|زودتها|رفعتها|رفعته|زودته)\s*(?:سعرها|سعره|بـ)?\s*(\d{1,5})/);
+    if(incM){
+      var lastInc = null;
+      for(var miI = (typeof chatMessages !== "undefined" && chatMessages ? chatMessages.length - 1 : -1); miI >= 0 && !lastInc; miI--){
+        var mtI = String((chatMessages[miI] && chatMessages[miI].text) || "");
+        if(!mtI) continue;
+        var mnI = norm(mtI);
+        customers().forEach(function(c){ if(!lastInc && mnI.indexOf(norm(c.name)) >= 0) lastInc = c; });
+      }
+      if(lastInc){
+        var sI = (state.subscriptions || []).filter(function(x){
+          return x.customerId === lastInc.id && String(x.status||"") !== "cancelled";
+        })[0];
+        if(sI){
+          var npI = (+sI.price||0) + parseInt(incM[1], 10);
+          return lastInc.name + ": يبقى " + money(npI) + " بدل " + money(sI.price) + "، وفاضل عليه " + money(Math.max(0, npI - (+sI.paid||0))) + ".";
+        }
+        var billedI = paidOf(lastInc) + owedOf(lastInc);
+        return lastInc.name + ": يبقى " + money(billedI + parseInt(incM[1], 10)) + " بدل " + money(billedI) + ".";
+      }
+    }
+
+    /* «ابعتلي تحذير للعميل اللي هيخلص قريب» */
+    if(/(تحذير|إنذار|انذار|تنبيه)/.test(q) && /(هيخلص|قرب|قريب|ينتهي)/.test(q)){
+      var tW = (typeof todayStr === "function") ? todayStr() : "";
+      var soon = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled" || !x.end) return;
+        var cW2 = customers().filter(function(c){ return c.id === x.customerId; })[0];
+        soon.push({ n:(cW2 && cW2.name) || "عميل", p:x.platformName || "اشتراك", end:x.end,
+          d:(typeof diffDays === "function" ? diffDays(tW, x.end) : 0) });
+      });
+      soon.sort(function(a,b){ return a.d - b.d; });
+      var due = soon.filter(function(r){ return r.d <= 7; });
+      if(due.length){
+        return "محتاجين تحذير:\n" + due.map(function(r){
+          return "• " + r.n + " — " + r.p + " — " + (r.d < 0 ? "خلص من " + Math.abs(r.d) + " يوم" : "باقي " + r.d + " يوم");
+        }).join("\n") + "\nابعتلهم رسالة قصيرة بالتاريخ وقولي أوافق وأنا أجهزلك النص.";
+      }
+      if(soon.length){
+        var r0 = soon[0];
+        return "مفيش حد هيخلص في ٧ أيام. أقرب واحد: " + r0.n + " — " + r0.p + " — " +
+          (r0.d < 0 ? "خلص من " + Math.abs(r0.d) + " يوم" : "باقي " + r0.d + " يوم") + "، يستاهل متابعة.";
+      }
+      return "مفيش اشتراكات مسجلة بتاريخ انتهاء أتابعه.";
+    }
+
+    /* «فاضل على الناس كلها كام ولو حصّلت نصه» */
+    if(/(فاضل|متبقي|متبقى)\s*(علي|على)\s*(الناس|العملاء|الكل)/.test(q) || /(اجمالي|إجمالي)\s*(اللي عليهم|المتبقي|المتبقى)/.test(q)){
+      var owedAll2 = 0;
+      customers().forEach(function(c){ owedAll2 += owedOf(c); });
+      var cashNow = 0;
+      (state.sales || []).forEach(function(x){ cashNow += (+x.paid||0); });
+      (state.subscriptions || []).forEach(function(x){ if(String(x.status||"")!=="cancelled") cashNow += (+x.paid||0); });
+      (state.expenses || []).forEach(function(x){ cashNow -= (+x.amount||0); });
+      var half = Math.round(owedAll2 / 2);
+      return "فاضل على العملاء " + money(owedAll2) + "." +
+        (/نص|نصف/.test(q) ? "\nلو حصّلت نصه (" + money(half) + ")، الكاش يبقى " + money(cashNow + half) + "." : "");
+    }
+
+    /* «مين دفع أكتر ومين أرخص واحد بيدفعلي» */
+    if(/(دفع|بيدفع)\s*(اكتر|أكتر|اكثر)/.test(q) || /(ارخص|أرخص)\s*(واحد|عميل)\s*بيدفع/.test(q)){
+      var byPaid = customers().map(function(c){ return { n:c.name, p:paidOf(c), b:paidOf(c)+owedOf(c) }; });
+      var topPaid = byPaid.slice().sort(function(a,b){ return b.p - a.p; })[0];
+      var lowBill = byPaid.filter(function(r){ return r.b > 0; }).sort(function(a,b){ return a.b - b.b; })[0];
+      if(topPaid && lowBill)
+        return "أكتر واحد دفع: " + topPaid.n + " (" + money(topPaid.p) + ").\n" +
+          "أرخص واحد بيدفعلك: " + lowBill.n + " (" + money(lowBill.b) + " في الشهر).";
+    }
+
+    /* «لو رفعت سعر سارة ٥٠ جنيه» */
+    var raiseM = q.match(/لو\s+رفعت\s+سعر\s+([\u0600-\u06FF]{2,15})\s+(\d{1,5})/);
+    if(raiseM){
+      var cRaise = null;
+      customers().forEach(function(c){ if(norm(c.name) === norm(raiseM[1])) cRaise = c; });
+      if(cRaise){
+        var sR = (state.subscriptions || []).filter(function(x){
+          return x.customerId === cRaise.id && String(x.status||"") !== "cancelled";
+        })[0];
+        if(sR){
+          var newPrice = (+sR.price||0) + parseInt(raiseM[2], 10);
+          return cRaise.name + ": السعر يبقى " + money(newPrice) + " بدل " + money(sR.price) +
+            "، وفاضل عليه " + money(Math.max(0, newPrice - (+sR.paid||0))) + " بدل " +
+            money(Math.max(0, (+sR.price||0) - (+sR.paid||0))) + ".";
+        }
+      }
+    }
+
+    /* «مصاريفي نسبة من مبيعاتي» */
+    if(/نسب(ة|ه)/.test(q) && /(مصاريف|مصروفات)/.test(q)){
+      var fN = finTotals();
+      if(fN && fN.month && (+fN.month.sales||0) > 0){
+        var pct = Math.round(((+fN.month.expTotal||0) / (+fN.month.sales||0)) * 100);
+        return "مصاريفك " + money(fN.month.expTotal) + " من مبيعات " + money(fN.month.sales) + " = " + pct + "% من المبيعات.";
+      }
+    }
+
+    /* «واقف فين من ناحية الفلوس داخل أكتر ولا خارج» */
+    if(/(واقف فين|داخل اكتر|داخل أكتر|خارج اكتر|خارج أكتر)/.test(q) && /(فلوس|الشهر)/.test(q)){
+      var fS = finTotals();
+      if(fS && fS.month){
+        var inM = (+fS.month.paid||0), outM = (+fS.month.expTotal||0) + (+fS.month.costTotal||0);
+        return "الشهر ده: داخل " + money(inM) + "، خارج " + money(outM) + "، الصافي " + money(inM - outM) +
+          " — يعني انت " + (inM >= outM ? "كسبان" : "خسران") + " " + money(Math.abs(inM - outM)) + " لحد دلوقتي.";
+      }
+    }
+
+    /* «لو كل عميل دفع اللي عليه صافي كسبي كام» */
+    if(/لو\s*كل\s*عميل\s*دفع/.test(q)){
+      var owedT = 0;
+      customers().forEach(function(c){ owedT += owedOf(c); });
+      var fP = finTotals();
+      if(fP && fP.month){
+        var profitAll = (+fP.month.profit||0) + owedT;
+        return "لو الكل دفع: الربح يبقى " + money(profitAll) + " (ربح دلوقتي " + money(fP.month.profit) +
+          " + " + money(owedT) + " اللي عند العملاء).";
+      }
+    }
+
+    /* «مين أحسن عميل ومين اللي بيوجعلي دماغي» */
+    if(/(احسن|أحسن)\s*عميل/.test(q) && /(وجعلي|بيوجعلي|اسوأ|أسوأ|تعبني)/.test(q)){
+      var scored = customers().map(function(c){
+        return { n:c.name, profit:(paidOf(c)+owedOf(c)) - (function(){ var t=0; (state.subscriptions||[]).forEach(function(x){ if(x.customerId===c.id && String(x.status||"")!=="cancelled") t += (+x.cost||0); }); return t; })(), owed:owedOf(c) };
+      });
+      if(scored.length){
+        var bestC = scored.slice().sort(function(a,b){ return b.profit - a.profit; })[0];
+        var worstC = scored.slice().sort(function(a,b){ return b.owed - a.owed; })[0];
+        return "أحسن عميل: " + bestC.n + " — مكسب " + money(bestC.profit) + ".\n" +
+          "اللي بيوجعلك دماغك: " + worstC.n + " — عليه " + money(worstC.owed) + " متأخر.";
+      }
+    }
+
     /* «آخر مرة دخلتلي فلوس ومين دفع» */
     if(/(اخر|آخر)\s*مر(ة|ه)/.test(q) && /(دخلت|دخل|دفع|فلوس)/.test(q)){
       var pays0 = [];
