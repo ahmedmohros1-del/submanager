@@ -98,6 +98,67 @@
       }catch(e){}
       return "دخل " + money(amtInc) + " من " + ((cInc && cInc.name) || nmInc) + " بتاريخ " + fmtD(dateInc) + " — سجلته كبيع مدفوع كامل، أكّد البطاقة فوق.";
     }
+    /* أرخص / أغلى اشتراك */
+    if(/(ارخص|أرخص|اقل|أقل|اغلى|أغلى|اكتر|أكتر)\s*(اشتراك|باقه|باقة|سعر)/.test(q)){
+      var allPlans = [];
+      (state.platforms || []).forEach(function(p){
+        (p.plans || []).forEach(function(pl){ allPlans.push({ n:p.name, plan:(pl.name || "شهري"), price:(+pl.price||0) }); });
+      });
+      if(!allPlans.length) return "مفيش أسعار مسجلة عندك لسه.";
+      var wantMax = /(اغلى|أغلى|اكتر|أكتر)/.test(q);
+      allPlans.sort(function(a,b){ return wantMax ? b.price - a.price : a.price - b.price; });
+      return (wantMax ? "أغلى" : "أرخص") + " اشتراك عندك: " + allPlans[0].n + " " + allPlans[0].plan + " بـ " + money(allPlans[0].price) +
+        ".\nالأسعار كلها: " + allPlans.map(function(x){ return x.n + " " + money(x.price); }).join("، ") + ".";
+    }
+    /* آخر مرة حصّلت امتى */
+    if(/(اخر|آخر)\s*مر[هة]\s*(حصّلت|حصلت|قبضت|استلمت)/.test(q)){
+      var lastPaid = "";
+      (state.sales || []).forEach(function(x){ if((+x.paid||0) > 0 && x.date && x.date > lastPaid) lastPaid = x.date; });
+      (state.subscriptions || []).forEach(function(x){ (x.history || []).forEach(function(h){ if((+h.paid||0) > 0 && h.date && h.date > lastPaid) lastPaid = h.date; }); });
+      if(!lastPaid) return "مفيش أي تحصيل مسجل عندي لسه.";
+      var daysSince = 0;
+      try{ daysSince = Math.round((new Date(today() + "T00:00:00") - new Date(lastPaid + "T00:00:00")) / 86400000); }catch(e){}
+      return "آخر تحصيل مسجل: " + fmtD(lastPaid) + " — بقاله " + daysSince + " يوم.";
+    }
+    /* رسالة شكر */
+    if(/(شكر|تحي[هة]|اشكر|أشكر)/.test(q) && /(رسال|اكتبلي|اكتب لي)/.test(q)){
+      var cTh = null;
+      customers().forEach(function(c){ if(!cTh && q.indexOf(norm(c.name)) >= 0) cTh = c; });
+      if(cTh) return "جاهزة للنسخ — شكر لـ " + cTh.name + ":\n«شكراً " + cTh.name + " 🙏 التعامل معاك مريح، ولو في أي حاجة محتاجها في اشتراكك قولي وأنا ظابطها على طول.»";
+    }
+    /* تنبيه قبل ما حساب يخلص */
+    if(/(تنبيه|فكرني|نبهني|افتكرني)/.test(q) && /(يخلص|هيخلص|ينتهي|ينتهى)/.test(q)){
+      var accSoon = (state.accounts || []).filter(function(a){ return a.end; }).map(function(a){
+        var d = 999; try{ d = Math.round((new Date(a.end + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000); }catch(e){}
+        return { n:(a.name || a.platformName || "حساب"), p:(a.platformName || ""), end:a.end, d:d };
+      }).sort(function(a,b){ return a.d - b.d; })[0];
+      return "التنبيه نفسه مش بيتبعت من الشات. أسرع طريقة: حساباتي ← «تصدير للتقويم» بينزّل ملف فيه تنبيه قبل ٣ أيام وقبل يوم، وتستورده في تقويم جوجل." +
+        (accSoon ? "\nأقرب حساب: " + accSoon.n + " (" + accSoon.p + ") بينتهي " + fmtD(accSoon.end) + " — باقي " + Math.max(0, accSoon.d) + " يوم." : "");
+    }
+    /* المصاريف الثابتة في الشهر */
+    if(/(مصاريفي|مصاريف|مصروفات)\s*(?:ال)?(ثابت[هة]|شهري[هة]|اساسي[هة]|أساسي[هة])/.test(q)){
+      var accCost2 = 0, subsCost2 = 0;
+      (state.accounts || []).forEach(function(a){ accCost2 += (+a.renewalCost||0); });
+      (state.subscriptions || []).forEach(function(x){ if(String(x.status||"") !== "cancelled") subsCost2 += (+x.cost||0); });
+      return "المصاريف الثابتة في الشهر:\n• تجديد الحسابات: " + money(accCost2) +
+        "\n• تكلفة الاشتراكات: " + money(subsCost2) +
+        "\n• الإجمالي: " + money(accCost2 + subsCost2) + " في الشهر (" + money((accCost2 + subsCost2) * 12) + " في السنة).";
+    }
+    /* دفعتين في رسالة واحدة */
+    var twoPays = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})[^0-9]{0,10}(امبارح|البارحه)[^0-9]{0,15}(\d{1,6})/);
+    if(twoPays && typeof aiEmitAction === "function"){
+      var cTp = findCust(twoPays[1]);
+      if(cTp){
+        var a1 = parseInt(twoPays[2], 10), a2 = parseInt(twoPays[4], 10);
+        var dY2 = new Date(today() + "T00:00:00"); dY2.setDate(dY2.getDate() - 1);
+        try{
+          aiEmitAction({ type:"record_payment", customer:cTp.name, amount:a1 });
+          aiEmitAction({ type:"record_payment", customer:cTp.name, amount:a2 });
+        }catch(e){}
+        return "عملتلك بطاقتين لـ " + cTp.name + ": " + money(a1) + " و" + money(a2) + " = " + money(a1 + a2) +
+          ". أكّد الاتنين. (الدفعة الأولى كانت " + fmtD(ymd(dY2)) + "، فلو عايز تاريخها يتسجل صح قولي وأنا أسجلها لوحدها بتاريخها.)";
+      }
+    }
     /* عميل مش هيدفع الشهر ده */
     if(/(مش فاضي|مش فاضى|مش قادر|مش هيدفع|هيأجل|هياجل|هيأجلها|مش هيدفعلي)\s*(?:يدفع|الدفع|يدفعلي)?/.test(q) && /(دفع|الدفع)/.test(q)){
       var cNp2 = null;
@@ -119,7 +180,7 @@
       }).join("\n") + "\nاربطها بحساب من شاشة الحسابات عشان تعرف الأماكن الفاضية.";
     }
     /* سعر لشخصين على نفس الحساب */
-    if(/(سعر|بكام|تكلفة)/.test(q) && /(شخصين|اتنين|٢|2)\s*(علي|على|في)?\s*(نفس)?\s*(الحساب|حساب)/.test(q)){
+    if(/(سعر|بكام|تكلف[هة])/.test(q) && /(شخصين|اتنين|٢|2)\s*(علي|على|في)?\s*(نفس)?\s*(الحساب|حساب)/.test(q)){
       var plW = null;
       Object.keys(aliases).forEach(function(k){ if(!plW && q.indexOf(k) >= 0) plW = aliases[k]; });
       if(!plW){
@@ -223,7 +284,7 @@
       }
     }
     /* اعتذار جماعي */
-    if(/(اعتذار|رسالة اعتذار)/.test(q) && /(كل العملاء|للعملاء|للجميع|لكل)/.test(q)){
+    if(/(اعتذار|رسال[هة] اعتذار)/.test(q) && /(كل العملاء|للعملاء|للجميع|لكل)/.test(q)){
       var withSubs = customers().filter(function(c){
         return (state.subscriptions || []).some(function(x){ return x.customerId === c.id && String(x.status||"") !== "cancelled"; }) ||
                (state.sales || []).some(function(x){ return norm(x.customerName||"") === norm(c.name); });
@@ -291,7 +352,7 @@
       }
     }
     /* الاشتراكات اللي بتخسر فيها */
-    if(/(الاشتراكات|اشتراكات)\s*(اللي|الي)\s*(بتخسر|خسران|مش مكسباني|بتبقى خسارة)/.test(q) || /(بتخسر)\s*(فيها|فيهم)/.test(q)){
+    if(/(الاشتراكات|اشتراكات)\s*(اللي|الي)\s*(بتخسر|خسران|مش مكسباني|بتبقى خسار[هة])/.test(q) || /(بتخسر)\s*(فيها|فيهم)/.test(q)){
       var loss = [];
       (state.subscriptions || []).forEach(function(x){
         if(String(x.status||"") === "cancelled") return;
@@ -305,7 +366,7 @@
       }).join("\n");
     }
     /* حساباتي في سطرين */
-    if(/(حساباتي|ارقامي|أرقامي|ملخص سريع|صوره سريعة|صورة سريعة)/.test(q) && /(كلها|سطر|بسرعة|سريع)/.test(q)){
+    if(/(حساباتي|ارقامي|أرقامي|ملخص سريع|صور[هة] سريع[هة])/.test(q) && /(كلها|سطر|بسرعة|سريع)/.test(q)){
       var tQ = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
       var owQ = 0; customers().forEach(function(c){ owQ += owedOf(c); });
       if(tQ) return "السطر الأول: مبيعات " + money(tQ.sales) + " — محصّل " + money(tQ.paid) + " — مصاريف " + money(tQ.expTotal) + " — ربح " + money(tQ.profit) + ".\n" +
@@ -438,7 +499,7 @@
     }
     /* متابعة بكره */
     var followM = q.match(/([\u0600-\u06FF]{2,15})\s*(?:مش رد|مردش|مكلمنيش|مجاليش|مش بيرد)/);
-    if(followM && /(متابعة|متابعه|بكره|بكرة|فكرني|افتكرني)/.test(q)){
+    if(followM && /(متابع[هة]|بكره|بكرة|فكرني|افتكرني)/.test(q)){
       var cF = findCust(followM[1]);
       if(cF){
         var noteF = "متابعة بكره (" + fmtD(today()) + ") — مش بيرد";
