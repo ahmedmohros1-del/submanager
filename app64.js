@@ -348,7 +348,7 @@
         startUser(text);
         if(!f.service){
           aiEmitAction({ type:"add_customer", name:f.name, phone:f.phone || "", force:false });
-          var m1 = { who:"bot", text:"تمام، " + f.name + " ضفته. الاشتراك على أنهي منصة؟" };
+          var m1 = { who:"bot", text:"تمام، جهزت بطاقة إضافة " + f.name + " (لسه مستنية تنفيذك). الاشتراك على أنهي منصة؟" };
           chatMessages.push(m1);
           if(typeof renderChatMessages === "function") renderChatMessages();
           return;
@@ -362,9 +362,9 @@
               mode:"subscription", asked:"السعر" };
           }catch(e){}
           var durTxt = f.months === 1 ? "شهر" : (f.months ? f.months + " شهور" : (f.days ? f.days + " يوم" : ""));
-          var m2 = { who:"bot", text:"تمام، سجلت " + f.name + " على " + f.service +
-            (durTxt ? " (" + durTxt + ")" : "") +
-            (f.paid != null ? " ودفع " + f.paid + " جنيه" : "") + ". السعر الإجمالي كام؟" };
+          var m2 = { who:"bot", text:"تمام، جهزت بطاقة " + f.name + " على " + f.service +
+            (durTxt ? " (" + durTxt + ")" : "") + " — لسه مستنية تنفيذك.\n" +
+            (f.paid != null ? "والدفع " + f.paid + " جنيه هيتحفظ على الاشتراك كمدفوع. " : "") + "السعر الإجمالي كام؟" };
           chatMessages.push(m2);
           if(typeof renderChatMessages === "function") renderChatMessages();
           return;
