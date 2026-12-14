@@ -56,7 +56,7 @@ function renderChatMessages(){
     } else if(m.who === "bot" && !m.action && !m.opener){
       var srcTag = document.createElement("div");
       srcTag.className = "meta";
-      srcTag.textContent = "🤖 من الموديل";
+      srcTag.textContent = m.source === "model" ? "🤖 من الموديل" : "";
       div.appendChild(srcTag);
     }
     if(m.action && (m.actionState === "done" || m.actionState === "cancelled")){
@@ -962,6 +962,9 @@ document.addEventListener("submit", function(ev){
     return;
   }
   if(kind === "chat"){
+    /* قرار أحمد: مفيش رد من الجهاز. لو الملف اللي بيحوّل كل حاجة للموديل
+       لسه ما اتحمّلش (وقت التحميل الأول)، مبنبعتش للردود المحلية خالص. */
+    if(!window.__app77){ toast("استنى لحظة… التطبيق لسه بيحمّل"); return; }
     var typed = $("#chatInput") ? $("#chatInput").value : "";
     var nowMs = Date.now();
     if(typed && typed === window.__lastSubmitText && nowMs - (window.__lastSubmitAt || 0) < 400) return;
