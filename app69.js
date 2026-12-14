@@ -95,6 +95,46 @@
           " كمان، الربح يبقى " + money(profitNow - add) + ".";
       }
     }
+    /* كل عميل دفع كام */
+    if(/كل\s*عميل/.test(q) && /(دفع|دفعوا|اتدفع)/.test(q) && /(كام|قد ايه|قدايه)/.test(q)){
+      var cs2 = customers();
+      if(cs2.length) return "اللي دفعه كل عميل:\n" + cs2.map(function(c){
+        return "• " + c.name + " — دفع " + money(paidOf(c)) + " من " + money(billed(c)) + "، فاضل " + money(owedOf(c));
+      }).join("\n");
+    }
+    /* هيبقى فاضل على حد؟ */
+    if(/(فاضل|هيفضل)\s*(علي|على)\s*(حد|حد تاني|الناس)/.test(q)){
+      var owedL = 0;
+      customers().forEach(function(c){ owedL += owedOf(c); });
+      return owedL > 0 ? "لسه على العملاء " + money(owedL) + " لحد دلوقتي." : "مفيش حد عليه حاجة دلوقتي ✅";
+    }
+    /* مصاريفي بقت كام بعد المصروف ده */
+    if(/(مصاريفي|مصروفاتي)\s*(بقت|هتبقى)\s*(كام|قد ايه)/.test(q)){
+      var t5 = totals();
+      if(t5){
+        var pend = 0;
+        for(var mi3 = (typeof chatMessages !== "undefined" ? chatMessages.length - 1 : -1); mi3 >= 0 && !pend; mi3--){
+          var m3 = chatMessages[mi3];
+          if(m3 && m3.action && m3.action.type === "add_expense" && m3.actionState === "pending"){
+            pend = (+m3.action.amount || 0);
+          }
+        }
+        return "مصاريف الشهر المسجلة " + money(t5.expTotal) +
+          (pend ? "، ولو سجلت المصروف اللي فوق (" + money(pend) + ") تبقى " + money(t5.expTotal + pend) : "") + ".";
+      }
+    }
+    /* لو المصاريف زادت X كل شهر، الربح السنوي */
+    var incExpM = q.match(/لو\s*(?:مصاريفي|مصروفاتي)\s*(?:زادت|زاد|هتزيد)\s*(\d{1,6})/);
+    if(incExpM && /(السنه|سنه|سنوي|سنويا)/.test(q)){
+      var t6 = totals();
+      if(t6){
+        var addE = parseInt(incExpM[1], 10);
+        var yearly = ((+t6.profit||0) - addE) * 12;
+        return "ربحك السنوي على الحال ده حوالي " + money((+t6.profit||0) * 12) + ". لو المصاريف زادت " +
+          money(addE) + " كل شهر، يبقى " + money(yearly) + " في السنة.";
+      }
+    }
+
     /* تقرير الشهر: مبيعات، مصاريف، ربح، وأكبر عميل */
     if(/(تقرير|ملخص)/.test(q) && /(الشهر|شهر)/.test(q) && /(مبيعات|مصاريف|ربح)/.test(q)){
       var t4 = totals();
