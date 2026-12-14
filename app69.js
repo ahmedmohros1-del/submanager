@@ -330,6 +330,110 @@
           " في الشهر (عندهم " + money(names.reduce(function(a,c){ return a + owedOf(c); }, 0)) + " لسه محتاج تحصّله).";
       }
     }
+    /* كام واحد لسه عليه فلوس / مين عليه فلوس */
+    if(/(كام\s*(واحد|واحده|عميل|عميله|نفس)|مين)\s*(اللي|اللى|هو|هما)?\s*(لسه|لسة)?\s*(عليه|عليهم|عليها|مديون)\s*(فلوس|مبلغ|باقي|باقى|فاضل)?/.test(q) && /(فلوس|مبلغ|باقي|باقى|فاضل|عليه|عليهم|مديون)/.test(q)){
+      var owedList = customers().map(function(c){ return { c:c, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; });
+      if(!owedList.length) return "مفيش حد عليه فلوس دلوقتي — كله متحصّل ✅";
+      var owedSum = 0; owedList.forEach(function(x){ owedSum += x.o; });
+      return "اللي عليهم فلوس (" + owedList.length + "):\n" + owedList.map(function(x){
+        return "• " + x.c.name + " — " + money(x.o);
+      }).join("\n") + "\nالإجمالي " + money(owedSum) + ".";
+    }
+    /* محتاج تجدد ايه */
+    var anyNamed = false;
+    customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) anyNamed = true; });
+    if(!anyNamed && /(محتاج|لازم)\s*(اجدد|أجدد|تجدد|جدد)\s*(ايه|إيه|مين)/.test(q)){
+      var soon = [];
+      (state.subscriptions || []).forEach(function(x){
+        if(String(x.status||"") === "cancelled") return;
+        var d = 999;
+        try{ d = Math.round((new Date(x.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+        if(d <= 7) soon.push({ c:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل", p:x.platformName, d:d });
+      });
+      (state.accounts || []).forEach(function(a){
+        var d = 999;
+        try{ d = Math.round((new Date(a.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+        if(d <= 7) soon.push({ c:"حسابك", p:(a.platformName||"") + " (" + (a.name||"") + ")", d:d });
+      });
+      if(!soon.length) return "مفيش حاجة محتاجة تجديد خلال الأسبوع الجاي ✅";
+      return "محتاج تجدد " + soon.length + ":\n" + soon.map(function(s){
+        return "• " + s.c + " — " + s.p + " — " + (s.d < 0 ? "خلص من " + Math.abs(s.d) + " يوم" : (s.d === 0 ? "بينتهي النهاردة" : "باقي " + s.d + " يوم"));
+      }).join("\n");
+    }
+    /* النتفلكس بتع خالد هتخلص امتي وهل محتاج اجددها */
+    var expM = q.match(/([\u0600-\u06FF\w]{3,20})\s*بتع\s*([\u0600-\u06FF]{2,15})/);
+    if(expM && /(هتخلص|هيخلص|ينتهي|تنتهي|هتتجدد|اجدد|أجدد|تجديد|امتي|امتى|بكام)/.test(q)){
+      var cExp = findCust(expM[2]);
+      var plExp = norm(expM[1]).replace(/^(ال)/, "");
+      var plKey = aliases[plExp] || plExp;
+      if(cExp){
+        var subExp = (state.subscriptions || []).filter(function(x){
+          if(x.customerId !== cExp.id || String(x.status||"") === "cancelled") return false;
+          var raw = String(x.platformName || "").toLowerCase();
+          var nm = norm(x.platformName || "").toLowerCase();
+          return raw.indexOf(plKey) >= 0 || raw.indexOf(plExp) >= 0 || nm.indexOf(plExp) >= 0 || nm.indexOf(plKey) >= 0;
+        })[0];
+        if(!subExp){
+          var mineSubs = (state.subscriptions || []).filter(function(x){ return x.customerId === cExp.id && String(x.status||"") !== "cancelled"; });
+          if(mineSubs.length === 1) subExp = mineSubs[0];
+        }
+        if(subExp){
+          var daysLeft = 0;
+          try{ daysLeft = Math.round((new Date(subExp.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+          var dl = (typeof fmtDate === "function") ? fmtDate(subExp.end) : subExp.end;
+          var txt = cExp.name + " — " + (subExp.platformName || expM[1]) + " بيساوي " + money(subExp.price) + " وبينتهي يوم " + dl + " (باقي " + daysLeft + " يوم).";
+          txt += (daysLeft <= 0) ? " محتاج تجدد على طول." : " لسه مش محتاج تجدد دلوقتي.";
+          var acc = (state.accounts || []).filter(function(a){ return a.id === subExp.accountId; })[0];
+          if(acc && acc.end){
+            var accDays = 0;
+            try{ accDays = Math.round((new Date(acc.end + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }catch(e){}
+            if(accDays <= 7) txt += "\nبس الحساب اللي شغال عليه (" + (acc.name || "") + ") بينتهي بعد " + Math.max(0, accDays) + " يوم — جدد الحساب قبل كده.";
+          }
+          return txt;
+        }
+      }
+    }
+    /* فاضل على خالد كام / فاضل عليه كام (ضمير) */
+    var priceHyp = /(لو|رفعت|غيرت|زودت|خفضت|هيبقى|هتكون)/.test(q) && /(سعر|اسعار|أسعار|بكام)/.test(q);
+    var owedM = !priceHyp && q.match(/([\u0600-\u06FF]{2,15})\s*(?:لسه|لسة)?\s*(?:فاضل|باقي|باقى|متبقي|متبقى)\s*(?:عليه|عليها)?\s*(?:كام|قد ايه|قدايه)/)
+             || q.match(/([\u0600-\u06FF]{2,15})\s*(?:لسه|لسة)\s*(?:عليه|عليها)\s*(?:كام|قد ايه|قدايه)/)
+             || q.match(/(?:فاضل|باقي|باقى|متبقي)\s*(?:على|علي)\s*([\u0600-\u06FF]{2,15})\s*(?:كام|قد ايه|قدايه)/);
+    if(owedM){
+      var cOw = findCust(owedM[1]);
+      if(cOw) return oweText(cOw);
+    }
+    /* «هو فاضل عليه كام» — الضمير بيرجع لآخر عميل اتكلمنا عنه */
+    if(!priceHyp && /(فاضل|باقي|باقى|متبقي)\s*(?:عليه|عليها)\s*(?:كام|قد ايه|قدايه)|(?:كام|قد ايه)\s*(?:فاضل|باقي|باقى)\s*(?:عليه|عليها)/.test(q)){
+      var lastOw = null;
+      customers().forEach(function(c){ if(!lastOw && q.indexOf(norm(c.name)) >= 0) lastOw = c; });
+      if(!lastOw){
+        for(var mi1 = (typeof chatMessages !== "undefined" && chatMessages ? chatMessages.length - 1 : -1); mi1 >= 0 && !lastOw; mi1--){
+          var mt1 = norm((chatMessages[mi1] || {}).text || "");
+          customers().forEach(function(c){ if(!lastOw && mt1.indexOf(norm(c.name)) >= 0) lastOw = c; });
+        }
+      }
+      if(lastOw) return oweText(lastOw);
+    }
+    /* اجمالي مصاريفي (بعد ما تتسجل) */
+    if(!/(سجل|سجّل|ضيف|أضيف|اضيف|صرفت|بعت)\s/.test(q) &&
+       /(اجمالي|إجمالي)\s*(مصاريفي|المصاريف|مصروفي|مصاريف)|مصاريفي\s*(بقت|بقى)\s*(كام)?/.test(q)){
+      var tE = totals();
+      if(tE) return "إجمالي مصاريف الشهر " + money(+tE.expTotal||0) + ".";
+    }
+    /* سؤال انجليزي */
+    if(!/[\u0600-\u06FF]{3,}/.test(q) && /[A-Za-z]{3,}/.test(q)){
+      var enName = q.match(/(?:from|by)\s+([A-Za-z]{2,20})/i);
+      var cEn = enName ? findCust(enName[1]) : null;
+      if(cEn && /(how much|paid|collect|owe|owes|left|remain|due)/i.test(q)){
+        var pEn = paidOf(cEn), oEn = owedOf(cEn);
+        return cEn.name + " (" + enName[1] + "): paid " + pEn + " EGP" + (oEn ? ", still owes " + oEn + " EGP." : " — fully paid ✅");
+      }
+      if(/(profit|earn|made|sales|income|expense|revenue)/i.test(q)){
+        var tEn = totals();
+        if(tEn) return "This month: sales " + tEn.sales + " EGP, collected " + tEn.paid + " EGP, expenses " + tEn.expTotal +
+          " EGP, subscription cost " + tEn.costTotal + " EGP, profit " + tEn.profit + " EGP.";
+      }
+    }
     return "";
   }
   /* «ازود اشتراك لمحمود ...» = «سجل اشتراك لمحمود ...» (من غير ما الاسم يبقى «ازود محمود») */
@@ -354,7 +458,59 @@
     }
     return null;
   }
+  var aliases = { "نتفلكس":"netflix", "نيتفلكس":"netflix", "سبوتيفاي":"spotify", "سبوتفاي":"spotify", "شاهد":"shahid", "يوتيوب":"youtube", "انغامي":"anghami" };
+  var nameAlias = { "sara":"سارة", "sarah":"سارة", "khaled":"خالد", "khalid":"خالد", "mahmoud":"محمود", "hasan":"حسن", "hassan":"حسن", "ahmed":"أحمد" };
+  function findCust(t){
+    var tt = norm(t).replace(/^(ال)/, "");
+    var hit = null;
+    customers().forEach(function(c){ if(norm(c.name) === norm(t) || norm(c.name) === tt) hit = c; });
+    if(!hit){
+      var lat = nameAlias[String(t).toLowerCase()];
+      if(lat) customers().forEach(function(c){ if(norm(c.name) === norm(lat)) hit = c; });
+    }
+    return hit;
+  }
+  function oweText(c){
+    var subO = 0, saleO = 0;
+    (state.subscriptions || []).forEach(function(x){ if(x.customerId === c.id && String(x.status||"") !== "cancelled") subO += Math.max(0, (+x.price||0) - (+x.paid||0)); });
+    (state.sales || []).forEach(function(x){ if(norm(x.customerName||"") === norm(c.name)) saleO += Math.max(0, (+x.amount||0) - (+x.paid||0)); });
+    var owT = subO + saleO;
+    if(!owT) return c.name + " دافع كل حاجة ✅ مفيش عليه ولا جنيه.";
+    return c.name + " عليه " + money(owT) + " لسه" + (subO && saleO ? " (" + money(subO) + " اشتراكات و" + money(saleO) + " مبيعات)" : "") + ".";
+  }
+  /* أمر + سؤال في نفس الرسالة: «سجل مصروف شاي ١٥ وقولي اجمالي مصاريفي بقت كام» */
+  function splitCmd(t){
+    var n = norm(t).replace(/\s+/g, " ").trim();
+    var m = n.match(/^(.*?)(?:،|,)?\s*(?:و\s*)?(?:قول[يى]|وقول[يى])\s+(.+)$/);
+    if(!m) return null;
+    var head = m[1].replace(/[،,]\s*$/, "").trim();
+    var tail = m[2].trim();
+    if(!head || !tail) return null;
+    if(!/(سجل|سجّل|ضيف|أضيف|اضيف|بعت|صرفت|دفعت|امسح|احذف)/.test(head)) return null;
+    return { head:head, tail:tail };
+  }
   window.sendChat = function(text){
+    try{
+      var sp = splitCmd(text);
+      if(sp){
+        var b0 = chatMessages.length;
+        chain.apply(this, [sp.head]);
+        for(var k = b0; k < chatMessages.length; k++){
+          if(chatMessages[k] && chatMessages[k].who === "user" && chatMessages[k].text === sp.head){
+            chatMessages[k].text = String(text || ""); break;
+          }
+        }
+        var seg0 = chatMessages.slice(b0), hasCard0 = false;
+        for(var j0 = 0; j0 < seg0.length; j0++){ if(seg0[j0] && seg0[j0].action) hasCard0 = true; }
+        var ans0 = hasCard0 ? "سجّلت الطلب في البطاقة فوق — أكّدها وأنا أجاوب على سؤالك بالأرقام الجديدة." : answer(sp.tail);
+        if(ans0){
+          if(typeof aiSayBot === "function") aiSayBot(ans0, "local");
+          else chatMessages.push({ who:"bot", text:ans0, source:"local" });
+        }
+        if(typeof renderChatMessages === "function") renderChatMessages();
+        return;
+      }
+    }catch(e){}
     try{
       var rw = rewrite(text);
       if(rw){
