@@ -415,6 +415,73 @@
       }
       if(lastOw) return oweText(lastOw);
     }
+    /* قايمة المكالمات / مين أكلم */
+    if(/(قايم|قائم|ليست)[ةه]?\s*(بالمكالم|للمكالم|بالمتابع|للمتابع)|مين\s*(اكلم|أكلم|اتابع|أتابع)/.test(q)){
+      var callList = customers().map(function(c){ return { c:c, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; })
+        .sort(function(a,b){ return b.o - a.o; });
+      if(!callList.length) return "مفيش حد محتاج مكالمة دلوقتي — كله متحصّل ✅";
+      return "قايمة المكالمات (" + callList.length + "):\n" + callList.map(function(x, i){
+        return (i+1) + ". " + x.c.name + (x.c.phone ? " — " + x.c.phone : "") + " — فاضل " + money(x.o);
+      }).join("\n");
+    }
+    /* تقسيط مبلغ على شهور */
+    var instM = q.match(/([\u0600-\u06FF]{2,15})?[^0-9]{0,20}(\d{2,6})\s*(?:علي|على|في)\s*(\d{1,2})\s*(?:شهور|شهر|اقساط|أقساط)/);
+    if(instM && /(اقسط|أقسط|تقسط|اقساط|أقساط|كل شهر|الشهر كام)/.test(q)){
+      var amtI = parseInt(instM[2], 10), nI = parseInt(instM[3], 10);
+      if(amtI > 0 && nI > 0){
+        var perI = Math.round(amtI / nI);
+        var whoI = instM[1] ? findCust(instM[1]) : null;
+        return (whoI ? whoI.name + ": " : "") + money(amtI) + " على " + nI + " شهور = " + money(perI) + " في الشهر" +
+          (perI * nI !== amtI ? " (وفاضل " + money(amtI - perI * nI) + " في آخر قسط)" : "") + ".";
+      }
+    }
+    /* كام عميل بيدفع منصة معينة */
+    var cntPlM = q.match(/(?:كام|قد ايه|قدايه)\s*(?:عميل|واحد|نفس)\s*(?:عندي)?\s*(?:بيدفع|على|مشترك\s*في|عنده|فيه)\s*([\u0600-\u06FF\w]{2,20})/);
+    if(cntPlM){
+      var plWord = norm(cntPlM[1]);
+      var plKeyC = null;
+      Object.keys(aliases).forEach(function(k){ if(!plKeyC && (k.indexOf(plWord) === 0 || plWord.indexOf(k) === 0)) plKeyC = aliases[k]; });
+      (state.platforms || []).forEach(function(p){ if(!plKeyC && norm(p.name||"").toLowerCase().indexOf(plWord) >= 0) plKeyC = String(p.name||"").toLowerCase(); });
+      if(plKeyC){
+        var hitsC = [];
+        (state.subscriptions || []).forEach(function(x){
+          if(String(x.status||"") === "cancelled") return;
+          var nmC = platName(x);
+          if(nmC.indexOf(plKeyC) < 0) return;
+          var cc = customers().filter(function(c){ return c.id === x.customerId; })[0];
+          if(cc && hitsC.indexOf(cc.name) < 0) hitsC.push(cc.name);
+        });
+        if(hitsC.length) return "عندك " + hitsC.length + " عميل على " + cntPlM[1] + ": " + hitsC.join("، ") + ".";
+        return "مفيش عميل مسجل على " + cntPlM[1] + " دلوقتي.";
+      }
+      var perPlat = [];
+      (state.platforms || []).forEach(function(p){
+        var n = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled" && platName(x).indexOf(String(p.name||"").toLowerCase()) >= 0; }).length;
+        perPlat.push("• " + p.name + ": " + n + " عميل");
+      });
+      if(perPlat.length) return "مش عارف " + cntPlM[1] + " ده أنهي منصة عندك. التوزيع:\n" + perPlat.join("\n");
+    }
+    /* مصاريفي أكتر من مكسبي؟ */
+    if(/(مصاريفي|المصاريف|مصروفي)\s*(اكتر|أكتر|اقل|أقل|زيادة|اكبر|أكبر)\s*من\s*(مكسبي|ربحي|الربح|الدخل|مبيعاتي)/.test(q)){
+      var tC = totals();
+      if(tC){
+        var exC = (+tC.expTotal||0) + (+tC.costTotal||0), prC = (+tC.profit||0);
+        return "مصاريفك " + money(exC) + " ومكسبك " + money(prC) + " — " +
+          (exC > prC ? "المصاريف أكتر، يعني بتشتغل بخسارة." : "المكسب أكتر من المصاريف بـ " + money(prC - exC) + " ✅");
+      }
+    }
+    /* الدنيا ماشية ازاي */
+    if(/(الدنيا ماشية|ماشي صح|ماشيه ازاي|ماشية ازاي|عامل ايه في الشغل|حالي ايه|تقييم الشغل|رأيك في الشغل)/.test(q)){
+      var tS = totals();
+      if(tS){
+        var owedS = 0;
+        customers().forEach(function(c){ owedS += owedOf(c); });
+        return "بصراحة كده:\n• مبيعات الشهر " + money(tS.sales) + " والمحصّل " + money(tS.paid) +
+          "\n• مصاريف " + money(tS.expTotal) + " وتكلفة اشتراكات " + money(tS.costTotal) +
+          "\n• الربح " + money(tS.profit) +
+          "\n• لسه عند العملاء " + money(owedS) + (owedS > 0 ? " — لو حصّلتها الشهر ده يبقى شغلك ماشي تمام." : " — كله متحصّل ✅");
+      }
+    }
     /* مين هيدفعلي النهاردة ومين لسه */
     if(/مين\s*(هيدفع|هيدفعلي|هيدفع ل[يى]|لسه|لسة|مش دفع)/.test(q) && !/مكان|كرسي|سعه|سعة|سعات/.test(q)){
       var owedNow = customers().map(function(c){ return { c:c, o:owedOf(c) }; }).filter(function(x){ return x.o > 0; });
@@ -544,6 +611,11 @@
     var owT = subO + saleO;
     if(!owT) return c.name + " دافع كل حاجة ✅ مفيش عليه ولا جنيه.";
     return c.name + " عليه " + money(owT) + " لسه" + (subO && saleO ? " (" + money(subO) + " اشتراكات و" + money(saleO) + " مبيعات)" : "") + ".";
+  }
+  function platName(x){
+    var n = x && x.platformName;
+    if(!n && x){ var p = (state.platforms || []).filter(function(pp){ return pp.id === x.platformId; })[0]; n = (p && p.name) || ""; }
+    return String(n || "").toLowerCase();
   }
   /* أمر + سؤال في نفس الرسالة: «سجل مصروف شاي ١٥ وقولي اجمالي مصاريفي بقت كام» */
   function splitCmd(t){
