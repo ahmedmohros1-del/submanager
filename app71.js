@@ -350,6 +350,71 @@
           "، فيبقى فاضل " + money(afterPA) + (afterPA === 0 ? " — دافع كل حاجة ✅" : "") + ".";
       }
     }
+    /* تحقق حسابي: «دفع ٢٠٠ وباقي ٤٠٠، صح؟» */
+    var mathM = q.match(/([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(\d{1,6})[^0-9]{0,12}(?:و|و\s*)?باقي\s*(\d{1,6})/);
+    if(mathM && /(صح|مظبوط|كده)/.test(q)){
+      var cMt = findCust(mathM[1]);
+      var p1 = parseInt(mathM[2], 10), p2 = parseInt(mathM[3], 10);
+      if(cMt){
+        var owedMt = owedOf(cMt);
+        var sumMt = p1 + p2;
+        return "الحساب: " + money(p1) + " + " + money(p2) + " = " + money(sumMt) + ".\n" +
+          "و" + cMt.name + " عليه " + money(owedMt) + " بالفعل" + (sumMt === owedMt ? " — كلامك مطابق ✅" : " (مش " + money(sumMt) + ").");
+      }
+    }
+    /* رسالة مناسبة (عيد ميلاد/تهنئة) */
+    if(/(عيد ميلاد|عيد ميلاده|مناسب[هة]|تهنئ[هة]|مبروك)/.test(q) && /(رسال[هة]|اكتبلي|اكتب لي)/.test(q)){
+      var cOc = null;
+      customers().forEach(function(c){ if(!cOc && q.indexOf(norm(c.name)) >= 0) cOc = c; });
+      if(cOc) return "جاهزة للنسخ — عيد ميلاد " + cOc.name + ":\n«كل سنة وإنت طيب يا " + cOc.name + " 🎉\nعقبال سنين كتير، ولو حابب نجدد اشتراكك الشهر ده خليها هدية مني — خصم بسيط ليك.»";
+      return "قولي اسم العميل وأنا أكتب رسالة عيد الميلاد باسمه.";
+    }
+    /* نمو: عميل كل شهر */
+    var growM = q.match(/(?:زودت|اضفت|أضفت|جبت)\s*(?:عميل(?:\s*واحد)?|(\d{1,3})\s*عميل)\s*(?:كل\s*شهر)?/);
+    if(growM && /(بعد|شهور|كام عميل)/.test(q)){
+      var perMonthNew = growM[1] ? (parseInt(growM[1], 10) || 1) : 1;
+      var monthsG = 6;
+      var mm = q.match(/بعد\s*(\d{1,2})\s*(شهور|شهر)/);
+      if(mm) monthsG = parseInt(mm[1], 10);
+      var nowC = customers().length;
+      var activeS = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+      var avgPrice = activeS.length ? Math.round(activeS.reduce(function(a,x){ return a + (+x.price||0); }, 0) / activeS.length) : 0;
+      return "لو زودت " + perMonthNew + " عميل كل شهر:\n" +
+        "• بعد " + monthsG + " شهور: " + (nowC + perMonthNew * monthsG) + " عميل (بدل " + nowC + ").\n" +
+        (avgPrice ? "• الدخل الشهري يزيد " + money(avgPrice * perMonthNew) + " كل شهر، ويبقى " + money(avgPrice * perMonthNew * monthsG) + " زيادة بعد " + monthsG + " شهور." : "");
+    }
+    /* ناس سألت ومشترتش */
+    if(/(سالوا|سألوا|سالت|سألت|جالي ناس|مشتروش|مشتروش)/.test(q) && /(اعمل ايه|أعمل إيه|هعمل ايه)/.test(q)){
+      return "اللي سأل ومشتراش ده ليد، مش خسارة:\n" +
+        "1) سجّل اسمه ورقمه في العملاء فورًا (ولو من غير اشتراك).\n" +
+        "2) ابعتله رسالة واحدة في نفس اليوم: «لو حابب نبدأ، السعر كذا وكذا، وأقدر أقسطها».\n" +
+        "3) بعد ٣ أيام متابعة واحدة بس، وبعدها سيبه — المتابعة الزيادة بتبطّن.\n" +
+        "4) اسأل نفسك سؤال واحد: السعر ولا الثقة؟ اللي بيوقف أغلب الناس واحد من الاتنين.";
+    }
+    /* إزاي أزود دخلي */
+    if(/(ازود|أزود|ازيد|أزيد|اكبر|أكبر)\s*(دخلي|الربح|المكسب|مبيعاتي)/.test(q)){
+      var tG = totalsFor(today().slice(0,8) + "01", today(), "الشهر");
+      var owedG = 0; customers().forEach(function(c){ owedG += owedOf(c); });
+      var actG = (state.subscriptions || []).filter(function(x){ return String(x.status||"") !== "cancelled"; });
+      var avgG = actG.length ? Math.round(actG.reduce(function(a,x){ return a + (+x.price||0); }, 0) / actG.length) : 0;
+      return "أسرع ٣ طرق تزود دخلك:\n" +
+        "1) حصّل المتأخرات: عندك " + money(owedG) + " لسه مع العملاء — ده أعلى مكسب بأقل مجهود.\n" +
+        (avgG ? "2) عميل جديد واحد = " + money(avgG) + " في الشهر (" + money(avgG * 12) + " في السنة).\n" : "") +
+        "3) قلل المصاريف اللي مش بترجع: " + (tG ? money(tG.expTotal) + " مصاريف الشهر" : "راجع بنود المصاريف") + ".";
+    }
+    /* ملاحظة بصيغة اكتبلي/سجليلي */
+    var noteM2 = q.match(/(?:اكتبلي|اكتب ل[يى]|سجليلي|سجل[يى])\s*(?:ملاحظ[هة])\s*(?:علي|على)\s*([\u0600-\u06FF]{2,15})\s*(.*)$/);
+    if(noteM2){
+      var cNt2 = findCust(noteM2[1]);
+      if(cNt2){
+        var txtN = String(noteM2[2] || "").replace(/^(?:انها|إنها|انه|إنه|ان|إن)\s*/, "").trim();
+        if(txtN){
+          cNt2.notes = (String(cNt2.notes || "") ? String(cNt2.notes || "") + " | " : "") + txtN;
+          try{ if(typeof persist === "function") persist(); if(typeof render === "function") render(); }catch(e){}
+          return "سجلت ملاحظة على " + cNt2.name + ": «" + txtN + "».";
+        }
+      }
+    }
     /* نص اللي عليه */
     var halfOwed = q.match(/(?:لو\s*)?([\u0600-\u06FF]{2,15})\s*دفع(?!ت)\s*(?:نص|نصف)/);
     if(halfOwed && !/(الخزن[هة]|الكاش|في ايدي|معايا)/.test(q)){
