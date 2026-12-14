@@ -38,7 +38,7 @@
 
   /* المسار الحتمي بتاع الأوامر والبطاقات (اللي كان شغال) بنحتفظ بيه:
      قرار أحمد: الجهاز مسؤول عن الأوامر والبطاقات، والموديل للمحادثة. */
-  var deviceChain = chain;
+  var deviceChain = (typeof window.sendChat === "function") ? window.sendChat : function(){};
   function kindOf(text){
     try{
       if(typeof aiBundleKind !== "function") return "chat";
