@@ -39,15 +39,23 @@
   /* المسار الحتمي بتاع الأوامر والبطاقات (اللي كان شغال) بنحتفظ بيه:
      قرار أحمد: الجهاز مسؤول عن الأوامر والبطاقات، والموديل للمحادثة. */
   var deviceChain = chain;
-  function isCommand(text){
+  function kindOf(text){
     try{
-      if(typeof aiBundleKind !== "function") return false;
+      if(typeof aiBundleKind !== "function") return "chat";
       var n = (typeof normalizeChatText === "function") ? normalizeChatText(String(text||"")) : String(text||"");
-      return aiBundleKind(n) === "command";
-    }catch(e){ return false; }
+      return aiBundleKind(n);
+    }catch(e){ return "chat"; }
+  }
+  /* الأوامر للجهاز دايمًا. أسئلة بياناته كمان للجهاز لو مفيش مفتاح،
+     عشان التطبيق ميبقاش أخرس من غير موديل — الكلام العادي بس للموديل. */
+  function toDevice(text){
+    var k = kindOf(text);
+    if(k === "command") return true;
+    if(k === "data" && !hasKey()) return true;
+    return false;
   }
   window.sendChat = function(text){
-    if(isCommand(text)) return deviceChain.apply(this, arguments);
+    if(toDevice(text)) return deviceChain.apply(this, arguments);
     text = String(text || "").trim().slice(0, 300);
     if(!text || !state) return;
     try{
