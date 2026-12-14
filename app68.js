@@ -257,6 +257,122 @@
       return "مفيش تواريخ بدايات مسجلة عشان أحدد الأقدم.";
     }
 
+    /* ٢٢) الكاش النهارده */
+    if(/(الكاش|كاش|فلوس في ايدي|معايا كام)/.test(q) && /(النهارده|النهاردة|اليوم|دلوقتي)/.test(q)){
+      var t22 = (typeof todayStr === "function") ? todayStr() : "";
+      var paid22 = 0, exp22 = 0;
+      (state.sales || []).forEach(function(x){ if(x.date === t22) paid22 += (+x.paid||0); });
+      (state.subscriptions || []).forEach(function(x){ if(x.start === t22) paid22 += (+x.paid||0); });
+      (state.expenses || []).forEach(function(x){ if(x.date === t22) exp22 += (+x.amount||0); });
+      return "كاش النهاردة: دخل " + money(paid22) + " − مصروفات " + money(exp22) +
+        " = " + money(paid22 - exp22) + " صافي في إيدك.";
+    }
+
+    /* ٢٣) آخر N دفعات */
+    if(/(اخر|آخر)\s*(\d+)\s*(دفعات|دفعه|دفعة|مدفوعات)/.test(q) || /(اخر|آخر)\s*(دفعه|دفعة|مدفوعات)/.test(q)){
+      var n23 = parseInt((q.match(/(?:اخر|آخر)\s*(\d+)/)||[])[1], 10) || 3;
+      var pays23 = [];
+      (state.sales || []).forEach(function(x){
+        if((+x.paid||0) > 0 && x.date) pays23.push({ d:x.date, who:x.customerName || "عميل", amt:+x.paid||0, kind:"بيع" });
+      });
+      (state.subscriptions || []).forEach(function(x){
+        if((+x.paid||0) > 0 && x.start) pays23.push({ d:x.start, who:(customers().filter(function(c){ return c.id === x.customerId; })[0]||{}).name || "عميل", amt:+x.paid||0, kind:"اشتراك" });
+      });
+      pays23.sort(function(a,b){ return a.d < b.d ? 1 : -1; });
+      if(!pays23.length) return "مفيش دفعات مسجلة لسه.";
+      return "آخر " + Math.min(n23, pays23.length) + " دفعة:\n" + pays23.slice(0, n23).map(function(x){
+        return "• " + x.who + " — " + money(x.amt) + " (" + x.kind + "، " + (typeof fmtDate === "function" ? fmtDate(x.d) : x.d) + ")";
+      }).join("\n");
+    }
+
+    /* ٢٤) «هيخلص قبل يوم ٢٠» */
+    if(/(هيخلص|هينتهي|هتخلص)/.test(q) && /(قبل|يوم|لحد)\s*(\d{1,2})/.test(q)){
+      var d24 = parseInt((q.match(/(?:قبل|يوم|لحد)\s*(\d{1,2})/)||[])[1], 10);
+      var t24 = (typeof todayStr === "function") ? todayStr() : "";
+      var lim24 = t24.slice(0,8) + (d24 < 10 ? "0"+d24 : d24);
+      var due24 = (state.subscriptions || []).filter(function(x){
+        return x && x.end && String(x.status||"") !== "cancelled" && x.end >= t24 && x.end <= lim24;
+      }).sort(function(a,b){ return a.end < b.end ? -1 : 1; });
+      if(!due24.length) return "مفيش اشتراك هيخلص قبل " + (typeof fmtDate === "function" ? fmtDate(lim24) : lim24) + ".";
+      return "هيخلص قبل " + (typeof fmtDate === "function" ? fmtDate(lim24) : lim24) + " (" + due24.length + "):\n" +
+        due24.map(function(x){
+          var c = customers().filter(function(y5){ return y5.id === x.customerId; })[0];
+          return "• " + ((c && c.name) || "عميل") + " — " + (typeof fmtDate === "function" ? fmtDate(x.end) : x.end);
+        }).join("\n");
+    }
+
+    /* ٢٥) النت واقع / التطبيق أوفلاين */
+    if(/(النت واقع|مفيش نت|الشبكه واقعه|الشبكة واقعة|النت فصل|بدون نت)/.test(q)){
+      return "التطبيق شغال من غير نت: البيع والمصروف والعميل بيتسجلوا على جهازك عادي." +
+        "\nاللي محتاج نت هو البوت الذكي (الردود دي)، ولما النت يرجع كل حاجة زي ما هي.";
+    }
+
+    /* ٢٦) تقرير ضريبة */
+    if(/(ضريبه|ضريبة|ضرايب|tax)/.test(q)){
+      var t26 = (typeof todayStr === "function") ? todayStr() : "";
+      var y26 = t26.slice(0,4);
+      try{
+        if(typeof financeTotals === "function"){
+          var f26 = financeTotals({ from:y26+"-01-01", to:t26, label:"السنة" });
+          return "للمحاسب/الضريبة (من 1 يناير لحد " + (typeof fmtDate === "function" ? fmtDate(t26) : t26) + "):\n" +
+            "• إجمالي المبيعات " + money(f26.sales) + "\n" +
+            "• المصروفات " + money(f26.expTotal) + "\n" +
+            "• تكلفة الاشتراكات " + money(f26.costTotal) + "\n" +
+            "• صافي الربح " + money(f26.profit) + "\n" +
+            "تقدر تصدّر التفاصيل من شاشة المالية (نسخة احتياطية) وتسلمها للمحاسب.";
+        }
+      }catch(e){}
+    }
+
+    /* ٢٧) استرداد مبلغ لعميل */
+    if(/(رجع|أرجع|ارجع|استرداد|رديت)\s*(مبلغ|فلوس)?/.test(q) && /(عميل|لعميل|استرداد)/.test(q)){
+      var who27 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who27 = c; });
+      return "الاسترداد بيتسجل مصروف باسم «استرداد" + (who27 ? " " + who27.name : "") + "» بالمبلغ — كده الربح يفضل مظبوط." +
+        "\nلو المبلغ جزء من بيع، الأفضل تعدّل البيع نفسه من بطاقته (تقلل المبلغ) عشان التقارير تفضل مطابقة." +
+        (who27 ? "\n" + who27.name + " عليه دلوقتي " + money(owedOf(who27)) + "." : "");
+    }
+
+    /* ٢٨) طلب تخفيض */
+    if(/(تخفيض|خصم|ينزل السعر|يقلل السعر)/.test(q)){
+      var who28 = null;
+      customers().forEach(function(c){ if(q.indexOf(norm(c.name)) >= 0) who28 = c; });
+      var cost28 = 0;
+      (state.accounts || []).forEach(function(a){ cost28 += (+a.renewalCost||0); });
+      if(who28){
+        var sub28 = (state.subscriptions || []).filter(function(x){
+          return x.customerId === who28.id && String(x.status||"") !== "cancelled";
+        })[0];
+        var price28 = sub28 ? (+sub28.price||0) : 0;
+        var floor28 = Math.max(0, price28 - cost28);
+        return who28.name + " بيدفع " + money(price28) + "، وتكلفتك " + money(cost28) +
+          ".\nأقل سعر تقدر تنزل له من غير خسارة: " + money(floor28) +
+          ".\nلو هتوافق، خلّي التخفيض مقابل التزام (دفع ٣ شهور مقدمًا) مش مجاملة.";
+      }
+      return "قبل ما توافق على تخفيض: اعرف تكلفتك. التكلفة الشهرية المسجلة " + money(cost28) +
+        " — أي سعر فوقها مكسب.";
+    }
+
+    /* ٢٩) حساب جديد ولا أستنى */
+    if(/(حساب جديد|افتح حساب|أفتح حساب)/.test(q) && /(ولا|استنى|أستنى|احسن|أحسن)/.test(q)){
+      var free29 = 0;
+      (state.accounts || []).forEach(function(a){
+        var used29 = (state.subscriptions || []).filter(function(x){
+          return x.accountId === a.id && String(x.status||"") !== "cancelled";
+        }).length;
+        if((+a.seats||0) > used29) free29 += (+a.seats||0) - used29;
+      });
+      return free29 > 0
+        ? "استنى: عندك " + free29 + " مكان فاضي في حساباتك. املاها الأول — كل مكان فاضي فلوس ضايعة، والحساب الجديد تكلفة زيادة."
+        : "مفيش أماكن فاضية عندك، فحساب جديد مبرر — بس احسب تكلفته على الربح قبل ما تفتحه.";
+    }
+
+    /* ٣٠) نسيان التسجيل */
+    if(/(بنسى|بنسي|نسيان|مش فاكر اسجل)/.test(q)){
+      return "أسهل طريقة: سجّل بعد كل عملية على طول بصوت أو رسالة قصيرة («خالد دفع ٢٠٠»)." +
+        "\nوفي آخر اليوم: اسألني «كاش النهاردة كام» — لو الرقم مش مطابق للي في إيدك، يبقى فيه حركة ناقصة.";
+    }
+
     /* ١٨) هدف دخل: «عايز أوصل ٣٠٠٠، ناقصني كام» */
     if(/(اوصل|أوصل|هدف|عايز دخل)/.test(q) && /(\d{3,6})/.test(q)){
       var target = parseInt((q.match(/(\d{3,6})(?!\d)/)||[])[1], 10);
