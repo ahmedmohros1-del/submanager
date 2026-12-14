@@ -21,9 +21,44 @@
   function fuzzy(t){
     try{ return norm(t).replace(/(.)\1+/g, "$1"); }catch(e){ return String(t||""); }
   }
+  /* أرقام بالكلام المصري → أرقام: «خمسمية» 500، «مية وخمسين» 150، «الف وخمسمية» 1500 */
+  var NUMW = {
+    "صفر":0,"واحد":1,"واحده":1,"اتنين":2,"اثنين":2,"تلاته":3,"ثلاثه":3,"اربعه":4,"أربعه":4,
+    "خمسه":5,"سته":6,"سبعه":7,"تمانيه":8,"تمانية":8,"تسعه":9,"عشره":10,
+    "عشرين":20,"تلاتين":30,"ثلاثين":30,"اربعين":40,"أربعين":40,"خمسين":50,"ستين":60,
+    "سبعين":70,"تمانين":80,"تسعين":90,
+    "ميه":100,"مية":100,"مائه":100,"مائة":100,"ميتين":200,"مئتين":200,
+    "تلتميه":300,"تلتمية":300,"ثلاثميه":300,"ثلاثمية":300,"ربعميه":400,"ربعمية":400,
+    "خمسميه":500,"خمسمية":500,"خمسمائه":500,"خمسمائة":500,
+    "ستميه":600,"ستميه":600,"ستمائة":600,"سبعميه":700,"سبعمية":700,
+    "تمنميه":800,"تمنمية":800,"تسعميه":900,"تسعمية":900,
+    "الف":1000,"ألف":1000,"الفين":2000,"ألفين":2000,"مليون":1000000
+  };
+  function expandNums(t){
+    try{
+      var toks = String(t||"").split(/\s+/);
+      var out = [], i = 0;
+      while(i < toks.length){
+        var w = toks[i].replace(/^و/, "");
+        if(NUMW[w] == null && /^ب/.test(w) && NUMW[w.slice(1)] != null) w = w.slice(1);
+        if(NUMW[w] != null && NUMW[w] > 2){
+          var val = NUMW[w];
+          var j = i + 1;
+          while(j < toks.length && /^و/.test(toks[j])){
+            var nw = toks[j].replace(/^و/, "");
+            if(NUMW[nw] != null && NUMW[nw] < val){ val += NUMW[nw]; j++; }
+            else break;
+          }
+          out.push(String(val));
+          i = j;
+        } else { out.push(toks[i]); i++; }
+      }
+      return out.join(" ");
+    }catch(e){ return t; }
+  }
   function customers(){ return (typeof state !== "undefined" && state && state.customers) ? state.customers : []; }
   function answer(text){
-    var q = norm(text).replace(/\s+/g," ").trim();
+    var q = expandNums(norm(text).replace(/\s+/g," ").trim());
     if(!q) return "";
 
     /* ١) تحية أو شكر أو تأكيد قصير */
@@ -300,9 +335,28 @@
     }
 
     /* ١ذ) بيع من غير منصة: «سجل بيع لسارة ٣٠٠ ودفعت ١٠٠...» */
-    if(/(سجل|ضيف|اضف|أضف)\s*بيع/.test(q) && /\d/.test(q)){
+    if(/(سجل|ضيف|اضف|أضف)\s*بيع/.test(q) && /\d/.test(q) && !/مصروف|مصاريف/.test(q)){
       var svcY = "";
       try{ svcY = (typeof aiMatchService === "function") ? aiMatchService(q) : ""; }catch(e){}
+      if(svcY){
+        /* الخدمة معروفة: بطاقة بيع + حساب الفاضل */
+        var custY2 = (q.match(/بيع\s*(?:لـ|ل)?\s*([\u0600-\u06FF]{2,20})/) || [])[1] || "";
+        var paidY2 = (q.match(/(?:دفعت|دفع|مدفوع)\s*(\d{1,6})/) || [])[1];
+        var numsY2 = (q.match(/\d{1,6}/g) || []).map(function(x){ return parseInt(x, 10); });
+        var paidV = paidY2 ? parseInt(paidY2, 10) : 0;
+        var amtV = null;
+        for(var ni = 0; ni < numsY2.length; ni++){
+          if(numsY2[ni] !== paidV){ amtV = numsY2[ni]; break; }
+        }
+        if(amtV){
+          var sAct2 = { type:"add_sale", service:svcY, amount:amtV, paidAmount:paidV };
+          if(custY2) sAct2.customer = custY2;
+          comboActions = [sAct2];
+          return "هسجل بيع " + svcY + (custY2 ? " لـ" + custY2 : "") + " بـ " + money(amtV) +
+            " (دفع " + money(paidV) + ").\nفاضل عليه " + money(Math.max(0, amtV - paidV)) +
+            ".\nأكد تحت وأنا أسجله.";
+        }
+      }
       if(!svcY){
         var custY = (q.match(/بيع\s*(?:لـ|ل)?\s*([\u0600-\u06FF]{2,20})/) || [])[1] || "";
         var paidY = (q.match(/(?:دفعت|دفع|مدفوع)\s*(\d{1,6})/) || [])[1];
@@ -446,6 +500,37 @@
           return (pV >= 0 ? "كسبت " : "خسرت ") + money(Math.abs(pV)) + " الشهر ده." +
             "\nمبيعات " + money(fV.sales) + " − مصروفات " + money(fV.expTotal) +
             " − تكلفة اشتراكات " + money(fV.costTotal) + " = " + money(pV) + ".";
+        }
+      }catch(e){}
+    }
+
+    /* ١أ٧) تأكيد رقم مبيعات: «بعت بـ ١٥٠٠ صح؟» */
+    if(/(بعت|مبيعاتي|مبيعات|دخل|كسبت)\s*(ب|بـ)?\s*(\d{2,7})(?!\d)/.test(q) && /(صح|ولا|مش متأكد|مش عارف|؟|\?)/.test(q)){
+      var claimed = parseInt((q.match(/(\d{2,7})(?!\d)/g) || []).pop(), 10);
+      try{
+        var tS = (typeof todayStr === "function") ? todayStr() : "";
+        var fS = (typeof financeTotals === "function")
+          ? financeTotals({ from:tS.slice(0,8)+"01", to:tS, label:"الشهر" }) : null;
+        if(fS && claimed){
+          var realS = +fS.sales || 0;
+          var same = Math.abs(claimed - realS) < 1;
+          return (same ? "أيوه صح، " : "لأ مش بالظبط، ") + "مبيعات الشهر ده " + money(realS) +
+            (same ? "." : " مش " + money(claimed) + ".") +
+            "\n(اتحصل منها " + money(fS.paid) + "، والباقي على العملاء " + money(fS.owed) + ".)";
+        }
+      }catch(e){}
+    }
+
+    /* ١أ٨) «لو سبت الشغل» — توفير التكاليف مقابل خسارة الربح */
+    if(/(لو|اذا|إذا)\s*(سبت|وقفت|بطلت|بطّلت|قفلت|سيب)/.test(q)){
+      try{
+        var tQ2 = (typeof todayStr === "function") ? todayStr() : "";
+        var fQ2 = (typeof financeTotals === "function")
+          ? financeTotals({ from:tQ2.slice(0,8)+"01", to:tQ2, label:"الشهر" }) : null;
+        if(fQ2){
+          var costsQ2 = (+fQ2.expTotal||0) + (+fQ2.costTotal||0);
+          return "لو وقفت الشهر ده: توفّر " + money(costsQ2) + " مصاريف وتكاليف، " +
+            "وتخسر ربح " + money(fQ2.profit) + "، ويفضل " + money(fQ2.owed) + " عند العملاء لازم تحصّلها الأول.";
         }
       }catch(e){}
     }
