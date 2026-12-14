@@ -229,9 +229,9 @@
         if(took > 0){ partsP.push(o.c.name + ": " + money(o.amount) + " (كان عليه " + money(owedNow) + ")"); totP += o.amount; }
         else noneP.push(o.c.name + ": مفيش أي باقي عليها/عليه، فمش هيتسجل حاجة");
       });
-      var headP = partsP.length ? "سجلت البطاقات فوق:\n" + partsP.map(function(s){ return "• " + s; }).join("\n") : "مفيش بطاقة اتسجلت.";
+      var headP = partsP.length ? "جهزت البطاقات فوق (لسه مستنية تنفيذك):\n" + partsP.map(function(s){ return "• " + s; }).join("\n") : "مفيش بطاقة اتجهزت.";
       return headP +
-        (partsP.length ? "\nالإجمالي " + money(totP) + " النهاردة — أكّد البطاقات ويتسجلوا في نفس اليوم." : "") +
+        (partsP.length ? "\nالإجمالي " + money(totP) + " النهاردة — دوس تنفيذ على كل بطاقة ويتسجلوا في نفس اليوم." : "") +
         (noneP.length ? "\n" + noneP.join("\n") : "");
     }
     if(na.length === 1 && wantsTotal){
