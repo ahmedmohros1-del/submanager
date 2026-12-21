@@ -1,0 +1,10 @@
+{
+ "version": "mysub-000147",
+ "appVersion": "1.47",
+ "files": [
+  "index.html"
+ ],
+ "hashes": {
+  "index.html": "0bfb511deaa2ea40429364a22ad901e351a6c3842be8ed1f563a3ce7698b7cad"
+ }
+}
