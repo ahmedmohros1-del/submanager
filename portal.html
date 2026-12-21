@@ -89,10 +89,37 @@
     overflow-wrap:break-word;overflow-wrap:anywhere}
   .renew-plan{color:var(--muted);font-size:12.5px;font-weight:600;
     overflow-wrap:break-word;overflow-wrap:anywhere}
+  /* خطوات التجديد المرقمة: 1 المدة - 2 الدفع، والحالية مميزة */
+  .renew-steps{display:flex;align-items:flex-start;margin:14px 6px 4px}
+  .renew-step{display:flex;flex-direction:column;align-items:center;gap:4px;
+    color:var(--muted);font-weight:700;font-size:12.5px;flex:none}
+  .renew-step .step-num{width:34px;height:34px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--brand-soft);color:var(--muted);font-weight:800;font-size:15px}
+  .renew-step.on{color:var(--brand)}
+  .renew-step.on .step-num{background:var(--brand);color:#fff}
+  @media (prefers-color-scheme:dark){.renew-step.on .step-num{color:#05231a}}
+  .step-line{flex:1;height:2.5px;border-radius:99px;background:var(--line);
+    margin:16px 8px 0}
+  .step-line.on{background:var(--brand)}
   .renew-opt{display:flex;align-items:center;gap:9px;border:1.5px solid var(--line);
-    border-radius:13px;padding:10px 12px;margin-top:9px;cursor:pointer;font-weight:700}
-  .renew-opt input{accent-color:var(--brand);width:18px;height:18px;flex:none;margin:0}
+    border-radius:13px;padding:12px;margin-top:9px;cursor:pointer;font-weight:700;
+    background:var(--surface)}
+  .renew-opt.sel{border-color:var(--brand);background:var(--brand-soft)}
+  .renew-opt input{-webkit-appearance:none;appearance:none;width:23px;height:23px;
+    flex:none;margin:0;border:2px solid var(--brand);border-radius:50%;
+    background:var(--surface);cursor:pointer}
+  .renew-opt input:checked{background-color:var(--brand);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 7' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-size:14px;background-position:center;background-repeat:no-repeat}
+  .renew-opt input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .renew-opt .opt-price{margin-inline-start:auto;color:var(--brand);font-weight:800}
+  /* اختيارات صغيرة جنب بعض: دفعت منين / حوّلت لأي رقم */
+  .renew-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .renew-chip{margin-top:0;padding:9px 15px;border-radius:12px;position:relative}
+  .renew-chip input{position:absolute;opacity:0;width:1px;height:1px}
+  .renew-chip:focus-within{outline:2px solid var(--brand);outline-offset:1px}
+  .renew-chip .opt-price{margin-inline-start:0}
   .renew-total{margin-top:11px;font-weight:800;text-align:center;
     background:var(--brand-soft);color:var(--brand);border-radius:13px;padding:9px}
   .pay-head{font-weight:800;margin-top:14px}
@@ -108,7 +135,9 @@
     letter-spacing:.5px;font-size:16px;
     /* عنوان دفع طويل يلف بدل ما يتقص عند حافة الكارت */
     overflow-wrap:anywhere;word-break:break-word}
-  .copy-hint{color:var(--brand);font-weight:800;flex:none}
+  .copy-hint{color:var(--brand);font-weight:800;flex:none;
+    border:1.5px solid var(--line);border-radius:10px;padding:5px 14px;
+    background:var(--surface)}
   .renew-msg{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
     border-radius:13px;padding:9px 12px;margin-top:11px;display:none;font-weight:600}
   .renew-actions{display:flex;gap:10px;margin-top:14px}
@@ -121,9 +150,9 @@
   .forgot-link{display:block;text-align:center;margin-top:13px;
     color:var(--brand);font-weight:700;text-decoration:none;
     padding:8px;min-height:40px}
-  .renew-dates{margin-top:11px;background:var(--brand-soft);
-    color:var(--brand);border-radius:13px;padding:9px 12px;
-    font-weight:700;text-align:center}
+  .renew-dates{margin-top:11px;background:var(--amber-soft);
+    border:1px solid var(--amber);color:var(--amber);border-radius:13px;
+    padding:9px 12px;font-weight:700;text-align:center}
   .renew-owed{margin-top:11px;background:var(--red-soft);
     color:var(--red);border-radius:13px;padding:9px 12px;
     font-weight:800;text-align:center}
@@ -1598,6 +1627,16 @@ function renewDatesHtml(sub, option, currency){
       esc(remaining) + ' ' + esc(currency) + '</div>';
   return html;
 }
+/* خطوات مرقمة فوق اللوحة: 1 المدة - 2 الدفع */
+function renewStepsHtml(step){
+  var second = step === 2;
+  return '<div class="renew-steps" aria-label="خطوات التجديد">' +
+    '<div class="renew-step' + (second ? "" : " on") + '">' +
+    '<span class="step-num">1</span><span>المدة</span></div>' +
+    '<div class="step-line' + (second ? " on" : "") + '"></div>' +
+    '<div class="renew-step' + (second ? " on" : "") + '">' +
+    '<span class="step-num">2</span><span>الدفع</span></div></div>';
+}
 function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   var platform = textValue(sub.platform, "اشتراك") || "اشتراك";
   var plan = textValue(sub.plan);
@@ -1614,8 +1653,11 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
       'data-renew-close="1">رجوع</button></div></div>';
   /* خطوة أولى: اختيار المدة والسعر بس، من غير طرق دفع */
   if(step !== 2){
+    html += renewStepsHtml(1) +
+      '<div class="pay-head">اختار المدة</div>';
     options.forEach(function(o, k){
-      html += '<label class="renew-opt">' +
+      html += '<label class="renew-opt' +
+        (k === selected ? " sel" : "") + '">' +
         '<input type="radio" name="renew-opt-' + index + '" value="' + k +
         '"' + (k === selected ? " checked" : "") + '>' +
         '<span>' + esc(monthsLabel(o.m)) + '</span>' +
@@ -1634,7 +1676,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   /* رصيد العميل غطّى السعر: مفيش دفع ولا طرق دفع، تأكيد
      الطلب بس وصاحب الاشتراك يأكده من عنده زي العادي */
   if(options[selected].p === 0){
-    return html + '<div class="renew-total">' +
+    return html + renewStepsHtml(2) + '<div class="renew-total">' +
       esc(monthsLabel(options[selected].m)) +
       ' — من غير دفع، رصيدك غطّى السعر</div>' +
       renewDatesHtml(sub, options[selected], currency) +
@@ -1648,7 +1690,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   }
   /* خطوة تانية: المختار باختصار وطرق الدفع، والرجوع لاختيار
      المدة مش قفل الخانة */
-  html += '<div class="renew-total">' +
+  html += renewStepsHtml(2) + '<div class="renew-total">' +
     esc(monthsLabel(options[selected].m)) + ' — ' +
     esc(options[selected].p) + ' ' + esc(currency) + '</div>' +
     renewDatesHtml(sub, options[selected], currency) +
@@ -1668,7 +1710,8 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   /* دفع منين ولأي رقم: اختيار طريقة ورقم استلام من المعروض،
      وكتابة رقم الدافع، عشان صاحب الاشتراك يطابق التحويل */
   var saved = renewState && renewState.index === index ? renewState : {};
-  html += '<div class="pay-head">دفعت منين؟</div>';
+  html += '<div class="pay-head">دفعت منين؟</div>' +
+    '<div class="renew-chips">';
   /* الطرق اللي ليها رقم منشور بس: رقم إنستاباي بيغطي
      إنستاباي/تيلدا/فوري، ورقم المحفظة بيغطي محفظة */
   var offeredMethods = [];
@@ -1676,29 +1719,34 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
     offeredMethods.push.apply(offeredMethods, instapayMethods(pay));
   if(pay.wallet) offeredMethods.push("محفظة");
   offeredMethods.forEach(function(m){
-    html += '<label class="renew-opt">' +
+    var mChecked = saved.payMethod === m ||
+      offeredMethods.length === 1;
+    html += '<label class="renew-opt renew-chip' +
+      (mChecked ? " sel" : "") + '">' +
       '<input type="radio" name="renew-method" value="' + esc(m) + '"' +
-      ((saved.payMethod === m || offeredMethods.length === 1)
-        ? " checked" : "") + '>' +
+      (mChecked ? " checked" : "") + '>' +
       '<span>' + esc(m) + '</span></label>';
   });
+  html += '</div>';
   html += '<div class="pay-head">الرقم اللي دفعت منه</div>' +
     '<input class="renew-payer" id="renew-payer" type="tel" dir="ltr" ' +
     'inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" ' +
     'value="' + esc(saved.payerPhone || "") + '" ' +
     'aria-label="الرقم اللي دفعت منه">' +
-    '<div class="pay-head">حوّلت لأي رقم؟</div>';
+    '<div class="pay-head">حوّلت لأي رقم؟</div>' +
+    '<div class="renew-chips">';
   var toOpts = payToOptions(pay);
   toOpts.forEach(function(o, k){
     var checked = saved.payToIndex != null
       ? saved.payToIndex === k : toOpts.length === 1;
-    html += '<label class="renew-opt">' +
+    html += '<label class="renew-opt renew-chip' +
+      (checked ? " sel" : "") + '">' +
       '<input type="radio" name="renew-to" value="' + k + '"' +
       (checked ? " checked" : "") + '>' +
-      '<span>' + esc(o.label) + ':</span>' +
       '<span class="opt-price" dir="ltr">' + esc(o.num) +
       '</span></label>';
   });
+  html += '</div>';
   html += '<div class="renew-msg" id="renew-msg" role="alert" ' +
     'aria-live="assertive"></div>' +
     '<div class="renew-actions">' +
@@ -1844,9 +1892,21 @@ function renewBack(){
   renewState.step = 1;
   return renderRenewStep();
 }
+/* علامة الاختيار تتحرك مع الاختيار الحالي في أي مجموعة */
+function markRenewSel(name){
+  if(!document.querySelectorAll) return;
+  var inputs = document.querySelectorAll(
+    'input[name="' + name + '"]');
+  for(var i = 0; i < inputs.length; i++){
+    var lab = inputs[i].parentNode;
+    if(lab && lab.classList)
+      lab.classList.toggle("sel", !!inputs[i].checked);
+  }
+}
 function setRenewOption(k){
   if(!renewState || !renewState.options[k]) return false;
   renewState.selected = k;
+  markRenewSel("renew-opt-" + renewState.index);
   /* تاريخ ما بعد التجديد يتحرك مع المدة المختارة على طول */
   var dates = document.getElementById("renew-dates");
   if(dates) dates.textContent = renewDatesText(renewState.sub,
@@ -2158,9 +2218,12 @@ elResult.addEventListener("keydown", function(ev){
 });
 elResult.addEventListener("change", function(ev){
   var target = ev.target;
-  if(target && typeof target.name === "string" &&
-     target.name.indexOf("renew-opt-") === 0)
+  if(!target || typeof target.name !== "string") return;
+  if(target.name.indexOf("renew-opt-") === 0)
     setRenewOption(parseInt(target.value, 10));
+  else if(target.name === "renew-method" ||
+          target.name === "renew-to")
+    markRenewSel(target.name);
 });
 function decode(v){
   if(!v || typeof v !== "object") return null;
