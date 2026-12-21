@@ -344,7 +344,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.59";
+  return "نسخة التطبيق: 2.60";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -371,14 +371,14 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
        document.body.classList.add)
       document.body.classList.add("update-bar-on");
   }
-  /* الكتابة الفعلية بس: خانة نص/بحث/رقم أو textarea أو
-     قائمة مفتوحة، مش checkbox/radio/file */
+  /* الكتابة الفعلية بس: خانة نص/بحث/رقم أو textarea،
+     مش قائمة منسدلة ولا checkbox/radio/file */
   function isTypingNow(){
     var a = document.activeElement;
     if(!a) return false;
     if(a.isContentEditable) return true;
     var tag = String(a.tagName || "").toUpperCase();
-    if(tag === "TEXTAREA" || tag === "SELECT") return !a.disabled;
+    if(tag === "TEXTAREA") return !a.disabled && !a.readOnly;
     if(tag !== "INPUT" || a.disabled || a.readOnly) return false;
     var type = String(a.type || "text").toLowerCase();
     return ["checkbox","radio","file","button","submit","reset",

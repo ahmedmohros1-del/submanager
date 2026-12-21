@@ -2395,11 +2395,15 @@ function portalProcessRenewals(password){
       ? portalRenewalTermsFor(sub, payload.months, payload.price,
           payload.fullPrice)
       : null;
-    if(!terms)
-      return keepOrDelete(id,
+    /* طلب بقى غير صالح بعد ما العميل بعته ودفع (اشتراك
+       اتحذف/اتلغى، باقة اتشالت): ما يختفيش بصمت، بيبان في
+       «التجديدات» بسببه وأحمد يصلّح أو يرفض، ومهلة
+       الاحتفاظ 7 أيام زي ما هي */
+    if(!terms && portalKeepExpired("r", id,
         portalTrustedTs(createdAt) ? createdAt : payload.ts,
-        serverAt);
-    portalKeepForget("r", id);
+        serverAt))
+      return deleteRequest(id);
+    if(terms) portalKeepForget("r", id);
     var at = portalTrustedTs(createdAt) ||
       portalTrustedTs(payload.ts) || Date.now();
     /* دفع منين ولأي رقم (طلب أحمد): تتطهر قبل العرض،
@@ -2422,7 +2426,10 @@ function portalProcessRenewals(password){
     return Promise.resolve({ id:id, phone:phone, key:key,
       customerId:cust.id, sid:payload.sid, months:payload.months,
       price:Math.round(payload.price * 100) / 100,
-      fullPrice:terms.price, at:at,
+      fullPrice:terms ? terms.price : (payload.fullPrice || 0),
+      at:at,
+      invalid:terms ? "" :
+        portalRenewalInvalidReason(cust, sub, terms),
       requestedEnd:typeof payload.end === "string" ? payload.end : "",
       payMethod:payMethod, payerPhone:payerPhone, payTo:payTo });
   }
@@ -2637,7 +2644,8 @@ function portalProcessRenewals(password){
         return JSON.stringify(list.map(function(e){
           return [e.id, e.sid, e.months, e.price, e.fullPrice,
             e.customerId, e.at, e.requestedEnd || "",
-            e.payMethod || "", e.payerPhone || "", e.payTo || ""];
+            e.payMethod || "", e.payerPhone || "", e.payTo || "",
+            e.invalid || ""];
         }));
       }
       var signature = signatureOf(winners);
@@ -2665,6 +2673,7 @@ function portalProcessRenewals(password){
   });
 }
 function portalRenewalMonthsText(months){
+  if(!(months > 0)) return "—";
   if(months === 1) return "شهر";
   if(months === 2) return "شهرين";
   if(months === 12) return "سنة";
@@ -2705,20 +2714,25 @@ function portalByIdMap(list){
 function portalMapById(map, id){
   return map[typeof id + ":" + String(id)] || null;
 }
-/* عدد طلبات التجديد المعلّقة الصالحة بس (نفس شروط العرض:
-   عميل واشتراكه موجودين وسعر حالي صالح) — ده رقم الشارة */
+/* سبب إن طلب التجديد مش قابل للتجديد دلوقتي، أو "" لو
+   صالح. الطلب غير الصالح بيبان في «التجديدات» بسببه بدل
+   ما يختفي بصمت لحد ما مهلة الاحتفاظ تخلص */
+function portalRenewalInvalidReason(cust, sub, terms){
+  if(!sub) return "الاشتراك اتحذف";
+  if(sub.customerId !== cust.id) return "الاشتراك بقى لعميل تاني";
+  if(String(sub.status || "") === "cancelled")
+    return "الاشتراك ملغي";
+  if(!terms) return "باقة المدة دي مش موجودة أو سعرها صفر";
+  return "";
+}
+/* عدد طلبات التجديد المعلّقة — ده رقم الشارة. غير الصالح
+   بيتحسب برضه لأنه باين في التبويب ومستني قرار أحمد */
 function portalRenewalsPendingCount(){
   if(!state || !portalEnabled() || !portalRenewalsList.length)
     return 0;
-  var custById = portalByIdMap(state.customers),
-    subById = portalByIdMap(state.subscriptions);
+  var custById = portalByIdMap(state.customers);
   return portalRenewalsList.filter(function(entry){
-    var cust = portalMapById(custById, entry.customerId);
-    var sub = portalMapById(subById, entry.sid);
-    return !!cust && !!sub && sub.customerId === cust.id &&
-      String(sub.status || "") !== "cancelled" &&
-      portalRenewalPriceFor(sub, entry.months, entry.price,
-        entry.fullPrice) !== null;
+    return !!portalMapById(custById, entry.customerId);
   }).length;
 }
 /* شارة تبويب «التجديدات» في التنقل السفلي: باينة من أي
@@ -2917,23 +2931,23 @@ function portalRenewalsCardHtml(){
   var rows = portalRenewalsList.map(function(entry){
     var cust = portalMapById(custById, entry.customerId);
     var sub = portalMapById(subById, entry.sid);
-    if(!cust || !sub || sub.customerId !== cust.id ||
-       String(sub.status || "") === "cancelled") return "";
+    if(!cust) return "";
     var namesKey = typeof entry.sid + ":" + String(entry.sid);
     if(!namesBySid[namesKey])
       namesBySid[namesKey] = {
-        plat:typeof subPlatformName === "function"
+        plat:!sub ? "" : typeof subPlatformName === "function"
           ? subPlatformName(sub) : (sub.platformName || "منصة"),
-        plan:typeof subPlanName === "function"
+        plan:!sub ? "" : typeof subPlanName === "function"
           ? subPlanName(sub) : (sub.planName || "") };
     var platName = namesBySid[namesKey].plat;
     if(!portalRenewalSearchMatch(cust.name,
          cust.phone || entry.phone,
          [platName, entry.payerPhone || ""])) return "";
-    var terms = portalRenewalTermsFor(sub, entry.months,
-      entry.price, entry.fullPrice);
-    if(!terms) return "";
-    var current = terms.cash;
+    var terms = sub && sub.customerId === cust.id &&
+      String(sub.status || "") !== "cancelled"
+      ? portalRenewalTermsFor(sub, entry.months,
+          entry.price, entry.fullPrice)
+      : null;
     var acting = !!portalRenewalActing[entry.id];
     var planName = namesBySid[namesKey].plan;
     var monthsText = portalRenewalMonthsText(entry.months);
@@ -2948,6 +2962,33 @@ function portalRenewalsCardHtml(){
         'unicode-bidi:isolate;white-space:nowrap">' +
         esc(value) + "</span>");
     }
+    /* طلب مدفوع بقى غير صالح: بيبان ببياناته وسبب المشكلة
+       وزرار الرفض بس، من غير تأكيد لحد ما السبب يتصلح
+       فيرجع كارت عادي لوحده */
+    if(!terms)
+      return '<div class="renewal-entry">' +
+        row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
+        ((cust.phone || entry.phone)
+          ? numRow("الرقم", cust.phone || entry.phone) : "") +
+        (platName ? row("المنصة", esc(platName)) : "") +
+        row("المدة", esc(monthsText)) +
+        row("دفع", esc(money(entry.price))) +
+        (entry.payMethod ? row("دفع من", esc(entry.payMethod)) : "") +
+        (entry.payerPhone
+          ? numRow("الرقم اللي دفع منه", entry.payerPhone) : "") +
+        (entry.payTo ? numRow("حوّل لرقم", entry.payTo) : "") +
+        row("وقت الطلب", esc(portalRenewalWhenText(entry.at))) +
+        '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
+        "للتجديد دلوقتي: " +
+        esc(portalRenewalInvalidReason(cust, sub, terms)) +
+        " — صلّح السبب وهيبان كطلب عادي، أو ارفضه</div>" +
+        '<div class="actions renewal-actions">' +
+          '<button class="btn btn-sm btn-danger" type="button" ' +
+            'data-action="renewal-reject" data-id="' + esc(entry.id) +
+            '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
+          portalRenewalWaHtml(cust.phone || entry.phone) +
+        "</div></div>";
+    var current = terms.cash;
     return '<div class="renewal-entry">' +
       row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
       ((cust.phone || entry.phone)
@@ -3080,7 +3121,7 @@ function portalConfirmRenewal(id){
          يتمسحش فوراً، يفضل لمهلة الاحتفاظ يمكن يتصلح
          ويبان تاني، ويتشال من القائمة الحالية بس */
       portalRenewalRemove(id);
-      toast("الطلب ده ما عادش صالح دلوقتي — اتشال من القائمة، وهيبان تاني لو اتصلح");
+      toast("الطلب ده ما عادش صالح دلوقتي — باين في التجديدات بسبب المشكلة لحد ما تتصلح");
       return false;
     }
     var newEnd = typeof renewalEndForMonths === "function"
@@ -3188,16 +3229,17 @@ function portalRejectRenewal(id){
     return c.id === entry.customerId; })[0] || null;
   var sub = (state.subscriptions || []).filter(function(x){
     return x.id === entry.sid; })[0] || null;
-  /* العميل أو الاشتراك اتمسح/اتلغى بعد عرض الكارت: الرفض
-     ما يتنفذش صامتاً زي التأكيد بالظبط، والمستند يفضل
-     لمهلة الاحتفاظ يمكن يتصلح ويبان تاني */
-  if(!cust || !sub || sub.customerId !== cust.id ||
-     String(sub.status || "") === "cancelled"){
+  /* العميل نفسه اتمسح: مفيش حد توصله رسالة الرفض، فالطلب
+     يتشال من القائمة ويفضل لمهلة الاحتفاظ. الاشتراك غير
+     الصالح (اتحذف/اتلغى/باقة راحت) الرفض بيتنفذ عادي
+     وبيوصل للعميل «طلبك اترفض» بدل ما يفضل معلّقاً */
+  if(!cust){
     portalRenewalRemove(id);
     toast("الطلب ده ما عادش صالح دلوقتي — اتشال من القائمة، وهيبان تاني لو اتصلح");
     return false;
   }
-  var terms = cust && sub && sub.customerId === cust.id
+  var terms = sub && sub.customerId === cust.id &&
+    String(sub.status || "") !== "cancelled"
     ? portalRenewalTermsFor(sub, entry.months, entry.price,
         entry.fullPrice)
     : null;

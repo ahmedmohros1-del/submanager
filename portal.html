@@ -1295,7 +1295,7 @@ function decisionNoticesHtml(data){
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
-      : "طلب التجديد اترفض" + (platform ? " — " + platform : "");
+      : "طلبك اترفض" + (platform ? " — " + platform : "");
     return '<div class="decision-notice' +
       (n.s === "no" || n.s === "pwno"
         ? " decision-no" : "") + '" role="status">' +
@@ -1781,6 +1781,10 @@ function focusRenewFirst(){
 }
 function openRenew(index){
   if(renewBusy || !lastData || !currentLogin) return false;
+  /* اللوحة مفتوحة لنفس الاشتراك أصلاً (زرار تجديد التنبيه
+     باين جنبها): ضغطة تانية ما تصفّرش اللي العميل كتبه */
+  if(renewOpen && renewState && renewState.index === index)
+    return true;
   /* نسخة محفوظة قديمة للعرض بس: مفيش تجديد يبدأ منها */
   if(showingCachedData){
     showError("دي نسخة محفوظة للعرض بس، التجديد بعد ما النت يرجع.");
@@ -1871,8 +1875,17 @@ function capturePayFrom(){
     'input[name="renew-method"]:checked');
   var toEl = document.querySelector('input[name="renew-to"]:checked');
   var payerEl = document.getElementById("renew-payer");
-  if(methodEl) renewState.payMethod = methodEl.value;
-  if(toEl) renewState.payToIndex = parseInt(toEl.value, 10);
+  /* في خطوة دفع بسعر، مفيش مختار (طريقة اتشالت بعد الفتح
+     مثلاً) يعني الاختيار القديم يتمسح، فالإرسال يقول
+     «اختار دفعت منين الأول» بدل حلقة «البيانات اتغيرت» */
+  var chosenOpt = renewState.options[renewState.selected];
+  if(renewState.step === 2 && chosenOpt && chosenOpt.p > 0){
+    renewState.payMethod = methodEl ? methodEl.value : "";
+    renewState.payToIndex = toEl ? parseInt(toEl.value, 10) : null;
+  }else{
+    if(methodEl) renewState.payMethod = methodEl.value;
+    if(toEl) renewState.payToIndex = parseInt(toEl.value, 10);
+  }
   if(payerEl) renewState.payerPhone = payerEl.value;
   var toOpts = payToOptions(renewState.pay);
   var to = renewState.payToIndex != null &&
