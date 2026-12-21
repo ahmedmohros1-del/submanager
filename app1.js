@@ -339,15 +339,6 @@ function fmtDate(s){
   fmtDateCache[s] = out;
   return out;
 }
-/* صياغة عدد الأيام واحدة في التطبيق كله: يوم واحد/يومين/
-   3-10 أيام/أكتر من 10 يوم، فالتنبيه والشارة ما يختلفوش */
-function daysCountText(n){
-  n = Math.abs(Math.round(Number(n) || 0));
-  if(n === 1) return "يوم واحد";
-  if(n === 2) return "يومين";
-  if(n >= 3 && n <= 10) return n + " أيام";
-  return n + " يوم";
-}
 function daysText(end, start){
   if(!_validYmd(end) && !parseDate(end)) return "تاريخ مش مظبوط";
   /* اشتراك لسه ما بدأش: «باقي 51 يوم» بتتقرأ إنه شغال،
@@ -356,13 +347,13 @@ function daysText(end, start){
      start > todayStr()){
     var startsIn = diffDays(todayStr(), start);
     return startsIn === 1 ? "يبدأ بكرة"
-      : "يبدأ بعد " + daysCountText(startsIn);
+      : "يبدأ بعد " + startsIn + " يوم";
   }
   var d = diffDays(todayStr(), end);
-  if(d < 0) return "خلص من " + daysCountText(d);
+  if(d < 0) return "خلص من " + Math.abs(d) + " يوم";
   if(d === 0) return "هيخلص النهاردة";
   if(d === 1) return "هيخلص بكرة";
-  return "باقي " + daysCountText(d);
+  return "باقي " + d + " يوم";
 }
 function daysBadge(end, start){
   if(!_validYmd(end) && !parseDate(end))
@@ -372,14 +363,14 @@ function daysBadge(end, start){
     var startsIn = diffDays(todayStr(), start);
     return '<span class="badge badge-green">' +
       esc(startsIn === 1 ? "يبدأ بكرة"
-        : "يبدأ بعد " + daysCountText(startsIn)) + "</span>";
+        : "يبدأ بعد " + startsIn + " يوم") + "</span>";
   }
   /* الفرق يتحسب مرة واحدة للون والنص، مش مرتين */
   var d = diffDays(todayStr(), end);
   var cls = d < 0 ? "badge-red" : (d <= 7 ? "badge-amber" : "badge-green");
-  var text = d < 0 ? "خلص من " + daysCountText(d) :
+  var text = d < 0 ? "خلص من " + Math.abs(d) + " يوم" :
     d === 0 ? "هيخلص النهاردة" :
-    d === 1 ? "هيخلص بكرة" : "باقي " + daysCountText(d);
+    d === 1 ? "هيخلص بكرة" : "باقي " + d + " يوم";
   return '<span class="badge '+cls+'">'+esc(text)+"</span>";
 }
 
@@ -812,7 +803,7 @@ function seedState(){
       plat("Canva Pro","تصميم","🎨","#7d2ae8")
     ],
     customers:[], subscriptions:[], accounts:[], expenses:[], templates:[],
-    renewalLog:[], pwNoticeLog:[]
+    renewalLog:[], pwNoticeLog:[], orphanRenewals:[]
   };
 }
 /* كود دولة واتساب بصيغة واحدة: 0020 و+20 و٢٠ كلها 20،
@@ -1014,12 +1005,16 @@ function normalizeState(){
   if(typeof st.portalUrl !== "string" || !/^https:\/\//.test(st.portalUrl))
     st.portalUrl = "https://ahmedmohros1-del.github.io/submanager/portal.html";
   /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه
-     (10-64 حرف، والمسافات جواها مسموحة). مفيش استثناء
-     لأقصر من 10: الناقص/القصير يتولد له بديل 12 حرف. */
+     (6-64 حرف، والمسافات جواها مسموحة). العميل الحالي كلمة مروره
+     الابتدائية هي كوده السري القديم نفسه، فاللي معاه الكود
+     يدخل بيه مع رقمه من غير ما يستنى كلمة مرور جديدة. */
   function portalPasswordValid(v){
+    /* على الصورة بعد قص الطرفين زي دخول العميل: مسافات
+       فقط أو قصير بعد القص يتولد له بديل بدل ما يتنشر
+       باسورد فاضي */
     if(typeof v !== "string") return false;
     var n = v.trim().length;
-    return n >= 10 && n <= 64;
+    return n >= 6 && n <= 64;
   }
   function portalPasswordHash(text){
     var h = 2166136261;
@@ -1035,39 +1030,28 @@ function normalizeState(){
   /* كلمة مرور ناقصة/تالفة وصلت بالمزامنة لجهازين: البديل لازم
      يبقى نفسه على الجهازين، وإلا كل جهاز يولّد واحدة عشوائية
      مختلفة والمنشور يتبدل بينهم وكلمة مرور العميل تبطل وترجع.
-     التوليد ثابت من معرّف العميل العشوائي بس (مش منشور، ومش
-     من الرقم ولا الاسم ولا التاريخ) و12 حرف مخلوط من غير
-     حروف ملخبطة، وعميل جديد كلمة مروره العشوائية القوية من
-     portalNewPassword */
+     التوليد ثابت من معرّف العميل ورقمه (المعرّف مش منشور)،
+     وعميل جديد بيتعمل على جهاز واحد كلمة مروره العشوائية زي
+     ما هي من portalNewPassword */
   function deterministicPortalPassword(c){
-    var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    var lower = "abcdefghjkmnpqrstuvwxyz";
-    var digits = "23456789";
-    var all = upper + lower + digits;
-    var counter = 0;
-    function pick(set){
-      var n = Number(portalPasswordHash(
-        "socialdeals-portal-repair-v2|" + c.id + "|" +
-        (counter++)));
-      return set.charAt(n % set.length);
-    }
-    var chars = [pick(upper), pick(lower), pick(digits)];
-    while(chars.length < 12) chars.push(pick(all));
-    for(var i = chars.length - 1; i > 0; i--){
-      var j = Number(portalPasswordHash(
-        "socialdeals-portal-repair-v2|" + c.id + "|" +
-        (counter++))) % (i + 1);
-      var tmp = chars[i]; chars[i] = chars[j]; chars[j] = tmp;
-    }
-    return chars.join("");
+    return portalPasswordHash("socialdeals-portal-code6-repair-v1|" +
+      c.id + "|" + phoneDigitsOnly(c.phone) + "|0");
   }
   state.customers = repairIds(objs(state.customers)).map(function(c){
     c.name = str(c.name).trim() || "عميل";
     c.phone = str(c.phone); c.notes = str(c.notes);
     if(!portalPasswordValid(c.portalPassword)){
-      /* ناقصة أو أقصر من 10: بديل ثابت 12 حرف مخلوط،
-         والكود القديم القصير ما يبقاش باسورد */
-      c.portalPassword = deterministicPortalPassword(c);
+      /* كود قديم مكتوب بأرقام عربية/فارسية (استيراد) يتحول زي
+         رقم الواتساب، وإلا بيتمسح ويتولد بديل والكود اللي وصل
+         للعميل يبطل من غير ما حد يغيّره قصداً. الكود 6 أو 8
+         أرقام يبقى هو كلمة المرور الابتدائية زي ما هو، وبعده
+         الكود الأقدم المحفوظ، وآخر حاجة التوليد الثابت */
+      var oldCode = phoneDigitsOnly(str(c.portalCode));
+      var legacyCode = phoneDigitsOnly(str(c.portalLegacyCode));
+      c.portalPassword = /^\d{6}$/.test(oldCode) ||
+          /^\d{8}$/.test(oldCode) ? oldCode
+        : /^\d{8}$/.test(legacyCode) ? legacyCode
+        : deterministicPortalPassword(c);
     }
     /* حقول الكود السري القديمة تتمسح من البيانات خالص دايماً.
        تصادم نفس الرقم الدولي ونفس كلمة المرور بين عميلين ما
@@ -1265,7 +1249,6 @@ function normalizeState(){
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
       price:Math.min(1e15, nonNeg(r.price)),
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
-      prevOwed:Math.min(1e15, nonNeg(r.prevOwed)),
       payMethod:str(r.payMethod).slice(0, 20),
       payerPhone:str(r.payerPhone).slice(0, 32),
       payTo:str(r.payTo).slice(0, 32),
@@ -1308,6 +1291,40 @@ function normalizeState(){
   }).sort(function(a, b){
     return (b.decidedAt - a.decidedAt) ||
       (a.id < b.id ? -1 : 1);
+  }).slice(0, 500);
+  /* لقطات طلبات تجديد عميل اتحذف وعنده طلب معلّق مدفوع:
+     سطر لكل طلب بمعرّفه، التالف يتمسح والسقف أحدث 500 زي
+     سجل التجديدات، فالطلب ما يختفيش بصمت بعد الحذف */
+  var orphanById = Object.create(null);
+  objs(state.orphanRenewals).forEach(function(r){
+    var id = str(r.id).slice(0, 100);
+    if(!id) return;
+    var at = num(r.at);
+    var row = { id:id,
+      customerId:str(r.customerId).slice(0, 100),
+      sid:str(r.sid).slice(0, 100),
+      name:str(r.name).slice(0, 200),
+      phone:str(r.phone).slice(0, 32),
+      password:str(r.password).slice(0, 64),
+      platform:str(r.platform).slice(0, 100),
+      plan:str(r.plan).slice(0, 100),
+      months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
+      price:Math.min(1e15, nonNeg(r.price)),
+      fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
+      at:isFinite(at) && at > 0
+        ? Math.min(at, Date.now() + 5 * 60 * 1000) : 0,
+      payMethod:str(r.payMethod).slice(0, 20),
+      payerPhone:str(r.payerPhone).slice(0, 32),
+      payTo:str(r.payTo).slice(0, 32) };
+    if(r._u != null) row._u = r._u;
+    if(r._by != null) row._by = r._by;
+    var prev = orphanById[id];
+    if(!prev || row.at >= prev.at) orphanById[id] = row;
+  });
+  state.orphanRenewals = Object.keys(orphanById).map(function(id){
+    return orphanById[id];
+  }).sort(function(a, b){
+    return (b.at - a.at) || (a.id < b.id ? -1 : 1);
   }).slice(0, 500);
   /* قوالب مكررة/ناقصة المعرّف بتتصلح زي باقي المجموعات، وإلا
      الدمج بيطوي اتنين في واحد */
@@ -1874,7 +1891,7 @@ function decryptVaultRecordWithKey(record, key){
        ويمسحها بصمت في التطبيع */
     var collections = ["customers","subscriptions","platforms",
       "accounts","expenses","sales","salePayLog","templates",
-      "renewalLog","pwNoticeLog"];
+      "renewalLog","pwNoticeLog","orphanRenewals"];
     for(var ci = 0; ci < collections.length; ci++){
       var coll = parsed[collections[ci]];
       if(coll === undefined) continue;
@@ -2358,26 +2375,9 @@ function waRenewLink(customer, sub){
      للعميل، الزرار يختفي لحد ما التاريخ يتصلح من التعديل */
   if(!parseDate(sub.end)) return "";
   var expired = parseDate(sub.end) && diffDays(todayStr(), sub.end) < 0;
-  /* المستحق زي نموذج التجديد: سعر الفترة + الباقي القديم
-     − رصيد الدفع الزيادة، مش sub.price التراكمي اللي فيه
-     الدين مرحّل أصلاً فبيحسبه غلط مع الباقي/الرصيد */
-  var periodPrice = typeof subPeriodPrice === "function"
-    ? subPeriodPrice(sub) : Math.max(0, num(sub.price));
-  var prevOwed = Math.max(0, num(sub.price) - num(sub.paid));
-  var prevCredit = Math.max(0, num(sub.paid) - num(sub.price));
-  var due = Math.round(Math.max(0,
-    periodPrice + prevOwed - prevCredit) * 100) / 100;
-  var dueNote = prevOwed > 0.005
-    ? " (سعر الفترة " + money(periodPrice) +
-      " + باقي قديم " + money(prevOwed) + ")"
-    : prevCredit > 0.005
-      ? " (سعر الفترة " + money(periodPrice) +
-        " − رصيد دفع زيادة " + money(prevCredit) + ")"
-      : "";
   var text = "اشتراكك في " + subPlatformName(sub) +
     (expired ? " خلص يوم " : " هيخلص يوم ") + fmtDate(sub.end) + ".\n" +
-    (due > 0 ? "تجدد بـ " + money(due) + dueNote + "؟"
-      : "تجدد من غير دفع" + dueNote + "؟");
+    "تجدد بـ " + money(sub.price) + "؟";
   return "https://wa.me/" + n + "?text=" + encUri(text);
 }
 

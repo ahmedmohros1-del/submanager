@@ -18,7 +18,7 @@ var SYNC_EMAIL = "sync@socialdeals.app";
    في payloadه ما بيمسحش سجلات الجهاز الجديد في الدمج */
 var SYNC_COLLECTIONS = ["platforms","customers","subscriptions",
   "accounts","expenses","sales","salePayLog","templates",
-  "renewalLog","pwNoticeLog"];
+  "renewalLog","pwNoticeLog","orphanRenewals"];
 var SYNC_POLL_MS = 2500, SYNC_HEART_MS = 30000, SYNC_ONLINE_MS = 90000;
 var SYNC_BLOB_MAX = 950000, SYNC_PAYLOAD_WARN = 700000;
 var SYNC_FETCH_TIMEOUT_MS = 20000;
@@ -492,15 +492,21 @@ function syncPortalPasswordValid(v){
      مسافة يتلغي في دمج جهاز أقدم */
   if(typeof v !== "string") return false;
   var n = v.trim().length;
-  return n >= 10 && n <= 64;
+  return n >= 6 && n <= 64;
 }
-/* كلمة المرور اللي السجل ده هيوصلها بعد الترحيل: الصالحة
-   (10-64) زي ما هي بس، والكود القديم القصير ما يبقاش
-   باسورد فالتطبيع بيولّد بديل 12 حرف */
+/* كلمة المرور اللي السجل ده هيوصلها بعد الترحيل: الصالحة زي
+   ما هي، وبعدها الكود القديم 6 أو 8 أرقام (بأرقام عربية
+   كمان)، وبعده الكود الأقدم المحفوظ 8 أرقام */
 function syncMigratedPortalPassword(r){
   if(syncPortalPasswordValid(r.portalPassword))
     return r.portalPassword.trim();
-  return "";
+  var oldCode = phoneDigitsOnly(
+    r.portalCode == null ? "" : String(r.portalCode));
+  if(/^\d{6}$/.test(oldCode) || /^\d{8}$/.test(oldCode))
+    return oldCode;
+  var legacyCode = phoneDigitsOnly(
+    r.portalLegacyCode == null ? "" : String(r.portalLegacyCode));
+  return /^\d{8}$/.test(legacyCode) ? legacyCode : "";
 }
 function syncKeepPortalPassword(winner, loser){
   /* ختم آخر تغيير باسورد (portalPasswordU) بيحسم سباق

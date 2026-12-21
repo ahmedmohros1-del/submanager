@@ -452,8 +452,9 @@ function expirySoonCard(){
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
           '<strong style="min-width:0">' + esc(r.customer) + ' — ' + esc(r.service) + '</strong>' +
           '<span class="badge badge-red" style="flex:none">' +
-            esc(r.days === 0 ? "هيخلص النهاردة"
-              : "فاضل " + daysCountText(r.days)) + '</span>' +
+            esc(r.days === 0 ? "هيخلص النهاردة" :
+              r.days === 1 ? "فاضل يوم" :
+              r.days === 2 ? "فاضل يومين" : "فاضل " + r.days + " أيام") + '</span>' +
         '</div>' +
         '<div class="meta" style="margin:4px 0 0">هيخلص ' + esc(fmtDate(r.sub.end)) + '</div>' +
         '<button class="btn btn-sm btn-primary" type="button" style="margin-top:8px;width:100%" ' +
@@ -690,12 +691,8 @@ function subLine(customer, s){
       (cancelled ? ' <span class="badge badge-gray">ملغي</span>' : "")+"</div>"+
     '<div class="meta">هيخلص <strong>'+esc(fmtDate(s.end))+"</strong>"+
       (acc ? " • "+esc(acc.name) : "")+
-      /* سعر الفترة بس، والباقي لوحده: sub.price تراكمي فيه
-         الدين المرحّل فعرضه سعراً بيضخّم سعر الفترة */
-      ' • <span class="money">'+esc(money(subPeriodPrice(s)))+"</span> • "+
-      (subOwed > 0 ? '<span class="badge badge-red">الباقي ' +
-          esc(money(subOwed)) + '</span>'
-        : paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
+      ' • <span class="money">'+esc(money(s.price))+"</span> • "+
+      (paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
       (excessPaid > 0.005 ? ' <span class="badge badge-amber">دفع زيادة ' +
         esc(money(excessPaid)) + '</span>' : "")+
     "</div></div></div>"+
@@ -2307,8 +2304,23 @@ document.addEventListener("click", function(ev){
           (owedShown ? "الباقي " + money(g.owed) : "") +
           "، لازم تسوية الباقي أو مسح الاشتراكات والبيع الأول");
       };
-      var cSubs = [];
+      /* طلبات تجديد معلّقة مدفوعة للعميل: الحذف ما يخفيهاش
+         بصمت، التأكيد ينبّه ولقطتها بتتحفظ فتبان في
+         «التجديدات» غير صالحة (العميل اتحذف) لحد الرفض */
+      var custPendingRenewals = function(custId){
+        var live = (typeof portalRenewalsList !== "undefined" &&
+          Array.isArray(portalRenewalsList))
+          ? portalRenewalsList.filter(function(e){
+              return e && e.customerId === custId; }) : [];
+        var orphans = (Array.isArray(state.orphanRenewals)
+          ? state.orphanRenewals : []).filter(function(e){
+            return e && e.customerId === custId &&
+              !live.some(function(x){ return x.id === e.id; }); });
+        return live.concat(orphans);
+      };
+      var cSubs = [], cPending = [];
       if(c){
+        cPending = custPendingRenewals(c.id);
         var cGuard = custDeleteGuard(c);
         cSubs = cGuard.subs;
         if(cGuard.active > 0 || cGuard.owed > 0.005){
@@ -2320,6 +2332,11 @@ document.addEventListener("click", function(ev){
         "العميل «"+c.name+"» هيتمسح" +
           (cSubs.length ? " واشتراكاته هتتمسح معاه" +
             " وسجل مالية اشتراكاته هيتمسح ومش هيبان في المالية بعد كده" : "") +
+          (cPending.length
+            ? ". عنده " + cPending.length +
+              " طلب تجديد معلّق مدفوع — هيبان في «التجديدات»" +
+              " كطلب غير صالح (العميل اتحذف) لحد ما ترفضه"
+            : "") +
           ". متأكد؟",
         "احذف",
         function(){
@@ -2328,6 +2345,46 @@ document.addEventListener("click", function(ev){
           var g2 = custDeleteGuard(c2);
           if(g2.active > 0 || g2.owed > 0.005){
             custGuardMsg(c2, g2); render(); return;
+          }
+          /* طلب تجديد معلّق وصل والمزامنة شغالة ونافذة التأكيد
+             مفتوحة: ما يتمسحش العميل بتحذير قديم */
+          var pending2 = custPendingRenewals(c2.id);
+          if(pending2.length !== cPending.length){
+            toast("العميل عنده " + pending2.length +
+              " طلب تجديد معلّق مدفوع دلوقتي — راجعه واحذف تاني لو متأكد");
+            render(); return;
+          }
+          /* لقطة الطلبات المعلّقة قبل الحذف: الطلب نفسه مشفر
+             بباسورد العميل فمش هيتفك بعد حذفه، واللقطة هي اللي
+             بتخليه باين في «التجديدات» لحد ما أحمد يرفضه */
+          if(pending2.length){
+            if(!Array.isArray(state.orphanRenewals))
+              state.orphanRenewals = [];
+            pending2.forEach(function(e){
+              var sub0 = state.subscriptions.filter(function(x){
+                return x.id === e.sid; })[0];
+              var snap = {
+                id:e.id, customerId:e.customerId, sid:e.sid,
+                name:e.name || c2.name || "",
+                phone:e.phone || c2.phone || "",
+                password:e.password ||
+                  (typeof portalNormalizePassword === "function" &&
+                   typeof portalPasswordValid === "function" &&
+                   portalPasswordValid(c2.portalPassword)
+                    ? portalNormalizePassword(c2.portalPassword)
+                    : ""),
+                platform:e.platform || (sub0
+                  ? subPlatformName(sub0) : ""),
+                plan:e.plan || (sub0 ? subPlanName(sub0) : ""),
+                months:e.months, price:e.price,
+                fullPrice:e.fullPrice || 0, at:e.at || 0,
+                payMethod:e.payMethod || "",
+                payerPhone:e.payerPhone || "",
+                payTo:e.payTo || "" };
+              state.orphanRenewals = state.orphanRenewals
+                .filter(function(x){ return !x || x.id !== e.id; });
+              state.orphanRenewals.push(snap);
+            });
           }
           /* بيعه اليدوي يفضل في المالية باسمه، ومربوط بمعرّفه
              المحذوف عشان عميل جديد بنفس الاسم ما يرثوش */
@@ -3214,8 +3271,8 @@ document.addEventListener("submit", function(ev){
     var custPwValid = function(v){
       return typeof portalPasswordValid === "function"
         ? portalPasswordValid(v)
-        : typeof v === "string" && v.trim().length >= 10 &&
-            v.trim().length <= 64;
+        : typeof v === "string" && v.length >= 6 &&
+            v.length <= 64 && !/\s/.test(v);
     };
     /* المقارنة بالمطبّع زي النشر والدخول بالظبط: كلمة بأرقام
        عربية وكلمة بأرقام إنجليزية نفس كلمة المرور، فالتصادم

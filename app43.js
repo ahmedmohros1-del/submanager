@@ -18,9 +18,11 @@
             if(!x.subId)
               return '<div class="alert-line">' + esc(x.text) + '</div>';
             var badge = x.d < 0
-              ? "خلص من " + daysCountText(x.d)
+              ? "خلص من " + Math.abs(x.d) + " يوم"
               : x.d === 0 ? "هيخلص النهاردة"
-              : "فاضل " + daysCountText(x.d);
+              : x.d === 1 ? "فاضل يوم"
+              : x.d === 2 ? "فاضل يومين"
+              : "فاضل " + x.d + " أيام";
             return '<div style="padding:10px 0;border-top:1px solid var(--line)">' +
               '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
                 '<strong style="min-width:0">' +

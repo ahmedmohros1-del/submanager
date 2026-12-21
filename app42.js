@@ -128,9 +128,9 @@
       } else {
         item.text = "اشتراك " + cand.plat +
           (cand.custName ? " لـ " + cand.custName : "") +
-          (cand.d < 0 ? " خلص من " + daysCountText(cand.d)
+          (cand.d < 0 ? " خلص من " + Math.abs(cand.d) + " يوم"
             : (cand.d === 0 ? " بيخلص النهاردة"
-              : " بيخلص بعد " + daysCountText(cand.d)));
+              : " بيخلص بعد " + cand.d + " يوم"));
         item.subId = cand.subId;
         item.end = cand.end;
         item.plat = cand.plat;
