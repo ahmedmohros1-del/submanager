@@ -1005,27 +1005,38 @@ function normalizeState(){
   if(typeof st.portalUrl !== "string" || !/^https:\/\//.test(st.portalUrl))
     st.portalUrl = "https://ahmedmohros1-del.github.io/submanager/portal.html";
   /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه
-     (6-64 حرف، والمسافات جواها مسموحة). العميل الحالي كلمة مروره
-     الابتدائية هي كوده السري القديم نفسه، فاللي معاه الكود
-     يدخل بيه مع رقمه من غير ما يستنى كلمة مرور جديدة. */
+     (10-64 حرف، والمسافات جواها مسموحة). */
   function portalPasswordValid(v){
     /* على الصورة بعد قص الطرفين زي دخول العميل: مسافات
        فقط أو قصير بعد القص يتولد له بديل بدل ما يتنشر
        باسورد فاضي */
     if(typeof v !== "string") return false;
     var n = v.trim().length;
-    return n >= 6 && n <= 64;
+    return n >= 10 && n <= 64;
   }
   function portalPasswordHash(text){
-    var h = 2166136261;
+    /* بديل ثابت 10 حروف (كبير وصغير ورقم، من غير ملخبطه)
+       من بذرة داخلية فيها معرّف العميل غير المنشور */
+    var sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ",
+                "abcdefghjkmnpqrstuvwxyz", "23456789"];
+    var all = sets.join(""), out = [], h = 2166136261;
+    function next(){
+      h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+      return h >>> 0;
+    }
     for(var i = 0; i < text.length; i++){
       h ^= text.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    h ^= h >>> 16; h = Math.imul(h, 2246822519);
-    h ^= h >>> 13; h = Math.imul(h, 3266489917);
-    h ^= h >>> 16;
-    return String(100000 + ((h >>> 0) % 900000));
+    out.push(sets[0][next() % sets[0].length],
+             sets[1][next() % sets[1].length],
+             sets[2][next() % sets[2].length]);
+    while(out.length < 10) out.push(all[next() % all.length]);
+    for(var j = out.length - 1; j > 0; j--){
+      var k = next() % (j + 1), t = out[j];
+      out[j] = out[k]; out[k] = t;
+    }
+    return out.join("");
   }
   /* كلمة مرور ناقصة/تالفة وصلت بالمزامنة لجهازين: البديل لازم
      يبقى نفسه على الجهازين، وإلا كل جهاز يولّد واحدة عشوائية
@@ -1041,17 +1052,8 @@ function normalizeState(){
     c.name = str(c.name).trim() || "عميل";
     c.phone = str(c.phone); c.notes = str(c.notes);
     if(!portalPasswordValid(c.portalPassword)){
-      /* كود قديم مكتوب بأرقام عربية/فارسية (استيراد) يتحول زي
-         رقم الواتساب، وإلا بيتمسح ويتولد بديل والكود اللي وصل
-         للعميل يبطل من غير ما حد يغيّره قصداً. الكود 6 أو 8
-         أرقام يبقى هو كلمة المرور الابتدائية زي ما هو، وبعده
-         الكود الأقدم المحفوظ، وآخر حاجة التوليد الثابت */
-      var oldCode = phoneDigitsOnly(str(c.portalCode));
-      var legacyCode = phoneDigitsOnly(str(c.portalLegacyCode));
-      c.portalPassword = /^\d{6}$/.test(oldCode) ||
-          /^\d{8}$/.test(oldCode) ? oldCode
-        : /^\d{8}$/.test(legacyCode) ? legacyCode
-        : deterministicPortalPassword(c);
+      /* الناقصة أو الأقصر من 10 تتولد لها بديلة 10 حروف */
+      c.portalPassword = deterministicPortalPassword(c);
     }
     /* حقول الكود السري القديمة تتمسح من البيانات خالص دايماً.
        تصادم نفس الرقم الدولي ونفس كلمة المرور بين عميلين ما

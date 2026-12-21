@@ -492,21 +492,13 @@ function syncPortalPasswordValid(v){
      مسافة يتلغي في دمج جهاز أقدم */
   if(typeof v !== "string") return false;
   var n = v.trim().length;
-  return n >= 6 && n <= 64;
+  return n >= 10 && n <= 64;
 }
-/* كلمة المرور اللي السجل ده هيوصلها بعد الترحيل: الصالحة زي
-   ما هي، وبعدها الكود القديم 6 أو 8 أرقام (بأرقام عربية
-   كمان)، وبعده الكود الأقدم المحفوظ 8 أرقام */
+/* كلمة المرور اللي السجل ده هيوصلها: الصالحة (10-64) زي
+   ما هي بس؛ الأقصر من 10 ما بتعديش والتطبيع بيولّد بديل */
 function syncMigratedPortalPassword(r){
-  if(syncPortalPasswordValid(r.portalPassword))
-    return r.portalPassword.trim();
-  var oldCode = phoneDigitsOnly(
-    r.portalCode == null ? "" : String(r.portalCode));
-  if(/^\d{6}$/.test(oldCode) || /^\d{8}$/.test(oldCode))
-    return oldCode;
-  var legacyCode = phoneDigitsOnly(
-    r.portalLegacyCode == null ? "" : String(r.portalLegacyCode));
-  return /^\d{8}$/.test(legacyCode) ? legacyCode : "";
+  return syncPortalPasswordValid(r.portalPassword)
+    ? r.portalPassword.trim() : "";
 }
 function syncKeepPortalPassword(winner, loser){
   /* ختم آخر تغيير باسورد (portalPasswordU) بيحسم سباق

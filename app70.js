@@ -26,13 +26,31 @@ var portalS = { lastFingerprint:"", statusText:"", busy:false, rerun:false,
 function portalEnabled(){
   return !!(state && state.settings && state.settings.portalEnabled !== false);
 }
-/* كلمة مرور ابتدائية لعميل جديد/ناقص: 6 أرقام عشوائية،
-   وأحمد أو العميل يغيّرها بعد كدا لأي نص 6-64، والمسافات جواها مسموحة */
+/* كلمة مرور ابتدائية لعميل جديد/ناقص: 10 حروف بالظبط،
+   عشوائية قوية (كبير وصغير ورقم، من غير حروف ملخبطه
+   زي 0/O و1/l/I)، وأحمد أو العميل يغيّرها بعد كدا لأي
+   نص 10-64، والمسافات جواها مسموحة */
 function portalNewPassword(){
-  var buf = new Uint32Array(1);
-  if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
-  else buf[0] = Math.floor(Math.random() * 4294967296);
-  return String(100000 + (buf[0] % 900000));
+  var sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ",
+              "abcdefghjkmnpqrstuvwxyz",
+              "23456789"];
+  var all = sets.join("");
+  function pick(chars){
+    var limit = 256 - (256 % chars.length), b = new Uint8Array(1);
+    do{
+      if(window.crypto && crypto.getRandomValues)
+        crypto.getRandomValues(b);
+      else b[0] = Math.floor(Math.random() * 256);
+    }while(b[0] >= limit);
+    return chars[b[0] % chars.length];
+  }
+  var out = [pick(sets[0]), pick(sets[1]), pick(sets[2])];
+  while(out.length < 10) out.push(pick(all));
+  for(var i = out.length - 1; i > 0; i--){
+    var j = all.indexOf(pick(all)) % (i + 1), t = out[i];
+    out[i] = out[j]; out[j] = t;
+  }
+  return out.join("");
 }
 function portalPasswordValid(v){
   /* الصلاحية على الصورة المطبّعة اللي العميل بيدخل بيها
@@ -40,7 +58,7 @@ function portalPasswordValid(v){
      فيتنشر باسورد فاضي والعميل ما يقدرش يدخل */
   if(typeof v !== "string") return false;
   var n = portalNormalizePassword(v).length;
-  return n >= 6 && n <= 64;
+  return n >= 10 && n <= 64;
 }
 /* نفس تطبيع تطبيق العميل بالظبط: أي رقم عربي/فارسي/عريض
    في أي مكان في الكلمة يبقى إنجليزي، فاللي أحمد يكتبه
@@ -3422,7 +3440,7 @@ function portalSetPassword(c, raw){
   if(text.length > 64)
     return { ok:false, error:"كلمة المرور أطول من 64 حرف" };
   if(!portalPasswordValid(text))
-    return { ok:false, error:"كلمة المرور 6 حروف أو أكثر" };
+    return { ok:false, error:"كلمة المرور 10 حروف أو أكثر" };
   /* الدخول بالرقم + كلمة المرور معاً، فالتصادم اللي يمنع
      النشر هو نفس الرقم الدولي + نفس كلمة المرور لعميل تاني */
   var phone = normalizePhone(c.phone);
@@ -3446,7 +3464,7 @@ function portalSetPassword(c, raw){
 function portalPasswordLineHtml(c){
   if(!portalEnabled()) return "";
   /* كلمة مرور ناقصة/تالفة ما تبانش فاضية أبداً: تتولد
-     ابتدائية 6 أرقام وتظهر، وبتتحفظ مع أول حفظ/مزامنة
+     ابتدائية 10 حروف وتظهر، وبتتحفظ مع أول حفظ/مزامنة
      جاية. الصالحة ما بتتلمسش */
   if(!portalPasswordValid(c.portalPassword)){
     var phone = normalizePhone(c.phone);
@@ -3638,7 +3656,7 @@ document.addEventListener("input", function(ev){
   var el = ev.target;
   if(!el || el.id !== "portalPasswordInput") return;
   /* الحد أوسع من 64 عشان لصق مسافة + باسورد 64 ما يتقصش
-     قبل قص الطرفين؛ التحقق 6-64 بعد التطبيع وقت الحفظ */
+     قبل قص الطرفين؛ التحقق 10-64 بعد التطبيع وقت الحفظ */
   el.value = String(el.value || "").slice(0, 128);
 });
 document.addEventListener("keydown", function(ev){

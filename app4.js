@@ -3271,7 +3271,7 @@ document.addEventListener("submit", function(ev){
     var custPwValid = function(v){
       return typeof portalPasswordValid === "function"
         ? portalPasswordValid(v)
-        : typeof v === "string" && v.length >= 6 &&
+        : typeof v === "string" && v.length >= 10 &&
             v.length <= 64 && !/\s/.test(v);
     };
     /* المقارنة بالمطبّع زي النشر والدخول بالظبط: كلمة بأرقام
