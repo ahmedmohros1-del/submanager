@@ -570,7 +570,8 @@ function accountCard(a, usedOverride){
       /* زي تصدير التقويم الجماعي: الموقوف والمنتهي والتاريخ التالف
          ما يتبعتلهمش حدث تقويم (المنتهي حدثه عدّى، والتالف رابطه
          بتواريخ فاضية) */
-      (a.status !== "paused" && validDateStr(a.end) && a.end >= todayStr()
+      (a.status !== "paused" && validDateStr(a.end) &&
+       a.end >= todayStr() && a.end < "9999-12-31"
         ? '<a class="btn btn-sm btn-gcal" href="'+esc(googleCalendarUrl(a, used))+'" target="_blank" rel="noopener">📅 تقويم جوجل</a>'
         : "")+
       '<button class="btn btn-sm" type="button" data-action="edit-account" data-id="'+esc(a.id)+'">تعديل</button>'+
@@ -1137,7 +1138,9 @@ function customerForm(c){
   var isEdit = !!c;
   c = c || { name:"", phone:"" };
   openModal(isEdit ? "تعديل العميل" : "عميل جديد",
-  '<form data-form="customer" data-id="'+esc(c.id||"")+'">'+
+  '<form data-form="customer" data-id="'+esc(c.id||"")+'"'+
+    (isEdit ? ' data-orig-name="'+esc(c.name||"")+
+      '" data-orig-phone="'+esc(c.phone||"")+'"' : "")+'>'+
     '<div class="field"><label for="cuName">اسم العميل</label>'+
     '<input id="cuName" name="name" type="text" required value="'+esc(c.name)+'"></div>'+
     '<div class="field"><label for="cuPhone">رقم الواتساب</label>'+
@@ -1986,6 +1989,11 @@ window.__sdFileSaved = function(status){
     backupPrevAt = prev || "";
     return;
   }
+  if(status !== "saved" && status !== "cancelled" &&
+     status !== "failed"){
+    backupPrevAt = "";
+    return;
+  }
   clearBackupStored();
   if(status === "saved"){
     state.settings.lastBackupAt = todayStr();
@@ -1994,7 +2002,8 @@ window.__sdFileSaved = function(status){
   }else{
     /* الإلغاء/الفشل يرجّع تاريخ آخر نسخة للي كان، فالتذكير
        ما يقفش على نسخة مش موجودة */
-    state.settings.lastBackupAt = prev || "";
+    state.settings.lastBackupAt =
+      typeof validDateStr === "function" ? validDateStr(prev) : "";
     saveAndRender(status === "cancelled"
       ? "ما اتحفظتش النسخة" : "تعذّر حفظ النسخة");
   }
@@ -2015,8 +2024,12 @@ function applyBackupResultOnEnter(){
   clearBackupStored();
   backupSavePending = false;
   backupExportBusy = false;
+  /* نتيجة تالفة في التخزين ما تتكتبش في البيانات */
+  if(result !== "saved" && result !== "cancelled" &&
+     result !== "failed") return;
   if(result === "saved") return;
-  state.settings.lastBackupAt = prev || "";
+  state.settings.lastBackupAt =
+    typeof validDateStr === "function" ? validDateStr(prev) : "";
   persist().catch(function(){});
   toast(result === "cancelled"
     ? "ما اتحفظتش النسخة" : "تعذّر حفظ النسخة");
@@ -2180,7 +2193,7 @@ document.addEventListener("click", function(ev){
   var action = el.getAttribute("data-action");
   var id = el.getAttribute("data-id");
   switch(action){
-    case "nav": closeModal(); goto(el.getAttribute("data-view")); break;
+    case "nav": closeModal(true); goto(el.getAttribute("data-view")); break;
     case "show-all": {
       listShowAll[id] = true;
       /* قائمة البيع اليدوي في نافذة: «عرض الكل» يعيد فتحها
@@ -2194,7 +2207,7 @@ document.addEventListener("click", function(ev){
     case "toggle-change-password": toggleChangePasswordForm(); break;
     case "cancel-change-password": toggleChangePasswordForm(false); break;
     case "close-modal": pendingImport = null; closeModal(); break;
-    case "confirm-ok": { var cb = confirmCallback; closeModal(); if(cb) cb(); break; }
+    case "confirm-ok": { var cb = confirmCallback; closeModal(true); if(cb) cb(); break; }
     case "export-ics": exportIcs(); break;
     case "test-alarm": exportTestAlarm(); break;
     case "export-backup": exportBackup(); break;
@@ -2506,6 +2519,9 @@ document.addEventListener("submit", function(ev){
     decryptVaultRecord(importVault, String(fd.get("password") || ""))
     .then(function(opened){
       if(importBusy) throw new Error("import-busy");
+      /* نسخة متداخلة بعمق عبثي: JSON.parse يقبلها وstringify
+         يوقع RangeError بعد تبديل الحالة، فتترفض قبل أي تبديل */
+      JSON.stringify(opened.state);
       importBusy = true;
       /* الحالة المستوردة تتظبط الأول (تطبيع + كلمة الدخول +
          إعادة ضبط المزامنة لاختيار أول انضمام)، وبعدين تتكتب
@@ -2551,7 +2567,7 @@ document.addEventListener("submit", function(ev){
         pendingImport = null;
         importBusy = false;
         clearBackupStored();
-        release(); closeModal(); enterApp();
+        release(); closeModal(true); enterApp();
         if(typeof syncNow === "function" &&
            typeof syncEnabled === "function" && syncEnabled())
           syncNow();
@@ -3234,7 +3250,16 @@ document.addEventListener("submit", function(ev){
       var c = findCustomer(id);
       if(c){
         var oldName = c.name;
-        Object.keys(cdata).forEach(function(k){ c[k] = cdata[k]; });
+        /* خانة ما اتلمستش في النموذج وقيمتها اتغيرت
+           بالمزامنة وهو مفتوح: الجديد يفضل، ما يرجعش
+           القديم بصمت فوق تعديل الجهاز التاني */
+        Object.keys(cdata).forEach(function(k){
+          var orig = k === "name" ? form.dataset.origName
+            : k === "phone" ? form.dataset.origPhone : undefined;
+          if(orig !== undefined && cdata[k] === orig &&
+             c[k] !== orig) return;
+          c[k] = cdata[k];
+        });
         state.subscriptions.forEach(function(x){
           if(x.customerId === c.id) x.customerName = c.name;
         });

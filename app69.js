@@ -254,6 +254,9 @@ function syncDeviceId(){
   if(syncS.deviceIdCache) return syncS.deviceIdCache;
   var id = "";
   try{ id = localStorage.getItem("socialdeals-device-id") || ""; }catch(e){}
+  /* معرّف تالف في التخزين كان بيوقع المزامنة كلها بـURIError
+     في encodeURIComponent: شكل غير صالح = معرّف جديد */
+  if(!/^[A-Za-z0-9._-]{1,80}$/.test(id)) id = "";
   if(!id){
     id = "dev-" + uid();
     try{ localStorage.setItem("socialdeals-device-id", id); }catch(e){}

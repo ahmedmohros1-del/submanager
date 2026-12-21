@@ -282,7 +282,7 @@
     sale.paid = paid;
     sale.date = date;
     persist().then(function(){
-      closeModal();
+      closeModal(true);
       render();
       toast("اتعدّل البيع ✅");
     }, function(){

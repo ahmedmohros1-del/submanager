@@ -511,7 +511,7 @@ function manualSalesModal(){
   openModal("بيع يدوي", rows.length
     ? capped.rows.map(function(r){ return financeSaleRow(r); }).join("") +
         capped.more
-    : '<p class="meta">مفيش بيع يدوي</p>');
+    : '<p class="meta">مفيش بيع يدوي</p>', true);
 }
 function financeExpenseRow(e){
   return '<div class="card">' +

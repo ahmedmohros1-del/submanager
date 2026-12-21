@@ -195,12 +195,14 @@
     border-radius:22px 22px 0 0;padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
   @media (min-width:640px){.modal-back{align-items:center;padding:20px}.modal{border-radius:22px}}
   .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
-  .modal-head h2{font-size:16px}
+  .modal-head h2{font-size:16px;min-width:0;overflow-wrap:anywhere}
+  .modal p{overflow-wrap:anywhere}
   .icon-btn{background:var(--surface2);border:1px solid var(--line);border-radius:12px;
     min-width:44px;min-height:44px;font-size:14.5px}
   #toast{position:fixed;z-index:80;bottom:calc(110px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     inset-inline:16px;margin:0 auto;max-width:480px;background:var(--ink);color:var(--bg);
     border-radius:12px;padding:12px 16px;font-weight:700;font-size:13.5px;text-align:center;box-shadow:var(--shadow);
+    overflow-wrap:anywhere;
     opacity:0;pointer-events:none;transition:opacity .25s}
   #toast.show{opacity:1}
 
@@ -342,7 +344,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.58";
+  return "نسخة التطبيق: 2.59";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن

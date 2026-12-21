@@ -1805,6 +1805,12 @@ function portalProcessPwChanges(password){
   portalS.pwChangeBusy = true;
   portalS.lastPwChangeAt = Date.now();
   var processState = state, changed = false, backlog = false;
+  /* مسح مستندات الطلبات يستنى نجاح الحفظ المحلي: مسحها
+     قبل الحفظ وفشل الحفظ كان بيضيّع طلب العميل نهائياً.
+     والتغييرات المتطبقة بتتسجل عشان تترجع لو الحفظ فشل */
+  var pendingDeletes = [], appliedChanges = [],
+    noticesBefore = Array.isArray(processState.pwNoticeLog)
+      ? processState.pwNoticeLog.slice() : null;
   /* سقف محاولات فك في الجولة: PBKDF2 متسلسل لكل طلب مزيف
      كان بيحجب النشر والمزامنة. اللي يزيد يفضل للجولة الجاية
      (المهلة بتتقصر تحت) بدل ما يتحذف أو يعلّق التطبيق */
@@ -1818,9 +1824,31 @@ function portalProcessPwChanges(password){
     }catch(e){ return Promise.resolve(); }
   }
   function deleteAll(items){
+    items.forEach(function(item){ pendingDeletes.push(item); });
+    return Promise.resolve();
+  }
+  function flushDeletes(){
+    var items = pendingDeletes; pendingDeletes = [];
     return Promise.all(items.map(function(item){
       return deleteRequest(item.id);
     }));
+  }
+  function rollbackApplied(){
+    appliedChanges.forEach(function(ch){
+      if(ch.cust.portalPassword === ch.next){
+        ch.cust.portalPassword = ch.prevPw;
+        ch.cust.portalPasswordU = ch.prevU;
+        if(ch.prevCode !== undefined)
+          ch.cust.portalCode = ch.prevCode;
+        if(ch.prevLegacy !== undefined)
+          ch.cust.portalLegacyCode = ch.prevLegacy;
+        if(ch.prevMigrated !== undefined)
+          ch.cust.portalCodeMigratedAt = ch.prevMigrated;
+      }
+    });
+    if(noticesBefore)
+      processState.pwNoticeLog = noticesBefore;
+    else delete processState.pwNoticeLog;
   }
   function parseDoc(doc){
     var parts = String(doc && doc.name || "").split("/");
@@ -2028,10 +2056,21 @@ function portalProcessPwChanges(password){
                 portalNormalizePassword(x.portalPassword) ===
                   latest.next;
             });
-          if(collision)
+          /* أحمد غيّر الباسورد يدوياً أثناء فك الطلب: تعديله
+             الأحدث يفضل والطلب يترفض، ما يتكتبش فوقه بصمت */
+          var staleCurrent =
+            portalNormalizePassword(group.cust.portalPassword) !==
+              group.current;
+          if(collision || staleCurrent)
             recordPwNotice(group.cust, latest.item.id, "pwno", false,
               latest.item.createdAt || latest.item.rawCreatedAt);
-          if(!collision){
+          if(!collision && !staleCurrent){
+            appliedChanges.push({ cust:group.cust,
+              next:latest.next, prevPw:group.cust.portalPassword,
+              prevU:group.cust.portalPasswordU,
+              prevCode:group.cust.portalCode,
+              prevLegacy:group.cust.portalLegacyCode,
+              prevMigrated:group.cust.portalCodeMigratedAt });
             group.cust.portalPassword = latest.next;
             /* ختم تغيير الباسورد وقت طلب العميل الموثوق،
                مش وقت معالجته هنا: طلبان اتبعتوا بترتيب
@@ -2128,7 +2167,10 @@ function portalProcessPwChanges(password){
     });
   }).then(function(){
     if(backlog) portalS.lastPwChangeAt = Date.now();
-    if(!changed || state !== processState) return false;
+    if(state !== processState) return false;
+    if(!changed) return flushDeletes().then(function(){
+      return false;
+    });
     /* تغيير فعلي: بصمة النشر تتصفر فالنشر الجاي يعيد
        المصالحة، والحفظ المحلي بيخلي المزامنة ترفع كلمة
        المرور الجديدة للفريق */
@@ -2137,10 +2179,23 @@ function portalProcessPwChanges(password){
     var saved = null;
     try{
       if(typeof persist === "function") saved = persist();
-    }catch(e){ saved = null; }
+      else saved = Promise.reject(new Error("no-persist"));
+    }catch(e){ saved = Promise.reject(e); }
     return Promise.resolve(saved)
-      .then(function(){}, function(){})
       .then(function(){
+        return flushDeletes();
+      }, function(){
+        /* الحفظ فشل: التغيير يترجع والمستندات تفضل على
+           السيرفر للمحاولة الجاية بدل ما تضيع */
+        rollbackApplied();
+        portalS.lastPwChangeAt = Date.now() + 27500;
+        if(typeof render === "function"){
+          try{ render(); }catch(e){}
+        }
+        return false;
+      })
+      .then(function(ok){
+        if(ok === false) return false;
         if(typeof render === "function"){
           try{ render(); }catch(e){}
         }

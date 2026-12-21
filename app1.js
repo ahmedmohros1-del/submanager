@@ -33,6 +33,21 @@ function uid(){
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
   return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,10);
 }
+/* حرف surrogate وحيد من استيراد/مزامنة بيوقع encodeURIComponent
+   بـURIError ويقفل الشاشة: يتشال قبل أي ترميز أو عرض */
+function cleanLoneSurrogates(s){
+  s = String(s == null ? "" : s);
+  var out = "";
+  for(var i = 0; i < s.length; i++){
+    var c = s.charCodeAt(i);
+    if(c >= 0xD800 && c <= 0xDBFF){
+      var d = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+      if(d >= 0xDC00 && d <= 0xDFFF){ out += s[i] + s[i + 1]; i++; }
+    }else if(c < 0xDC00 || c > 0xDFFF) out += s[i];
+  }
+  return out;
+}
+function encUri(s){ return encodeURIComponent(cleanLoneSurrogates(s)); }
 function num(v){
   /* الرقم الجاهز يرجع زي ما هو: parseFloat على رقم بيحوّله
      لنص ويرجّعه، ودي بتتنادى عشرات آلاف المرات في المالية */
@@ -78,7 +93,11 @@ function toast(msg){
 var moneyCache = Object.create(null);
 function money(n){
   var cur = (state && state.settings.currency) || "جنيه";
-  var v = Math.round(num(n)*100)/100;
+  var raw = typeof n === "number" ? n : num(n);
+  /* مبلغ عبثي من استيراد (1e308) جمعه بيطلع Infinity:
+     العرض يتقص عند سقف بدل «0» في مربع و«∞» في التاني */
+  if(!isFinite(raw)) raw = raw < 0 ? -1e15 : 1e15;
+  var v = Math.round(Math.max(-1e15, Math.min(1e15, raw))*100)/100;
   if(v === 0) v = 0; /* ‎-0 من جمع كسور: ما يتعرضش «-0» ولا يسمّم الكاش */
   var key = cur + "|" + v;
   if(moneyCache[key] == null){
@@ -568,10 +587,17 @@ function saveAndRender(msg){
      تفاصيله بعد أي حفظ (إضافة اشتراك مثلاً). التطبيع هنا بيولّد
      الناقصة وبيحفظها مع نفس الحفظ، والموجودة ما بتتغيرش */
   if(state) normalizeState();
-  var snapshotAtSave = state ? JSON.stringify(state) : null;
+  var snapshotAtSave = null;
+  try{ snapshotAtSave = state ? JSON.stringify(state) : null; }
+  catch(e){
+    /* حالة متداخلة بعمق عبثي من استيراد: الحفظ يقف برسالة
+       بدل RangeError متزامن من غير أي تنبيه */
+    toast("مشكلة في الحفظ، حاول تاني");
+    return Promise.resolve(false);
+  }
   var baseAtSave = lastPersistedJson;
   return persist(snapshotAtSave).then(function(){
-    closeModal(); render();
+    closeModal(true); render();
     if(msg) toast(msg);
     return true;
   }).catch(function(){
@@ -711,7 +737,7 @@ function normalizeState(){
   if(typeof st.currency !== "string") st.currency = "";
   /* عملة جاية من استيراد/مزامنة: حروف HTML والتحكم بتتشال،
      والقص بالحروف الكاملة عشان الإيموجي ما يتقطعش نصين */
-  st.currency = Array.from(st.currency
+  st.currency = Array.from(cleanLoneSurrogates(st.currency)
     .replace(/[<>"'`\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ").trim()).slice(0, 20).join("").trim();
   if(!st.currency) st.currency = "جنيه";
@@ -735,8 +761,11 @@ function normalizeState(){
       return x && typeof x === "object" && !Array.isArray(x);
     });
   }
-  function str(v){ return typeof v === "string" ? v : (v == null ? "" : String(v)); }
-  function nonNeg(v){ return Math.max(0, num(v)); }
+  function str(v){ return cleanLoneSurrogates(
+    typeof v === "string" ? v : (v == null ? "" : String(v))); }
+  /* سقف مبلغ زي النشر: 1e308 من استيراد جمعُه Infinity
+     والمالية تعرض 0 و∞ في نفس الشاشة */
+  function nonNeg(v){ return Math.min(1e15, Math.max(0, num(v))); }
   /* بوليان كنص من استيراد/مزامنة («false»/«true») قصدُه واضح:
      ما يتقلبش لعكسه. غير المعروف بيرجع للافتراضي */
   function boolVal(v, dflt){
@@ -1970,7 +1999,7 @@ function lockApp(){
   /* آخر نسخة محفوظة فيها البيانات والمفاتيح كنص صريح، فبتتمسح مع القفل */
   lastPersistedJson = null; lockPending = false;
   accSearch = ""; custSearch = ""; expSearch = ""; renewSearch = "";
-  closeModal(); clearTimeout(idleTimer);
+  closeModal(true); clearTimeout(idleTimer);
   $("#view").innerHTML = "";
   showAuth();
 }
@@ -2004,6 +2033,18 @@ document.addEventListener("keydown", resetIdle, true);
 /* زر الرجوع يقفل النافذة الأول ويرجع للشاشة اللي قبلها،
    بدل ما يخفي التطبيق والنافذة مفتوحة */
 var modalHistOpen = false;
+/* مكدس نوافذ: نافذة فوق نافذة (تأكيد حذف فوق قائمة البيع
+   اليدوي) الرجوع/الإلغاء يرجع للي تحتها بدل ما تضيع */
+var modalStack = [];
+function modalRestoreTop(){
+  var top = modalStack.pop();
+  if(!top) return false;
+  var root = $("#modalRoot");
+  root.innerHTML = "";
+  if(top.node) root.appendChild(top.node);
+  confirmCallback = top.cb || null;
+  return true;
+}
 /* قفل يدوي للنافذة بيستهلك مدخلها من سجل الرجوع بـback
    واحدة، وpopstate بتاعتها بتتتجاهل بالعلم ده بدل ما
    تقفل نافذة اتفتحت بعدها أو تسيب ضغطة رجوع ميتة */
@@ -2020,6 +2061,14 @@ window.addEventListener("popstate", function(ev){
     return;
   }
   if($("#modalRoot").innerHTML){
+    if(modalStack.length){
+      modalRestoreTop();
+      /* مدخل الرجوع اتستهلك في قفل اللي فوق: اللي تحتها
+         لسه نافذة مفتوحة فلها مدخلها من جديد */
+      try{ history.pushState({ sdModal:1 }, "");
+        modalHistOpen = true; }catch(e){}
+      return;
+    }
     modalHistOpen = false;
     $("#modalRoot").innerHTML = ""; confirmCallback = null;
     return;
@@ -2032,8 +2081,15 @@ window.addEventListener("popstate", function(ev){
   if(typeof goto === "function")
     goto(st.sdView || "home", true);
 });
-function openModal(title, bodyHtml){
-  if(!$("#modalRoot").innerHTML && !modalHistOpen &&
+function openModal(title, bodyHtml, replace){
+  var root = $("#modalRoot");
+  if(root.innerHTML && !replace){
+    /* اللي تحت تفضل زي ما هي بخاناتها المكتوبة، والرجوع
+       يرجّعها. replace لإعادة فتح نفس النافذة (عرض الكل) */
+    modalStack.push({ node:root.firstChild, cb:confirmCallback });
+    confirmCallback = null;
+  }
+  if(!root.innerHTML && !modalHistOpen &&
      !modalPopPending){
     try{ history.pushState({ sdModal:1 }, ""); modalHistOpen = true; }
     catch(e){}
@@ -2047,7 +2103,11 @@ function openModal(title, bodyHtml){
   var first = $(".modal input, .modal select, .modal textarea");
   if(first && window.innerWidth > 640) first.focus();
 }
-function closeModal(){
+function closeModal(all){
+  /* قفل عادي يقفل اللي فوق بس ويرجع للي تحتها؛ all لقفل
+     الكل (حفظ/تنقل/قفل التطبيق) */
+  if(!all && modalStack.length){ modalRestoreTop(); return; }
+  modalStack = [];
   $("#modalRoot").innerHTML = ""; confirmCallback = null;
   /* مدخل النافذة في السجل يتستهلك دلوقتي، وإلا أول رجوع
      بعد القفل اليدوي كان بيقع عليه وما يعملش حاجة باينة */
@@ -2059,7 +2119,6 @@ function closeModal(){
   modalHistOpen = false;
 }
 function openConfirm(title, text, okLabel, cb){
-  confirmCallback = cb;
   openModal(title, "<p>"+esc(text)+"</p>"+
     '<div class="actions">'+
       '<button class="btn btn-danger" type="button" data-action="confirm-ok">'+esc(okLabel)+"</button>"+
@@ -2067,6 +2126,7 @@ function openConfirm(title, text, okLabel, cb){
          «الغي الاشتراك» و«إلغاء» شبه بعض والإنسان يتلخبط يدوس أنهي */
       '<button class="btn" type="button" data-action="close-modal">رجوع</button>'+
     "</div>");
+  confirmCallback = cb;
 }
 
 /* ---------- واتساب ---------- */
@@ -2174,7 +2234,7 @@ function waRenewLink(customer, sub){
   var text = "اشتراكك في " + subPlatformName(sub) +
     (expired ? " خلص يوم " : " هيخلص يوم ") + fmtDate(sub.end) + ".\n" +
     "تجدد بـ " + money(sub.price) + "؟";
-  return "https://wa.me/" + n + "?text=" + encodeURIComponent(text);
+  return "https://wa.me/" + n + "?text=" + encUri(text);
 }
 
 /* ---------- تقويم جوجل (الحسابات الرئيسية بس) ---------- */
@@ -2194,12 +2254,15 @@ function calendarDetails(a, usedOverride){
 function compactDate(s){ return String(s||"").replace(/-/g,""); }
 function googleCalendarUrl(a, usedOverride){
   return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
-    "&text=" + encodeURIComponent(calendarTitle(a)) +
+    "&text=" + encUri(calendarTitle(a)) +
     "&dates=" + compactDate(a.end) + "/" + compactDate(addDays(a.end,1)) +
-    "&details=" + encodeURIComponent(calendarDetails(a, usedOverride));
+    "&details=" + encUri(calendarDetails(a, usedOverride));
 }
 function icsEscape(text){
-  return String(text==null?"":text).replace(/\\/g,"\\\\")
+  /* حروف تحكم خام في ملف ICS ممكن تخلي الاستيراد يرفضه كله */
+  return cleanLoneSurrogates(text)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"")
+    .replace(/\\/g,"\\\\")
     .replace(/\r\n|\r|\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,");
 }
 function foldIcsLine(line){
@@ -2223,6 +2286,9 @@ function buildIcs(accounts){
     "CALSCALE:GREGORIAN","METHOD:PUBLISH",
     "X-WR-CALNAME:" + icsEscape("انتهاء حساباتي — Social Deals")];
   accounts.forEach(function(a){
+    /* نهاية 31-12-9999: اليوم اللي بعدها سنة 10000 وDTEND
+       بيطلع 9 أرقام تالفة، فالحساب ده ما يدخلش التقويم */
+    if(!validDateStr(a.end) || a.end >= "9999-12-31") return;
     lines.push("BEGIN:VEVENT",
       /* معرّف جاي من استيراد ممكن يكون فيه سطر جديد: يتنضّف
          لحروف آمنة بس، وإلا يحقن حدث تقويم إضافي في الملف */
@@ -2257,6 +2323,7 @@ function exportIcs(){
      عدّوا، فما يتبعتش كأنه لسه جاي */
   var accounts = state.accounts.filter(function(a){
     return a.status !== "paused" && parseDate(a.end) &&
+      a.end < "9999-12-31" &&
       diffDays(todayStr(), a.end) >= 0;
   }).sort(function(a,b){ return a.end<b.end?-1:1; });
   if(!accounts.length){

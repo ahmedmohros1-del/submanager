@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.53 (mysub-000153) -->
+<!-- My Subscriptions 1.54 (mysub-000154) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -154,7 +154,8 @@
   .pay-num{display:flex;align-items:center;gap:8px;width:100%;margin-top:5px}
   .pay-line b{flex:1 1 auto;min-width:0;text-align:center;
     letter-spacing:.5px;font-size:16px;
-    white-space:nowrap;overflow-wrap:normal;word-break:normal}
+    /* عنوان دفع طويل يلف بدل ما يتقص عند حافة الكارت */
+    overflow-wrap:anywhere;word-break:break-word}
   .copy-hint{color:var(--brand);font-weight:800;flex:none}
   .renew-msg{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
     border-radius:13px;padding:9px 12px;margin-top:11px;display:none;font-weight:600}
@@ -790,7 +791,19 @@ function writeStoredMap(storageKey, map, base, cap){
     keys.slice(cap).forEach(function(k){ delete fresh[k]; });
   }
   try{ localStorage.setItem(storageKey, JSON.stringify(fresh)); }
-  catch(e){}
+  catch(e){
+    /* التخزين مليان: فضّي كاشات مش أساسية وحاول تاني،
+       بدل ما علامة «طلبك وصل» تضيع بصمت بعد إعادة الفتح */
+    try{
+      localStorage.removeItem("mysubscriptions-cached-data");
+      if(storageKey !== "mysubscriptions-expiry-seen")
+        localStorage.removeItem("mysubscriptions-expiry-seen");
+      localStorage.setItem(storageKey, JSON.stringify(fresh));
+    }catch(e2){
+      Object.defineProperty(fresh, "__writeFailed",
+        { value:true, enumerable:false, configurable:true });
+    }
+  }
   return fresh;
 }
 function loadPendingRenewals(){
@@ -834,8 +847,11 @@ function loadPendingRenewals(){
 }
 function storePendingRenewals(map){
   var merged = writeStoredMap(RENEW_KEY, map, renewPendingBase, 100);
+  var failed = !!merged.__writeFailed;
+  delete merged.__writeFailed;
   renewPendingCache = merged;
   renewPendingBase = snapshotStoredMap(merged);
+  return !failed;
 }
 function pendingRenewalKey(sid){
   var phone = currentLogin && currentLogin.phoneIntl;
@@ -875,7 +891,7 @@ function savePendingRenewal(sid, end){
    دخول عميل تاني أثناء إرسال الطلب ما يضيّعش العلامة
    ولا يحطها على عميل غير صاحبها */
 function savePendingRenewalFor(phoneIntl, sid, end){
-  if(!phoneIntl || sid == null) return;
+  if(!phoneIntl || sid == null) return false;
   var key = phoneIntl + "|" + String(sid);
   var map = loadPendingRenewals();
   map[key] = { end:String(end || ""), ts:Date.now() };
@@ -886,7 +902,7 @@ function savePendingRenewalFor(phoneIntl, sid, end){
     });
     keys.slice(100).forEach(function(k){ delete map[k]; });
   }
-  storePendingRenewals(map);
+  return storePendingRenewals(map);
 }
 /* باسورد معلّق اتبعت والعميل خرج أو بدّل حسابه أثناء
    الإرسال: يتحفظ لوحده مربوطاً برقمه الدولي، فدخوله
@@ -2090,8 +2106,8 @@ function submitRenew(){
       state.sent = true;
       /* العلامة برقم صاحب الطلب حتى لو خرج أو بدّل حسابه
          أثناء الإرسال، والواجهة ما تتلمسش غير لصاحبها */
-      savePendingRenewalFor(session.phoneIntl, state.sid,
-        state.end);
+      var pendingSaved = savePendingRenewalFor(
+        session.phoneIntl, state.sid, state.end);
       if(currentLogin !== session) return true;
       var btn = document.getElementById("renew-btn-" + state.index);
       if(btn) btn.outerHTML = '<div class="renew-pending">طلبك وصل، في انتظار التأكيد</div>';
@@ -2099,6 +2115,13 @@ function submitRenew(){
          لوحدها بعد النجاح: «طلبك وصل» باينة مكان الزرار */
       /* رسالة واحدة بس: «طلبك وصل» مكان الزرار، واللوحة
          تتقفل بدل ما تكرر نفس المعنى تحتها */
+      if(pendingSaved === false && renewState === state){
+        /* العلامة ما اتحفظتش (مساحة مليانة): اللوحة تفضل
+           مفتوحة بالتنبيه بدل قفل صامت وإرسال مكرر بعدين */
+        showRenewMsg("طلبك وصل، بس مساحة الجهاز مليانة " +
+          "فما اتحفظتش علامته — ما تبعتش الطلب تاني.");
+        return true;
+      }
       if(renewState === state) closeRenew(false, false, false);
       return true;
     }, function(){
