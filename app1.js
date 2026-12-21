@@ -232,6 +232,24 @@ function addMonthsAnchored(dateString, months, anchorDay){
   d.setDate(day);
   return dateStr(d);
 }
+/* يوم تثبيت نهاية الاشتراك: anchorDay المتخزن لو موجود، وإلا
+   استنتاج زي اللي العميل شايفه بالظبط: يوم البداية بس لو
+   النهاية مقصوصة لآخر شهر أقصر (31 يناير ← 28 فبراير)، غير
+   كده يوم النهاية نفسه. اشتراك قديم من غير anchorDay بدايته
+   15 ونهايته 25 كان العميل يشوف بعد التجديد 25 والتأكيد يطلع
+   15 فيخسر 10 أيام عن المعروض له */
+function subAnchorDay(sub){
+  if(!sub) return 0;
+  var stored = Math.floor(num(sub.anchorDay));
+  if(stored >= 1 && stored <= 31) return stored;
+  var startD = parseDate(sub.start), endD = parseDate(sub.end);
+  if(startD && endD && startD.getDate() > endD.getDate()){
+    var last = new Date(endD.getFullYear(),
+      endD.getMonth() + 1, 0).getDate();
+    if(endD.getDate() === last) return startD.getDate();
+  }
+  return endD ? endD.getDate() : 0;
+}
 function addDays(dateString, days){
   var d = parseDate(dateString); if(!d) return dateString;
   d.setDate(d.getDate()+days);

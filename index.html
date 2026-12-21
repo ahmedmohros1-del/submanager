@@ -265,9 +265,8 @@ body.update-bar-on{padding-top:48px}
 </div>
 
 <div id="updateBar" class="hidden" role="status">
-  <span>فيه تحديث جديد</span>
-  <button type="button" id="updateBtn">تمام</button>
-  <button type="button" id="updateLaterBtn">بعدين</button>
+  <span id="updateBarText">فيه تحديث جديد</span>
+  <button type="button" id="updateBtn">تحديث</button>
 </div>
 
 <div id="modalRoot"></div>
@@ -343,7 +342,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.56";
+  return "نسخة التطبيق: 2.58";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -363,24 +362,49 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
     var c = navigator.serviceWorker.controller;
     if(c) c.postMessage({ type:"version" });
   }
-  /* «بعدين» بيخفي الشريط لحد الفتحة الجاية بس، والتحديث
-     نفسه لسه موجود ويتعرض من جديد عند الفتح */
-  var updateBarDismissed = false;
   function showUpdateBar(){
-    if(updateBarDismissed) return;
     var bar = document.getElementById("updateBar");
     if(bar && bar.classList && bar.classList.remove) bar.classList.remove("hidden");
     if(document.body && document.body.classList &&
        document.body.classList.add)
       document.body.classList.add("update-bar-on");
   }
-  function hideUpdateBar(){
-    updateBarDismissed = true;
-    var bar = document.getElementById("updateBar");
-    if(bar && bar.classList && bar.classList.add) bar.classList.add("hidden");
-    if(document.body && document.body.classList &&
-       document.body.classList.remove)
-      document.body.classList.remove("update-bar-on");
+  /* الكتابة الفعلية بس: خانة نص/بحث/رقم أو textarea أو
+     قائمة مفتوحة، مش checkbox/radio/file */
+  function isTypingNow(){
+    var a = document.activeElement;
+    if(!a) return false;
+    if(a.isContentEditable) return true;
+    var tag = String(a.tagName || "").toUpperCase();
+    if(tag === "TEXTAREA" || tag === "SELECT") return !a.disabled;
+    if(tag !== "INPUT" || a.disabled || a.readOnly) return false;
+    var type = String(a.type || "text").toLowerCase();
+    return ["checkbox","radio","file","button","submit","reset",
+      "image","hidden","range","color"].indexOf(type) < 0;
+  }
+  var updateWaitingTyping = false;
+  function activateUpdate(){
+    if(isTypingNow()){
+      /* ضغطة «تحديث» واحدة تكفي: التفعيل يستنى يخلص
+         كتابة ويشتغل لوحده، من غير ضغطة تانية */
+      if(!updateWaitingTyping){
+        updateWaitingTyping = true;
+        var txt = document.getElementById("updateBarText");
+        if(txt) txt.textContent = "هيتحدث لوحده لما تخلص كتابة";
+        var btn = document.getElementById("updateBtn");
+        if(btn) btn.disabled = true;
+      }
+      setTimeout(activateUpdate, 1000);
+      return;
+    }
+    updateWaitingTyping = false;
+    if(swReg && swReg.waiting){
+      updateReloadPending = true;
+      swReg.waiting.postMessage({ type:"skip-waiting" });
+    }else if(!reloading){
+      reloading = true;
+      location.reload();
+    }
   }
   function watchWorker(worker){
     if(!worker) return;
@@ -398,16 +422,25 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
       reg.addEventListener("updatefound", function(){ watchWorker(reg.installing); });
     }).catch(function(){});
   });
-  /* لما تحديث جديد ياخد السيطرة، بنعرض الشريط بس. مبنعملش reload
-     لوحدنا عشان ما نضيّعش عليه اللي بيكتبه. */
   navigator.serviceWorker.addEventListener("controllerchange", function(){
-    /* أول تحميل مبيبقاش فيه controller، وبعد ما الـ sw ياخد السيطرة
-       بنسأله النسخة برضه — من غير كده سطر النسخة يفضل «بنتأكد». */
     askVersion();
-    /* أحمد ضغط زرار التحديث والنسخة الجديدة خدت السيطرة:
-       إعادة تحميل واحدة على طول من نفس الضغطة، من غير ما
-       يحتاج يضغط تاني. من غير ضغطة الشريط بس اللي بيظهر */
+    /* أحمد ضغط «تحديث» والنسخة الجديدة خدت السيطرة:
+       إعادة تحميل واحدة لوحدها من نفس الضغطة، ولو رجع
+       يكتب في النص تستنى يخلص. من غير ضغطة الشريط بس */
     if(updateReloadPending && !reloading){
+      if(isTypingNow()){ setTimeout(function(){
+        if(updateReloadPending && !reloading && !isTypingNow()){
+          reloading = true; location.reload();
+        }else if(updateReloadPending && !reloading){
+          /* لسه بيكتب: نعيد المحاولة كل ثانية */
+          var waitReload = function(){
+            if(reloading || !updateReloadPending) return;
+            if(isTypingNow()){ setTimeout(waitReload, 1000); return; }
+            reloading = true; location.reload();
+          };
+          setTimeout(waitReload, 1000);
+        }
+      }, 1000); return; }
       reloading = true;
       location.reload();
       return;
@@ -425,19 +458,9 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
   window.addEventListener("focus", checkUpdate);
   document.addEventListener("click", function(ev){
     var el = ev.target && ev.target.closest ? ev.target.closest("#updateBtn") : null;
-    if(!el){
-      var later = ev.target && ev.target.closest ? ev.target.closest("#updateLaterBtn") : null;
-      if(later){ ev.preventDefault(); hideUpdateBar(); }
-      return;
-    }
+    if(!el) return;
     ev.preventDefault();
-    if(swReg && swReg.waiting){
-      updateReloadPending = true;
-      swReg.waiting.postMessage({ type:"skip-waiting" });
-    }else if(!reloading){
-      reloading = true;
-      location.reload();
-    }
+    activateUpdate();
   }, true);
 }
 </script>

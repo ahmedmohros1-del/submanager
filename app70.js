@@ -762,7 +762,8 @@ function portalCustomerData(c, subsList, platById, planNameByKey,
     if(rowCredit > 0) row.credit = rowCredit;
     /* يوم تثبيت النهاية عشان تاريخ «بعد التجديد» عند العميل
        يطابق تأكيد أحمد (31 بتفضل 31 بعد فبراير) */
-    var anchorDay = Math.floor(num(x.anchorDay));
+    var anchorDay = typeof subAnchorDay === "function"
+      ? subAnchorDay(x) : Math.floor(num(x.anchorDay));
     if(anchorDay >= 1 && anchorDay <= 31) row.anchorDay = anchorDay;
     return row;
   });
@@ -3030,9 +3031,8 @@ function portalConfirmRenewal(id){
     var newEnd = typeof renewalEndForMonths === "function"
       ? renewalEndForMonths(sub, entry.months)
       : addMonthsAnchored(sub.end > todayStr() ? sub.end : todayStr(),
-          entry.months, num(sub.anchorDay) ||
-            (parseDate(sub.start)
-              ? parseDate(sub.start).getDate() : 0));
+          entry.months, typeof subAnchorDay === "function"
+            ? subAnchorDay(sub) : num(sub.anchorDay));
     /* الفترة بسعرها الكامل، والمدفوع النقدي بعد خصم الرصيد
        المرحّل (صفر لو الرصيد غطّى)، فالمالية والدين والرصيد
        الزيادة يفضلوا صح زي النموذج اليدوي */
@@ -3192,6 +3192,8 @@ var portalPasswordEditingId = null;
 function portalSetPassword(c, raw){
   var text = portalNormalizePassword(
     String(raw == null ? "" : raw).trim());
+  if(text.length > 64)
+    return { ok:false, error:"كلمة المرور أطول من 64 حرف" };
   if(!portalPasswordValid(text))
     return { ok:false, error:"كلمة المرور 6 حروف أو أكثر" };
   /* الدخول بالرقم + كلمة المرور معاً، فالتصادم اللي يمنع

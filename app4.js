@@ -289,12 +289,21 @@ function _searchPrep(query){
     aliases:aliases, aliasPairs:aliasPairs };
   return _searchPrepCache;
 }
+/* إخلاء نص الكاش الأقدم بدل مسحه كله: المسح الكلي فوق 3000
+   عميل كان بيخلي كل بحث يعيد تطبيع كل الأسماء من الصفر
+   فيقفز الوقت أكتر من الضعف فجأة */
+function _searchCacheTrim(cache){
+  if(cache.size <= 6000) return;
+  var drop = cache.size - 3000, it = cache.keys(), step;
+  while(drop-- > 0 && !(step = it.next()).done)
+    cache.delete(step.value);
+}
 function _searchHay(haystack){
   var key = String(haystack == null ? "" : haystack);
   if(_searchHayCache){
     var hit = _searchHayCache.get(key);
     if(hit != null) return hit;
-    if(_searchHayCache.size > 3000) _searchHayCache.clear();
+    _searchCacheTrim(_searchHayCache);
   }
   var h = _searchSep(normalizeText(key));
   if(_searchHayCache) _searchHayCache.set(key, h);
@@ -308,7 +317,7 @@ function _searchPhones(h){
   if(_searchPhoneCache){
     var hit = _searchPhoneCache.get(key);
     if(hit) return hit;
-    if(_searchPhoneCache.size > 3000) _searchPhoneCache.clear();
+    _searchCacheTrim(_searchPhoneCache);
   }
   var out = [];
   (h.match(/\+?\d(?:[\d\s-]*\d)?/g) || []).forEach(function(p){
@@ -367,7 +376,9 @@ function searchMatch(haystack, query){
       if(phoneHit){
         var rest = q.split(" ").map(function(t){
           if(/^\+?\d+$/.test(t) &&
-             (t.replace(/\D/g, "").length >= 3 || t.charAt(0) === "+"))
+             (t.replace(/\D/g, "").length >= 3 || t.charAt(0) === "+" ||
+              t.replace(/\D/g, "") === prep.cc ||
+              t.replace(/\D/g, "") === "00" + prep.cc))
             return "";
           return t.replace(/\d{7,}/g, "");
         }).join(" ");
@@ -708,10 +719,15 @@ function customerListFiltered(){
      كان بيجيب عملاء تانيين جنب صاحبها. لو مفيش صاحب ليها،
      البحث العادي زي ما هو وبيشمل كلمة المرور برضه */
   var passwordQuery = custSearch ? String(custSearch).trim() : "";
+  if(passwordQuery && typeof portalNormalizePassword === "function")
+    passwordQuery = portalNormalizePassword(passwordQuery);
   var list = null;
   if(passwordQuery){
     var owners = state.customers.filter(function(c){
-      return c.portalPassword === passwordQuery;
+      var pw = typeof portalNormalizePassword === "function"
+        ? portalNormalizePassword(c.portalPassword)
+        : c.portalPassword;
+      return pw === passwordQuery;
     });
     if(owners.length) list = owners;
   }
@@ -1698,9 +1714,8 @@ function renewalEndForMonths(sub, months){
      وبيتمدّد من نهايته يفضل مثبّت على يوم بدايته زي ما كان */
   if(!(sub.end > today))
     return addMonths(today, Math.round(num(months)));
-  var anchorDay = num(sub.anchorDay) ||
-    (parseDate(sub.start) ? parseDate(sub.start).getDate() : 0);
-  return addMonthsAnchored(sub.end, Math.round(num(months)), anchorDay);
+  return addMonthsAnchored(sub.end, Math.round(num(months)),
+    subAnchorDay(sub));
 }
 /* قلب التجديد نفسه، مشترك بين نموذج التجديد اليدوي وتأكيد
    طلب تجديد العميل: نفس التمديد والمالية والدين من غير عدّ
@@ -1749,8 +1764,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
        النهاردة، مش يوم البداية القديم */
     var renewAnchor = renewFromToday
       ? parseDate(todayStr()).getDate()
-      : (num(rs.anchorDay) ||
-        (parseDate(rs.start) ? parseDate(rs.start).getDate() : 0));
+      : subAnchorDay(rs);
     if(renewAnchor)
       for(var rk = 1; rk <= 1200; rk++)
         if(addMonthsAnchored(renewBase, rk, renewAnchor) === rEnd){
@@ -1794,8 +1808,9 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
   if(!rs.history) rs.history = [];
   if(renewFromToday)
     rs.anchorDay = parseDate(todayStr()).getDate();
-  else if(!num(rs.anchorDay) && parseDate(rs.start))
-    rs.anchorDay = parseDate(rs.start).getDate();
+  else if(!num(rs.anchorDay))
+    rs.anchorDay = subAnchorDay({ start:rs.start, end:renewBase }) ||
+      null;
   var renewAcc = rs.accountId ? findAccount(rs.accountId) : null;
   /* حساب رئيسي اتحذف والاشتراك لسه مربوط بيه: التجديد كان
      بيفك الربط في سجل الفترة الجديدة ويمسح لقطة تكلفة الحساب
@@ -3470,7 +3485,7 @@ document.addEventListener("submit", function(ev){
         s.start = start; s.end = end; s.price = price;
         if(end === oldEndEdit){
           s.anchorDay = oldAnchorEdit ||
-            (parseDate(start) ? parseDate(start).getDate() : null);
+            subAnchorDay({ start:start, end:end }) || null;
           if(oldDurValueEdit > 0 &&
              (oldDurUnitEdit === "months" ||
               oldDurUnitEdit === "days")){

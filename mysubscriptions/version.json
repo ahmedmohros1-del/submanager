@@ -1,10 +1,10 @@
 {
- "version": "mysub-000151",
- "appVersion": "1.51",
+ "version": "mysub-000152",
+ "appVersion": "1.52",
  "files": [
   "index.html"
  ],
  "hashes": {
-  "index.html": "a7675e4462287d38f8b255523ec341fcb2f564688f942b2d9272d1f9dc81bf0d"
+  "index.html": "f8506c2221f9d7e3d6c54519de0ba8b0ff0f5f7524b62c7a367c4ad217109a60"
  }
 }

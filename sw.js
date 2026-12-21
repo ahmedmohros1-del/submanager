@@ -1,6 +1,6 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088253';
+var CACHE = 'socialdeals-088255';
 var BUILD_DATE = '2026-12-21';
 var ASSETS = [
   './',
@@ -39,7 +39,7 @@ self.addEventListener('install', function(event){
       return c.add(typeof Request !== 'undefined'
         ? new Request(a, { cache:'reload' }) : a);
     }));
-  }).then(function(){ return self.skipWaiting(); })
+  })
   .catch(function(err){
     return caches.delete(CACHE).then(function(){ throw err; },
       function(){ throw err; });
