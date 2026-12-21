@@ -276,6 +276,17 @@ function phoneCandidateGroups(raw){
   });
   if(corrected){
     add(primary, d);
+  }else if(/^01[0125]\d{8}$/.test(d)){
+    /* موبايل مصري بصيغته المحلية (010/011/012/015 + 8 أرقام):
+       صيغته مميزة، فتجربة كل أكواد الدول (~97 مرشح، كل واحد
+       PBKDF2 تقيل) كانت بتعلّق كلمة المرور الغلط دقايق على
+       أندرويد 9 بدل ما تقول «غلط» على طول. مصر الأول، وبعدها
+       بس الاحتمالات اللي نفس الشكل فعلاً: ألماني 015 وكوري
+       010، والصيغة زي ما اتكتبت لأي مستند قديم */
+    add(primary, "20" + d.slice(1));
+    add(rest, d);
+    if(d.indexOf("015") === 0) add(rest, "49" + d.slice(1));
+    if(d.indexOf("010") === 0) add(rest, "82" + d.slice(1));
   }else if(d.charAt(0) === "0" && d.length >= 8){
     add(primary, "20" + d.slice(1));
     add(rest, d);
@@ -2363,11 +2374,33 @@ function fetchDoc(id, timeoutMs){
 /* مرشح رقم واحد: حساب المعرف التقيل وبعده جلب المستند،
    ضمن مهلة الدخول الكلية. خطأ المرشح أو مستنده التالف
    ما يقفلش اللي بعده، فالنتيجة بترجع كقيمة مش استثناء */
+/* حد زمني صارم لأي مرحلة، حساب المعرف التقيل نفسه داخل:
+   من غيره المهلة بتخلص والحساب شغال، والبحث يفضل مستني
+   كل الحسابات المعلّقة والزرار يعلّق على «…» */
+function withDeadline(promise, deadline){
+  var left = deadline - Date.now();
+  if(left <= 0) return Promise.reject(new Error("timeout"));
+  if(typeof setTimeout !== "function") return promise;
+  var timer = null;
+  var timeout = new Promise(function(resolve, reject){
+    timer = setTimeout(function(){
+      reject(new Error("timeout"));
+    }, left);
+  });
+  return Promise.race([promise, timeout]).then(function(value){
+    clearTimeout(timer);
+    return value;
+  }, function(e){
+    clearTimeout(timer);
+    throw e;
+  });
+}
 function fetchCandidate(candidate, password, deadline, accept, capMs){
   if(deadline - Date.now() <= 0)
     return Promise.resolve({ data:null, error:new Error("timeout"),
       phoneIntl:candidate, docId:null });
-  return cachedDocId(candidate, password).then(function(id){
+  return withDeadline(cachedDocId(candidate, password), deadline)
+  .then(function(id){
     var left = deadline - Date.now();
     if(left <= 0) throw new Error("timeout");
     /* سقف لكل مرشح في احتمالات الدول: طلب معلّق ما ياكلش
@@ -2424,7 +2457,7 @@ function fetchBatch(candidates, password, deadline, accept){
     });
   });
 }
-/* باقي الاحتمالات في مسبح متوازي 16 من غير حواجز دفعات:
+/* باقي الاحتمالات في مسبح متوازي 6 من غير حواجز دفعات:
    دفعات 4 كانت بتخلي طلباً بطيئاً واحداً يعطّل اللي بعده،
    فالفحص ما يكملش في المهلة والباسورد الغلط يبان «مشكلة
    اتصال». أول نتيجة سليمة بترتيب الاحتمالات الأصلي تكسب،
@@ -2436,6 +2469,32 @@ function fetchBatches(candidates, password, deadline, accept){
   return new Promise(function(resolve){
     var results = new Array(candidates.length);
     var next = 0, active = 0, done = false;
+    /* المهلة خلصت: البحث يقف هنا ويرجع، ما يستناش حسابات
+       أو طلبات معلّقة وراه والزرار يفضل معطّل */
+    var hardTimer = null;
+    if(typeof setTimeout === "function"){
+      hardTimer = setTimeout(function(){
+        if(done) return;
+        done = true;
+        var firstError = null;
+        for(var i = 0; i < results.length; i++){
+          if(results[i] && results[i].data){
+            resolve({ data:results[i].data, error:null,
+              phoneIntl:results[i].phoneIntl,
+              docId:results[i].docId });
+            return;
+          }
+          if(results[i] && !firstError)
+            firstError = results[i].error;
+        }
+        resolve({ data:null,
+          error:firstError || new Error("timeout") });
+      }, Math.max(0, deadline - Date.now()));
+    }
+    function finish(value){
+      if(hardTimer) clearTimeout(hardTimer);
+      resolve(value);
+    }
     function check(){
       if(done) return true;
       var firstError = null;
@@ -2443,7 +2502,7 @@ function fetchBatches(candidates, password, deadline, accept){
         if(!results[i]) return false;
         if(results[i].data){
           done = true;
-          resolve({ data:results[i].data, error:null,
+          finish({ data:results[i].data, error:null,
             phoneIntl:results[i].phoneIntl,
             docId:results[i].docId });
           return true;
@@ -2451,11 +2510,11 @@ function fetchBatches(candidates, password, deadline, accept){
         if(!firstError) firstError = results[i].error;
       }
       done = true;
-      resolve({ data:null, error:firstError });
+      finish({ data:null, error:firstError });
       return true;
     }
     function launch(){
-      while(!done && active < 16 && next < candidates.length){
+      while(!done && active < 6 && next < candidates.length){
         (function(i){
           active++;
           fetchCandidate(candidates[i], password, deadline,
@@ -2521,7 +2580,8 @@ function lookupDetailed(phone, password, known, deadline){
     if(!knownDocId){
       if(deadline - Date.now() <= 0)
         return Promise.reject(new Error("timeout"));
-      return cachedDocId(knownPhoneIntl, password)
+      return withDeadline(cachedDocId(knownPhoneIntl, password),
+          deadline)
         .then(attempt).then(finishAttempt);
     }
     return attempt(knownDocId).then(function(r){
@@ -2535,7 +2595,8 @@ function lookupDetailed(phone, password, known, deadline){
         if(!r.error && !r.malformed) return finishAttempt(r);
         throw r.error || new Error("timeout");
       }
-      return cachedDocId(knownPhoneIntl, password).then(function(id){
+      return withDeadline(cachedDocId(knownPhoneIntl, password),
+          deadline).then(function(id){
         if(id === knownDocId) return finishAttempt(r);
         return attempt(id).then(finishAttempt);
       });
@@ -2864,10 +2925,11 @@ function doLookup(phone, password, _remember, fromSaved,
   elSubmit.textContent = "بيحمّل…";
   elRefresh.disabled = true;
   elChange.disabled = true;
-  /* مهلة واحدة للدخول كله، مش لكل مرحلة: التحديث المعروف
-     15 ثانية، وبحث احتمالات الدول 25 عشان الفحص يكمل
-     والباسورد الغلط يبان غلط مش «مشكلة اتصال» */
-  var deadline = Date.now() + (knownPhoneIntl ? 15000 : 25000);
+  /* مهلة واحدة صارمة للدخول كله 15 ثانية، مش لكل مرحلة:
+     الرقم المصري الغلط بيرجع «غلط» بعد مرشحين اتنين بس،
+     وبحث احتمالات الدول يقف عند الحد ده والزرار يرجع
+     لطبيعته بدل تحميل ما بيخلصش */
+  var deadline = Date.now() + 15000;
   function attemptCurrent(){
     return lookupDetailed(phoneStr, password,
       { phoneIntl:knownPhoneIntl, docId:knownDocId }, deadline)
