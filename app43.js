@@ -1,29 +1,48 @@
-/* HTML لوحة التذكيرات وبلوك الإعدادات. */
+/* HTML لوحة التذكيرات في الرئيسية (كارت إعدادات التذكيرات اتشال 2026-12-16). */
 (function(){
   if(typeof window === "undefined") return;
   window.SM_remindersHtml = {
     panel: function(list){
       try{
         if(!list || !list.length) return "";
-        var over = list.filter(function(x){ return x.kind === "over"; }).length;
-        var shown = list.slice(0, 6);
+        /* القائمة فيها أول 6 بس والعدد الكلي معاها */
+        var total = typeof list.totalCount === "number"
+          ? list.totalCount : list.length;
+        var over = typeof list.overCount === "number"
+          ? list.overCount
+          : list.filter(function(x){ return x.kind === "over"; }).length;
+        var shown = list.slice(0, 80);
         return '<div class="card alert-card' + (over ? " bad" : "") + '">' +
-          '<div class="title-line">⏰ تذكيرات (' + list.length + ')</div>' +
-          shown.map(function(x){ return '<div class="alert-line">' + esc(x.text) + '</div>'; }).join("") +
-          (list.length > shown.length ? '<p class="meta" style="margin:6px 0 0">وفيه ' + (list.length - shown.length) + ' كمان.</p>' : "") +
-          '<p class="meta" style="margin:6px 0 0">التذكير ده جوّه التطبيق: بيوصلك لما تفتحه. لو التطبيق مقفول مش هيوصل في وقته.</p>' +
+          '<div class="title-line">⏰ تذكيرات (' + total + ')</div>' +
+          shown.map(function(x){
+            if(!x.subId)
+              return '<div class="alert-line">' + esc(x.text) + '</div>';
+            var badge = x.d < 0
+              ? "خلص من " + Math.abs(x.d) + " يوم"
+              : x.d === 0 ? "هيخلص النهاردة"
+              : x.d === 1 ? "فاضل يوم"
+              : x.d === 2 ? "فاضل يومين"
+              : "فاضل " + x.d + " أيام";
+            return '<div style="padding:10px 0;border-top:1px solid var(--line)">' +
+              '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
+                '<strong style="min-width:0">' +
+                  esc(x.custName || "عميل") + " — " +
+                  esc(x.plat || "منصة") + '</strong>' +
+                '<span class="badge badge-red" style="flex:none">' +
+                  esc(badge) + '</span></div>' +
+              '<div class="meta" style="margin:4px 0 0">' +
+                (x.d < 0 ? "خلص " : "هيخلص ") +
+                esc(typeof fmtDate === "function"
+                  ? fmtDate(x.end) : x.end) + '</div>' +
+              '<button class="btn btn-sm btn-primary" type="button" ' +
+                'style="margin-top:8px;width:100%" ' +
+                'data-action="renew-sub" data-id="' +
+                esc(x.subId) + '">تجديد</button></div>';
+          }).join("") +
+          (total > shown.length ? '<p class="meta" style="margin:6px 0 0">وفيه ' + (total - shown.length) + ' كمان.</p>' : "") +
           '</div>';
       }catch(e){ return ""; }
-    },
-    settings: function(perm){
-      var label = perm === "granted" ? "الإشعارات مفعّلة ✅" :
-        (perm === "denied" ? "الإشعارات مرفوضة من المتصفح — فعّلها من إعدادات الموقع" :
-          (perm === "unsupported" ? "المتصفح ده مش بيدعم الإشعارات" : "فعّل إشعارات التذكير"));
-      return '<div class="card"><div class="title-line">⏰ تذكيرات</div>' +
-        '<p class="meta" style="margin:6px 0 0">اشتراك بيخلص أو خلص، وعميل عليه فلوس قديمة.</p>' +
-        '<p class="meta" style="margin:6px 0 0">بتوصلك لما تفتح التطبيق. لو التطبيق مقفول مش هيوصل في وقته — للوقت المضمون استخدم تصدير التقويم (.ics).</p>' +
-        '<button type="button" class="btn btn-sm" data-action="sm-enable-reminders" style="margin-top:8px">' + esc(label) + '</button>' +
-        '</div>';
+
     }
   };
 })();

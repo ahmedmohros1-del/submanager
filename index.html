@@ -10,9 +10,9 @@
 <meta name="theme-color" content="#0e7a5f" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="SubManager" />
+<meta name="apple-mobile-web-app-title" content="Social Deals" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<title>SubManager</title>
+<title>Social Deals</title>
 <style>
   :root{
     --bg:#eef3f1; --surface:#ffffff; --surface2:#f4f8f6; --ink:#16211d; --muted:#5d6f68;
@@ -44,7 +44,7 @@
   .money{font-weight:800;white-space:nowrap}
 
   /* الدخول */
-  .auth-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px 16px}
+  .auth-wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px 16px}
   .auth-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
     padding:24px 20px;width:100%;max-width:430px}
   .auth-card h1{text-align:center;font-size:19px;margin-bottom:6px}
@@ -56,11 +56,12 @@
   /* النماذج */
   .field{margin-bottom:14px}
   .field label{display:block;font-weight:700;margin-bottom:6px}
-  .field input[type="text"],.field input[type="password"],.field input[type="number"],
+  .field input[type="text"],.field input[type="text"],.field input[type="number"],
   .field input[type="date"],.field input[type="tel"],.field select,.field textarea{
     width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface2);min-height:48px;font-size:14.5px}
   .field textarea{min-height:64px;resize:vertical}
   .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .check-label{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);
     border-radius:12px;background:var(--surface2);cursor:pointer;min-height:50px;font-weight:700;font-size:14.5px}
@@ -68,6 +69,12 @@
   .dur-row{display:flex;gap:8px;margin-top:8px}
   .dur-row button{flex:1;min-height:44px;font-size:13.5px;border:1.5px solid var(--line);background:var(--surface2);
     border-radius:12px;font-weight:800}
+  .plan-durs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .plan-dur{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    padding:10px 4px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface2);
+    cursor:pointer;min-height:56px;font-weight:800;font-size:13.5px;text-align:center}
+  .plan-dur input{width:20px;height:20px;accent-color:var(--brand);margin:0}
+  .plan-dur.on{border-color:var(--brand);background:var(--brand-soft)}
 
   /* الأزرار */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--line);
@@ -100,7 +107,11 @@
     color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px}
   #bottomNav button .nav-ico{font-size:19px;line-height:1.15}
   #bottomNav button.active{color:var(--brand)}
-  #bottomNav button.active .nav-ico{background:var(--brand-soft);border-radius:999px;padding:2px 18px}
+  #bottomNav button.active .nav-ico{background:var(--brand-soft);border-radius:999px;padding:2px 13px}
+  #bottomNav .nav-ico-wrap{position:relative;display:inline-flex}
+  #bottomNav .nav-badge{position:absolute;top:-5px;inset-inline-end:-12px;min-width:18px;height:18px;
+    padding:0 5px;border-radius:999px;background:#b3261e;color:#fff;font-size:11px;
+    font-weight:800;line-height:18px;text-align:center}
 
   /* البطاقات */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(18,45,36,.05);overflow-wrap:anywhere;min-width:0}
@@ -128,8 +139,13 @@
   .empty{background:var(--surface);border:1.5px dashed var(--line);border-radius:18px;
     padding:28px 16px;text-align:center;color:var(--muted);font-size:14.5px;line-height:1.65}
   .empty p{margin:0 0 14px}
-  .search{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;
-    background:var(--surface);min-height:48px;margin-bottom:12px;font-size:14.5px}
+  .search{width:100%;padding:9px 16px;border:1px solid var(--line);border-radius:999px;
+    background:var(--surface);min-height:44px;margin-bottom:12px;font-size:14px;
+    caret-color:var(--brand);box-shadow:0 1px 4px rgba(18,45,36,.04);
+    -webkit-tap-highlight-color:transparent}
+  .search::placeholder{color:var(--muted)}
+  .search:focus{outline:none;border-color:var(--brand);
+    box-shadow:0 0 0 3px var(--brand-soft)}
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
   .section-head h2{font-size:15px}
 
@@ -144,63 +160,38 @@
     padding:14px 16px;text-align:right;width:100%;box-shadow:0 2px 10px rgba(18,45,36,.05)}
   .count-box .num{font-size:23px;font-weight:800;line-height:1.15;color:var(--ink)}
   .count-box .lbl{color:var(--muted);font-weight:700;font-size:13.5px}
+
+  /* المالية: كروت أخف وأصغر بطلب أحمد، من غير تغيير باقي الشاشات */
+  .finance-view .period-mode{display:flex;gap:6px;flex-wrap:wrap}
+  .finance-view .period-mode-btn{flex:1 1 auto;min-height:36px;padding:6px 9px;
+    border:1px solid var(--line);border-radius:999px;background:var(--surface);
+    color:var(--muted);font-size:12.5px;font-weight:700;line-height:1.3}
+  .finance-view .period-mode-btn.active{background:var(--brand);border-color:var(--brand);color:#fff}
+  @media (prefers-color-scheme:dark){.finance-view .period-mode-btn.active{color:#06231a}}
+  .finance-view .card{padding:11px 12px;margin-bottom:9px;border-radius:14px}
+  .finance-view .title-line{font-size:14.5px}
+  .finance-view .counts{gap:8px}
+  .finance-view .count-box{padding:9px 11px;border-radius:12px;box-shadow:none}
+  .finance-view .count-box .num{font-size:18px;line-height:1.25}
+  .finance-view .count-box .lbl{font-size:12px;line-height:1.4}
+  .finance-view .section-head{margin:12px 0 8px}
+  .finance-view .section-head h2{font-size:14.5px}
+  .finance-view .btn-sm{min-height:38px;padding:6px 12px}
+  .finance-view .actions{margin-top:8px}
+  .finance-view .search{min-height:40px;margin-bottom:9px}
+  .finance-view .empty{padding:18px 14px}
+  /* زرارات الرئيسية متجمعة تحت بعض دايماً (اختيار 1) */
   .big-btns{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px}
-  @media (min-width:560px){.big-btns{grid-template-columns:1fr 1fr}}
 
   /* اشتراكات العميل */
   .sub-line{border-top:1px solid var(--line);padding:12px 0 2px;margin-top:12px}
   .sub-line .sub-title{font-weight:700;font-size:14.5px;line-height:1.4}
 
-  /* الشات */
-  #chatFab{position:fixed;z-index:45;
-    bottom:calc(74px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
-    inset-inline-end:16px;background:var(--brand);color:#fff;border:none;
-    border-radius:999px;padding:10px 16px;font-weight:700;font-size:13.5px;
-    min-height:48px;box-shadow:var(--shadow)}
-  @media (prefers-color-scheme:dark){#chatFab{color:#06231a}}
-  #chatFab:active{transform:scale(.97)}
-  #chatSheet{position:fixed;inset:0;z-index:55;background:rgba(8,18,14,.55);
-    display:flex;align-items:flex-end;justify-content:center}
-  .chat-panel{background:var(--surface);width:100%;max-width:620px;
-    height:min(84dvh,780px);border-radius:22px 22px 0 0;
-    display:flex;flex-direction:column;overflow:hidden}
-  @media (min-width:640px){#chatSheet{align-items:center;padding:20px}
-    .chat-panel{border-radius:22px}}
-  .chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:14px 16px;border-bottom:1px solid var(--line)}
-  .chat-head h2{font-size:15px}
-    .chat-head-btns{display:flex;gap:8px}
-  #chatMessages{flex:1;overflow-y:auto;padding:14px;display:flex;
-    flex-direction:column;gap:10px;background:var(--surface2)}
-  .chat-msg{max-width:88%;padding:9px 12px;border-radius:16px;
-    white-space:pre-line;word-break:break-word;line-height:1.65;font-size:14px}
-  .chat-msg.bot{align-self:flex-start;background:var(--surface);
-    border:1px solid var(--line);border-end-start-radius:6px}
-  .chat-msg.user{align-self:flex-end;background:var(--brand-soft);
-    border:1px solid var(--brand);border-end-end-radius:6px}
-  .chat-mode-row{display:flex;justify-content:center;background:var(--surface);padding:8px 12px 0}
-  .chat-mode{display:flex;border:1.5px solid var(--line);border-radius:999px;padding:2px;background:var(--surface2)}
-  .chat-mode-btn{border:none;background:none;border-radius:999px;padding:4px 18px;
-    font-size:12.5px;font-weight:700;color:var(--muted);min-height:32px}
-  .chat-mode-btn.active{background:var(--brand-soft);color:var(--brand-dark)}
-  @media (prefers-color-scheme:dark){.chat-mode-btn.active{color:var(--brand)}}
-  .chat-mode-btn[disabled]{opacity:.55}
-  .settings-mode .chat-mode-btn{flex:1;min-height:40px;font-size:13.5px}
-  .chat-msg.danger{background:var(--red-soft);border-color:var(--red)}
-  .chat-action-btns{display:flex;gap:8px;margin-top:10px}
-  .chat-action-btns .btn{flex:1;min-height:42px}
-  .chat-form{display:flex;gap:8px;background:var(--surface);
-    padding:8px 12px calc(12px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
-  .chat-form input{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);
-    border-radius:12px;background:var(--surface2);min-height:48px;font-size:14.5px}
-  .chat-form input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
-  .chat-form .btn{flex:none}
-  body.chat-open{overflow:hidden}
 
   /* نافذة وتنبيه */
   .modal-back{position:fixed;inset:0;background:rgba(8,18,14,.55);z-index:60;display:flex;
     align-items:flex-end;justify-content:center}
-  .modal{background:var(--surface);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;
+  .modal{background:var(--surface);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;
     border-radius:22px 22px 0 0;padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
   @media (min-width:640px){.modal-back{align-items:center;padding:20px}.modal{border-radius:22px}}
   .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
@@ -212,12 +203,43 @@
     border-radius:12px;padding:12px 16px;font-weight:700;font-size:13.5px;text-align:center;box-shadow:var(--shadow);
     opacity:0;pointer-events:none;transition:opacity .25s}
   #toast.show{opacity:1}
+
+  /* الإعدادات: أقسام مجمعة بهدوء، نفس ألوان التطبيق */
+  .settings-card{padding:16px}
+  .settings-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .settings-ico{flex:none;width:38px;height:38px;border-radius:12px;background:var(--brand-soft);
+    display:flex;align-items:center;justify-content:center;font-size:19px;line-height:1}
+  .settings-head .title-line{font-size:15.5px}
+  .settings-head .meta{margin:0}
+  .settings-divider{border:none;border-top:1px solid var(--line);margin:16px 0}
+  .settings-card .field:last-of-type{margin-bottom:12px}
+  .settings-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .settings-actions .btn{width:100%}
+  @media (max-width:420px){.settings-actions{grid-template-columns:1fr}}
+  /* قوائم طويلة: المتصفح ما يرسمش الكروت اللي بره الشاشة */
+  #view .card{content-visibility:auto;contain-intrinsic-size:auto 140px}
+  /* كروت التجديدات على قد محتواها: من غير ارتفاع محجوز
+     يسيب فراغ أبيض، وسطور متقاربة */
+  #view .card.renewals-card{content-visibility:visible;
+    contain-intrinsic-size:none;padding:11px 13px;margin-bottom:10px}
+  .renewal-entry{padding:7px 0 2px;border-top:1px solid var(--line)}
+  .renewal-head{display:flex;align-items:center;gap:6px;width:100%;
+    background:none;border:none;padding:4px 0;margin:0;font:inherit;
+    color:inherit;text-align:right;cursor:pointer;min-height:36px}
+  .renewal-arrow{margin-inline-start:auto}
+  .renewal-row{margin:2px 0 0;line-height:1.35}
+  .renewal-actions{margin-top:7px;gap:6px}
+  .renewal-actions .btn-sm{min-height:36px;padding:5px 11px}
+  .renewal-wa{min-height:34px;padding:4px 10px;font-size:12px}
 </style>
 <style>
 #updateBar{position:fixed;top:0;right:0;left:0;z-index:9999;display:flex;gap:10px;
   align-items:center;justify-content:center;padding:10px 14px;font-size:14px;
   background:#0e7a5f;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 #updateBar.hidden{display:none}
+/* الشريط ثابت فوق، فالمحتوى بيتدفع لتحت بقدر ارتفاعه
+   وهو ظاهر بدل ما يغطي الشريط العلوي */
+body.update-bar-on{padding-top:48px}
 #updateBar button{background:#fff;color:#0e7a5f;border:0;border-radius:8px;
   padding:6px 12px;font-size:14px;font-weight:600}
 </style>
@@ -236,71 +258,32 @@
       <button type="button" data-action="nav" data-view="home"><span class="nav-ico">⌂</span>الرئيسية</button>
       <button type="button" data-action="nav" data-view="accounts"><span class="nav-ico">👑</span>حساباتي</button>
       <button type="button" data-action="nav" data-view="customers"><span class="nav-ico">👥</span>عملائي</button>
+      <button type="button" data-action="nav" data-view="renewals"><span class="nav-ico-wrap"><span class="nav-ico">🔁</span><span id="renewalsBadge" class="nav-badge hidden"></span></span>التجديدات</button>
       <button type="button" data-action="nav" data-view="finance"><span class="nav-ico">💵</span>المالية</button>
     </div>
   </nav>
-  <button id="chatFab" type="button" data-action="open-chat">💬 اسألني</button>
-  <div id="chatSheet" class="hidden">
-    <div class="chat-panel" role="dialog" aria-label="اسألني">
-      <div class="chat-head">
-        <h2>💬 اسألني</h2>
-        <div class="chat-head-btns">
-          <button class="icon-btn" type="button" data-action="clear-chat" aria-label="مسح المحادثة">🗑</button>
-          <button class="icon-btn" type="button" data-action="close-chat" aria-label="إغلاق">✕</button>
-        </div>
-      </div>
-      <div id="chatMessages" aria-live="polite"></div>
-      <form class="chat-form" data-form="chat">
-        <input id="chatInput" type="text" maxlength="300" autocomplete="off"
-          placeholder="اكتب سؤالك…" aria-label="اكتب سؤالك">
-        <button type="button" id="chatStop" class="btn btn-sm hidden" data-action="chat-stop">إيقاف</button>
-        <button class="btn btn-primary" type="submit">إرسال</button>
-      </form>
-    </div>
-  </div>
 </div>
 
 <div id="updateBar" class="hidden" role="status">
-  <span>فيه نسخة جديدة من التطبيق</span>
-  <button type="button" id="updateBtn">اقفل وافتح التطبيق</button>
+  <span>نسخة جديدة</span>
+  <button type="button" id="updateBtn">تمام</button>
+  <button type="button" id="updateLaterBtn">بعدين</button>
 </div>
 
 <div id="modalRoot"></div>
 <div id="toast" role="status"></div>
 <input type="file" id="importFile" accept=".json,application/json" class="hidden" />
 
-<script src="app1.js"></script>
-<script src="app2.js"></script>
-<script src="app7.js"></script>
-<script src="app8.js"></script>
-<script src="app9.js"></script>
-<script src="app10.js"></script>
-<script src="app11.js"></script>
-<script src="app12.js"></script>
-<script src="app13.js"></script>
-<script src="app14.js"></script>
-<script src="app15.js"></script>
-<script src="app16.js"></script>
-<script src="app17.js"></script>
-<script src="app18.js"></script>
-<script src="app19.js"></script>
-<script src="app20.js"></script>
-<script src="app21.js"></script>
-<script src="app22.js"></script>
-<script src="app23.js"></script>
-<script src="app25.js"></script>
-<script src="app26.js"></script>
-<script src="app27.js"></script>
-<script src="app28.js"></script>
-<script src="app29.js"></script>
-<script src="app30.js"></script>
-<script src="app31.js"></script>
-<script src="app32.js"></script>
-<script src="app33.js"></script>
-<script src="app3.js"></script>
-<script src="app4.js"></script>
-<script src="app5.js"></script>
-<script src="app6.js"></script>
+<script defer src="app1.js"></script>
+<script defer src="app4.js"></script>
+<script defer src="app5.js"></script>
+<script defer src="app20.js"></script>
+<script defer src="app42.js"></script>
+<script defer src="app43.js"></script>
+<script defer src="app56.js"></script>
+<script defer src="app59.js"></script>
+<script defer src="app69.js"></script>
+<script defer src="app70.js"></script>
 <script>
 /* نسخة التطبيق: بنسأل الـ service worker نفسه، عشان اللي يظهر في
    الإعدادات هو البناء اللي شغال فعلاً على الجهاز مش حاجة مكتوبة بليد. */
@@ -308,7 +291,19 @@ window.APP_VERSION = { cache:"—", date:"—" };
 /* أحدث نسخة منشورة على السيرفر: بنقراها من sw.js نفسه عشان نقدر نقول
    للمستخدم إذا اللي شغال على جهازه هو آخر بناء ولا لسه القديم. */
 window.APP_LATEST = { cache:"—" };
+var lastVersionCheck = 0;
+function updateVersionLines(){
+  try{
+    var v = document.getElementById("appVersion");
+    if(v && typeof appVersionText === "function") v.textContent = appVersionText();
+    var st = document.getElementById("swStatus");
+    if(st && typeof swStatusText === "function"){ var swt = swStatusText(); st.textContent = swt; st.style.display = swt ? "" : "none"; }
+  }catch(e){}
+}
 function refreshLatestVersion(){
+  /* فحص النسخة ما يعيدش رسم شاشة الإعدادات كلها، ومرة كل دقيقة بالكتير */
+  if(Date.now() - lastVersionCheck < 60000){ updateVersionLines(); return; }
+  lastVersionCheck = Date.now();
   try{
     fetch("sw.js?check=" + Date.now(), { cache:"no-store" })
       .catch(function(){ return fetch("sw.js", { cache:"no-store" }); })
@@ -319,7 +314,7 @@ function refreshLatestVersion(){
         var changed = window.APP_LATEST.cache !== m[1];
         window.APP_LATEST.cache = m[1];
         readRunningCache();
-        if(changed && typeof currentView !== "undefined" && currentView === "settings") render();
+        if(changed) updateVersionLines();
       })
       .catch(function(){});
   }catch(e){}
@@ -330,45 +325,60 @@ function readRunningCache(){
   try{
     if(!window.caches || !caches.keys) return;
     caches.keys().then(function(keys){
-      var names = keys.filter(function(k){ return /^submanager-/.test(k); }).sort();
+      var names = keys.filter(function(k){ return /^[a-z]+-\d{6}$/.test(k); }).sort();
       if(!names.length) return;
       var newest = names[names.length - 1];
       if(window.APP_RUNNING_CACHE === newest) return;
       window.APP_RUNNING_CACHE = newest;
-      if(typeof currentView !== "undefined" && currentView === "settings") render();
+      updateVersionLines();
     }).catch(function(){});
   }catch(e){}
 }
 function swStatusText(){
   var run = (window.APP_VERSION && window.APP_VERSION.cache) || window.APP_RUNNING_CACHE || "—";
   var latest = (window.APP_LATEST && window.APP_LATEST.cache) || "—";
-  if(latest === "—") return "حالة التحديث: بنتأكد من أحدث نسخة…";
-  if(run === "—") return "أحدث نسخة منشورة: " + latest + " — لسه بتأكد من اللي على الجهاز.";
-  if(run === latest) return "✅ النسخة اللي شغالة هي أحدث نسخة (" + latest + ").";
-  return "⬆️ فيه تحديث أحدث (" + latest + ") — اللي على الجهاز " + run + "، اقفل التطبيق وافتحه تاني.";
+  if(latest === "—" || run === "—" || run === latest) return "";
+  return "⬆️ فيه تحديث أحدث";
 }
 function appVersionText(){
-  if(!window.APP_VERSION || window.APP_VERSION.cache === "—")
-    return "نسخة التطبيق: —";
-  return "نسخة التطبيق: " + window.APP_VERSION.cache + " — " + window.APP_VERSION.date;
+  return "نسخة التطبيق: 2.51";
 }
-if("serviceWorker" in navigator){
+/* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
+   شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
+   يخزّن نسخة قديمة فوق تحديث الغلاف. على الويب زي ما هو */
+if("serviceWorker" in navigator && !window.AndroidBridge){
   var swReg = null, lastUpdateCheck = 0, reloading = false;
+  var updateReloadPending = false;
   var hadController = !!navigator.serviceWorker.controller;
 
   navigator.serviceWorker.addEventListener("message", function(e){
     if(e.data && e.data.type === "version"){
       window.APP_VERSION = { cache:e.data.cache, date:e.data.date };
-      if(typeof currentView !== "undefined" && currentView === "settings") render();
+      updateVersionLines();
     }
   });
   function askVersion(){
     var c = navigator.serviceWorker.controller;
     if(c) c.postMessage({ type:"version" });
   }
+  /* «بعدين» بيخفي الشريط لحد الفتحة الجاية بس، والتحديث
+     نفسه لسه موجود ويتعرض من جديد عند الفتح */
+  var updateBarDismissed = false;
   function showUpdateBar(){
+    if(updateBarDismissed) return;
     var bar = document.getElementById("updateBar");
-    if(bar) bar.classList.remove("hidden");
+    if(bar && bar.classList && bar.classList.remove) bar.classList.remove("hidden");
+    if(document.body && document.body.classList &&
+       document.body.classList.add)
+      document.body.classList.add("update-bar-on");
+  }
+  function hideUpdateBar(){
+    updateBarDismissed = true;
+    var bar = document.getElementById("updateBar");
+    if(bar && bar.classList && bar.classList.add) bar.classList.add("hidden");
+    if(document.body && document.body.classList &&
+       document.body.classList.remove)
+      document.body.classList.remove("update-bar-on");
   }
   function watchWorker(worker){
     if(!worker) return;
@@ -392,6 +402,14 @@ if("serviceWorker" in navigator){
     /* أول تحميل مبيبقاش فيه controller، وبعد ما الـ sw ياخد السيطرة
        بنسأله النسخة برضه — من غير كده سطر النسخة يفضل «بنتأكد». */
     askVersion();
+    /* أحمد ضغط زرار التحديث والنسخة الجديدة خدت السيطرة:
+       إعادة تحميل واحدة على طول من نفس الضغطة، من غير ما
+       يحتاج يضغط تاني. من غير ضغطة الشريط بس اللي بيظهر */
+    if(updateReloadPending && !reloading){
+      reloading = true;
+      location.reload();
+      return;
+    }
     if(hadController) showUpdateBar();
   });
   function checkUpdate(){
@@ -405,10 +423,19 @@ if("serviceWorker" in navigator){
   window.addEventListener("focus", checkUpdate);
   document.addEventListener("click", function(ev){
     var el = ev.target && ev.target.closest ? ev.target.closest("#updateBtn") : null;
-    if(!el) return;
+    if(!el){
+      var later = ev.target && ev.target.closest ? ev.target.closest("#updateLaterBtn") : null;
+      if(later){ ev.preventDefault(); hideUpdateBar(); }
+      return;
+    }
     ev.preventDefault();
-    if(swReg && swReg.waiting) swReg.waiting.postMessage({ type:"skip-waiting" });
-    else location.reload();
+    if(swReg && swReg.waiting){
+      updateReloadPending = true;
+      swReg.waiting.postMessage({ type:"skip-waiting" });
+    }else if(!reloading){
+      reloading = true;
+      location.reload();
+    }
   }, true);
 }
 </script>

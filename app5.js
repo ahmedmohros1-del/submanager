@@ -12,65 +12,190 @@ function financeRange(key){
     var prevEnd = addDays(firstThis, -1);
     return { from: prevFirst, to: prevEnd, label: "الشهر اللي فات" };
   }
-  if(key === "all") return { from: "", to: "", label: "كل الفترة" };
   return { from: today.slice(0, 8) + "01", to: endOfMonthStr(today), label: "الشهر ده" };
 }
 function findSale(id){
-  return (state.sales || []).filter(function(x){ return x.id === id; })[0] || null;
+  var list = state.sales || [];
+  for(var i = 0; i < list.length; i++)
+    if(list[i].id === id) return list[i];
+  return null;
 }
-function expenseAmount(e){
-  return num(e.amount != null ? e.amount : (e.cost != null ? e.cost : e.price));
+/* تاريخ داخل فترة المالية: تحقق حسابي للصيغة السليمة بدل
+   إنشاء Date لكل سطر وفترة في كل حساب مالية */
+var _financeDateValidCache = {};
+function financeInRange(range, d){
+  if(!range.from) return true;
+  if(!d || d < range.from || d > range.to) return false;
+  /* صلاحية التاريخ بتتكرر لنفس التواريخ آلاف المرات في
+     حساب المالية الواحد، فبتتخزن بدل فحصها كل مرة */
+  var valid = _financeDateValidCache[d];
+  if(valid === undefined){
+    if(Object.keys(_financeDateValidCache).length > 5000)
+      _financeDateValidCache = {};
+    valid = _validYmd(d) || !!parseDate(d);
+    _financeDateValidCache[d] = valid;
+  }
+  return valid;
+}
+function financePlatById(){
+  var map = Object.create(null);
+  (state.platforms || []).forEach(function(p){ map[p.id] = p; });
+  return map;
+}
+function financePlatName(platById, s){
+  var p = platById[s.platformId] || null;
+  return p ? p.name : (s.platformName || "منصة");
+}
+/* فترات اشتراك من ذاكرة حساب المالية الواحد: المبيعات
+   والتكلفة بيستخدموا نفس الفترات بدل حسابها مرتين.
+   الذاكرة عمرها حساب واحد بس، فأي تعديل بعدها يتحسب من جديد */
+function financePeriodsCached(cache, s, platById){
+  if(!cache) return financePeriods(s, platById);
+  var hit = cache.get(s);
+  if(!hit){
+    hit = financePeriods(s, platById);
+    cache.set(s, hit);
+  }
+  return hit;
+}
+/* expenseAmount معرّفة مرة واحدة في app1.js (قص على صفر) */
+function financeSubCost(s, platById){
+  if(num(s.cost) > 0) return num(s.cost);
+  var pl = platById ? (platById[s.platformId] || null)
+    : findPlatform(s.platformId);
+  var plan = null, plans = pl ? (pl.plans || []) : [];
+  for(var i = 0; i < plans.length; i++)
+    if(plans[i].id === s.planId){ plan = plans[i]; break; }
+  return plan ? Math.max(0, num(plan.cost)) : 0;
+}
+/* فترات الاشتراك: كل سطر إنشاء/تجديد في السجل فترة لوحدها بسعرها
+   وتكلفتها، وسطور «دفع» مش فترات. لو مفيش سطور فترات أصلاً
+   (بيانات قديمة أو دفع بس) الفترة الوحيدة هي الاشتراك نفسه من بدايته،
+   عشان ميختفيش من المالية. */
+function financePeriods(s, platById){
+  var hist = s.history || [], out = [], fallbackCost = null;
+  for(var i = 0; i < hist.length; i++){
+    var h = hist[i];
+    if(String(h.type || "").trim() === "دفع") continue;
+    /* تكلفة الاشتراك الاحتياطية تتحسب مرة، مش لكل فترة
+       ناقصها تكلفة مسجلة */
+    if(h.cost == null && fallbackCost === null)
+      fallbackCost = financeSubCost(s, platById);
+    out.push({ date:h.date || "", type:h.type || "",
+      platformName:h.platformName || "",
+      index:out.length,
+      price:Math.max(0, num(h.price)),
+      cost:(h.cost != null ? Math.max(0, num(h.cost)) : fallbackCost),
+      /* accountId:null صريحة معناها فترة من غير حساب رئيسي،
+         وغياب الحقل أصلاً (بيانات قديمة) بس هو اللي يرجع
+         لحساب الاشتراك الحالي في حساب التكلفة */
+      accountId:(h.accountId === undefined ? undefined
+        : (h.accountId || null)),
+      accountCost:(h.accountCost != null ? num(h.accountCost) : null),
+      accountCostSet:!!h.accountCostSet,
+      paid:Math.max(0, num(h.paid)) });
+  }
+  if(out.length) return out;
+  /* اشتراك من غير بداية (بيانات قديمة/استيراد): فترة من غير
+     تاريخ، فباقيه يتحسب في «الباقي على العملاء» لكل الفترات
+     من غير ما يزوّد مبيعات أي فترة محددة (تاريخ فاضي بره أي
+     مدى)، بدل ما يختفي دينه من المالية خالص */
+  return [{ date:s.start || "", type:"", platformName:s.platformName || "",
+    index:-1, price:Math.max(0, num(s.price)),
+    cost:financeSubCost(s, platById), paid:Math.max(0, num(s.paid)) }];
 }
 /* كل سطر بيع: اللي اتسجل بإيده + اللي جاي من الاشتراكات والتجديدات
    (نفس سجل الاشتراك، من غير سطور الدفع عشان متتحسبش مرتين). */
-function financeSalesRows(){
+function financeSalesRows(periodsCache, platById, range, owedBox){
   var rows = [];
+  platById = platById || financePlatById();
+  /* فترة محددة (الشهر ده مثلاً): سطور بره الفترة ما تتبنيش
+     ولا تترتب، بس باقيها بيتحسب في owedBox عشان «الباقي على
+     العملاء» يفضل لكل الفترات زي ما كان بالظبط */
+  var ranged = !!(range && range.from);
+  function keepRow(date, amount, paid, makeRow){
+    if(owedBox) owedBox.sum += amount - paid;
+    if(!ranged || financeInRange(range, date)) rows.push(makeRow());
+  }
+  /* فهرس مرة واحدة بدل بحث خطي عن العميل/الحساب لكل اشتراك */
+  var custById = Object.create(null), accIds = Object.create(null);
+  (state.customers || []).forEach(function(c){ custById[c.id] = c; });
+  (state.accounts || []).forEach(function(a){ accIds[a.id] = true; });
   (state.sales || []).forEach(function(s){
-    rows.push({ kind:"manual", id:s.id, date:s.date || "",
-      customer:s.customerName || "", service:s.service || "",
-      amount:num(s.amount), paid:num(s.paid), cost:0, notes:s.notes || "" });
-  });
-  state.subscriptions.forEach(function(s){
-    var cust = findCustomer(s.customerId);
-    var name = cust ? cust.name : (s.customerName || "");
-    var plat = subPlatformName(s);
-    var hist = (s.history || []);
-    /* اشتراك ملغي: اللي اتدفع بيفضل دخل مسجل، والباقي مش مستحق
-       على العميل، عشان أرصدة العملاء والإجمالي يطلعوا نفس الحاجة. */
-    var cancelled = String(s.status || "") === "cancelled";
-    if(!hist.length){
-      if(s.start)
-        rows.push({ kind:"sub", id:s.id, date:s.start, customer:name,
-          service:plat, amount:(cancelled ? num(s.paid) : num(s.price)), paid:num(s.paid),
-          cost:num(s.cost), notes:"" });
-      return;
-    }
-    /* الدفعات بتتسجل في history كسطور «دفع» منفصلة، وسطر الاشتراك نفسه
-       بيفضل مدفوع 0. عشان كده بنحمّل مدفوعات الفترة الحالية على آخر
-       سطر اشتراك، وإلا الباقي على العميل يطلع أكبر من الحقيقة. */
-    var periodRows = [];
-    hist.forEach(function(h, i){
-      if(String(h.type || "") === "دفع") return;
-      periodRows.push({ h:h, i:i });
+    /* بيع ملغي: اللي اتدفع بس هو الدخل، والباقي مش دين على حد */
+    var cancelledSale = String(s.status || "") === "cancelled";
+    var saleAmount = cancelledSale ? Math.max(0, num(s.paid))
+      : Math.max(0, num(s.amount));
+    var salePaid = Math.max(0, num(s.paid));
+    keepRow(s.date || "", saleAmount, salePaid, function(){
+      return { kind:"manual", id:s.id, date:s.date || "",
+        customer:s.customerName || "", customerId:s.customerId || "",
+        service:s.service || "",
+        platform:s.service || "", cancelled:cancelledSale,
+        amount:saleAmount, paid:salePaid, cost:0, notes:s.notes || "" };
     });
-    var paidSoFar = 0;
-    periodRows.forEach(function(pr, idx){
-      var h = pr.h;
-      var isLast = (idx === periodRows.length - 1);
-      var rowPaid = num(h.paid);
-      if(isLast){
-        rowPaid = Math.max(0, num(s.paid) - paidSoFar);
-      } else {
-        paidSoFar += rowPaid;
-      }
+  });
+  (state.subscriptions || []).forEach(function(s){
+    var cust = custById[s.customerId] || null;
+    var name = cust ? cust.name : (s.customerName || "");
+    var plat = financePlatName(platById, s);
+    /* اشتراك ملغي: اللي اتدفع بيفضل دخل مسجل والباقي مش مستحق،
+       وتكلفة فتراته بتتحسب معاه في financeCostBreakdown، فالربح
+       يبقى المدفوع ناقص التكلفة — لا ربح وهمي ولا دين وهمي. */
+    var cancelled = String(s.status || "") === "cancelled";
+    var periods = financePeriodsCached(periodsCache, s, platById);
+    if(!periods.length) return;
+    /* المدفوع الكلي على عمر الاشتراك: مجموع مدفوعات السجل (إنشاء
+       وتجديدات ودفعات منفصلة). ولو السجل ناقص (بيانات قديمة المدفوع
+       فيها على الاشتراك بس) بنستنتج الحد الأدنى من المستحق الحالي،
+       عشان تجديد مدفوع بعد فترة مدفوعة ميعملش دين وهمي، ودفع
+       المتأخرات كلها ميختفيش. التوزيع على الفترات بالأقدم الأول. */
+    var histCash = 0, hasHistory = !!(s.history && s.history.length);
+    (s.history || []).forEach(function(h){ histCash += Math.max(0, num(h.paid)); });
+    if(!hasHistory) histCash = Math.max(0, num(s.paid));
+    var rowAmounts = periods.map(function(per){
       /* فترة واحدة بس: سعر الاشتراك الحالي هو المستحق (التجديد بيضيف
          الباقي القديم على السعر)، فلازم السطر يطابق رصيد العميل. */
-      var rowAmount = cancelled ? rowPaid
-        : (periodRows.length === 1 ? num(s.price) : num(h.price));
-      rows.push({ kind:"sub", id:s.id + "-" + pr.i, date:h.date || "",
-        customer:name, service:plat + (h.type ? " · " + h.type : ""),
-        amount:rowAmount, paid:rowPaid,
-        cost:(h.cost != null ? num(h.cost) : num(s.cost)), notes:"" });
+      return periods.length === 1 ? Math.max(0, num(s.price)) : per.price;
+    });
+    var totalAmounts = rowAmounts.reduce(function(a, b){ return a + b; }, 0);
+    var cash;
+    if(cancelled){
+      cash = Math.max(histCash, Math.min(Math.max(0, num(s.paid)), totalAmounts));
+    } else {
+      var currentOwed = Math.max(0, num(s.price) - num(s.paid));
+      cash = Math.max(histCash, totalAmounts - currentOwed, 0);
+    }
+    var remainingCash = cash;
+    periods.forEach(function(per, idx){
+      var rowPaid = Math.min(rowAmounts[idx], remainingCash);
+      remainingCash -= rowPaid;
+      var rowAmount = cancelled ? rowPaid : rowAmounts[idx];
+      if(cancelled && idx === periods.length - 1 && remainingCash > 0){
+        /* دفع زيادة عن السعر واتلغى: الزيادة دخل محفوظ مش دين */
+        rowAmount += remainingCash;
+        rowPaid += remainingCash;
+        remainingCash = 0;
+      }
+      /* نفس قاعدة financeCostBreakdown: null صريحة فترة من غير
+         حساب، والغياب بس (بيانات قديمة) يرجع لحساب الاشتراك */
+      var onAccount = per.accountId === undefined
+        ? !!(s.accountId && accIds[s.accountId]) : !!per.accountId;
+      keepRow(per.date, rowAmount, rowPaid, function(){
+        return { kind:"sub", id:s.id + "-" + per.index, date:per.date,
+          customer:name, customerId:s.customerId || "",
+          /* مبيعات الفترة على منصتها وقتها (لقطة السجل)، مش
+             منصة الاشتراك الحالية بعد نقله */
+          service:(per.platformName || plat) +
+            (per.type ? " · " + per.type : ""),
+          platform:per.platformName || plat,
+          cancelled:cancelled, accountId:s.accountId || null,
+          amount:rowAmount, paid:rowPaid,
+          /* تكلفة الحساب الرئيسي بتتحسب مرة في الشهر للحساب كله في
+             financeCostBreakdown، مش على كل سطر؛ سطر من غير حساب
+             تكلفته هي تكلفة فترته. */
+          cost:(onAccount ? 0 : per.cost), notes:"" };
+      });
     });
   });
   return rows.sort(function(a, b){
@@ -78,124 +203,315 @@ function financeSalesRows(){
     return a.date < b.date ? 1 : -1;
   });
 }
-/* تكلفة الاشتراكات = الفلوس اللي بتخرج فعلاً:
-   - اشتراك على حساب رئيسي: الحساب بيتحسب مرة واحدة بسعر تجديده، مهما
-     كان عليه اشتراكات أو أماكن.
-   - اشتراك من غير حساب رئيسي: بيتحسب بسعر شرا باقته.
-   - حساب من غير تكلفة تجديد مسجلة: بنحسب أعلى تكلفة باقة عليه مرة واحدة
-     وبنسجّل اسمه في fallbackAccounts عشان الشاشة تقول للناس عليه. */
-function financeCostBreakdown(range){
-  range = range || financeRange(financePeriod);
-  function inRange(d){ return !range.from ? true : (!!d && d >= range.from && d <= range.to); }
-  function subInRange(s){
-    var hist = (s.history || []).filter(function(h){ return String(h.type || "") !== "دفع"; });
-    if(hist.length) return hist.some(function(h){ return inRange(h.date || ""); });
-    if(!range.from) return true;
-    /* الاشتراك بيتحسب في الفترة لو كان شغال فيها: بدايته قبل آخر الفترة
-       ونهايته بعد أولها — مش بس لو بدايته جوّه الفترة. */
-    var st5 = String(s.start || "").slice(0,10), en5 = String(s.end || "").slice(0,10);
-    if(st5 && en5 && range.to) return st5 <= range.to && en5 >= range.from;
-    return inRange(st5);
-  }
-  function subCost(s){
-    if(num(s.cost) > 0) return num(s.cost);
-    var pl = findPlatform(s.platformId);
-    var plan = pl ? (pl.plans || []).filter(function(x){ return x.id === s.planId; })[0] : null;
-    return plan ? num(plan.cost) : 0;
-  }
-  var byAccount = {}, standalone = 0;
+/* تكلفة الاشتراكات = الفلوس اللي بتخرج فعلاً، وبتتحسب مع كل فترة:
+   - اشتراك من غير حساب رئيسي: تكلفة كل فترة (إنشاء وكل تجديد) لوحدها.
+   - اشتراك على حساب رئيسي: تكلفة تجديد الحساب مرة واحدة في كل شهر
+     فيه فترة اشتراك على الحساب، مهما كان عدد العملاء/الأماكن في الشهر.
+   - حساب من غير تكلفة تجديد مسجلة: أعلى تكلفة فترة عليه في الشهر مرة
+     واحدة، واسمه بيروح في fallbackAccounts عشان الشاشة تنبّه عليه.
+   - الملغي داخل في التكلفة زي ما مدفوعه داخل في الدخل (اتساق).
+   - accountId لحساب مش موجود: بيتحسب كاشتراك من غير حساب، مش مرتين. */
+/* مصدر دفعات واحد بتاريخ كل دفعة: سجل الاشتراكات + salePayLog
+   للمبيعات اليدوية. مدفوع البيع اللي مش في السجل (دفعة وقت البيع
+   أو بيانات قديمة) بيتحسب بتاريخ البيع نفسه، والباقي بس — عشان
+   دفعة النهاردة على بيع قديم تظهر، وبيع النهاردة بدفعة قديمة
+   ميظهرش كأنه دفع النهاردة، ومفيش مبلغ بيتحسب مرتين. */
+function paymentEntries(){
+  var out = [];
+  /* من غير prototype: معرّف «constructor» من استيراد ما يرجعش
+     من Object.prototype ويبوّظ الربط */
+  var custById = Object.create(null), saleById = Object.create(null),
+    platById = financePlatById();
+  (state.customers || []).forEach(function(c){ custById[c.id] = c; });
+  (state.sales || []).forEach(function(x){ saleById[x.id] = x; });
   (state.subscriptions || []).forEach(function(s){
-    if(String(s.status || "") === "cancelled") return;
-    if(!subInRange(s)) return;
-    if(s.accountId){
-      (byAccount[s.accountId] = byAccount[s.accountId] || []).push(s);
-    } else {
-      standalone += subCost(s);
+    var cust = custById[s.customerId] || null;
+    var name = cust ? cust.name : (s.customerName || "");
+    var what = financePlatName(platById, s);
+    var hist = s.history || [];
+    var subEntries = [];
+    if(hist.length){
+      hist.forEach(function(h){
+        var amt = Math.max(0, num(h && h.paid));
+        if(!(amt > 0)) return;
+        /* الدفعات المسجلة بتاريخ قبضها تظهر في يومها، والباقي
+           (بيانات قديمة من غير سجل قبض) بتاريخ الفترة زي ما كان */
+        var logged = 0;
+        (Array.isArray(h.payLog) ? h.payLog : []).forEach(function(p){
+          var pa = Math.max(0, num(p && p.amount));
+          if(pa > 0 && p.date){
+            logged += pa;
+            subEntries.push({ date:p.date, amount:pa, customer:name, what:what,
+              kind:"sub",
+              cancelled:String(s.status || "") === "cancelled" });
+          }
+        });
+        var residual = Math.max(0, amt - logged);
+        if(residual > 0) subEntries.push({ date:(h && h.date) || "",
+          amount:residual, customer:name, what:what, kind:"sub",
+          cancelled:String(s.status || "") === "cancelled" });
+      });
+    } else if(num(s.paid) > 0){
+      subEntries.push({ date:s.start || "", amount:Math.max(0, num(s.paid)),
+        customer:name, what:what, kind:"sub",
+        cancelled:String(s.status || "") === "cancelled" });
     }
+    /* بيانات قديمة مدفوعها أكبر من سعر فتراتها (سعر اتخفّض بعد
+       الدفع): التحصيل يتقص عند مجموع أسعار الفترات زي المالية،
+       والزيادة ما تظهرش دخلاً. الملغي زيادته دخل محفوظ فتفضل */
+    if(String(s.status || "") !== "cancelled"){
+      /* مجموع أسعار الفترات مباشرة، من غير بناء فترات كاملة
+         لكل اشتراك: سطور غير «دفع» بس، ولو مفيش فترات أصلاً
+         سعر الاشتراك نفسه لو له بداية (نفس financePeriods) */
+      var cap = 0, capPeriods = 0;
+      (s.history || []).forEach(function(h){
+        if(String(h.type || "").trim() === "دفع") return;
+        capPeriods++;
+        cap += Math.max(0, num(h.price));
+      });
+      if(!capPeriods) cap = s.start ? Math.max(0, num(s.price)) : 0;
+      var total = subEntries.reduce(function(a, x){ return a + x.amount; }, 0);
+      /* مفيش فترة ولا بداية أصلاً: السقف مش معروف، والدفعة
+         المسجلة فلوس دخلت فعلاً فتفضل. إنما فترة سعرها صفر
+         سقفها صفر فعلاً والزيادة ما تظهرش دخلاً */
+      var excess = (!capPeriods && !s.start) ? 0 : total - cap;
+      for(var ei = subEntries.length - 1; ei >= 0 && excess > 0; ei--){
+        var cut = Math.min(excess, subEntries[ei].amount);
+        subEntries[ei].amount -= cut; excess -= cut;
+      }
+      subEntries = subEntries.filter(function(x){ return x.amount > 0; });
+    }
+    subEntries.forEach(function(x){ out.push(x); });
+  });
+  var loggedBySale = Object.create(null);
+  (Array.isArray(state.salePayLog) ? state.salePayLog : []).forEach(function(l){
+    if(!l || !(num(l.amount) > 0)) return;
+    var sale = saleById[l.saleId] || null;
+    if(!sale) return;
+    loggedBySale[l.saleId] = (loggedBySale[l.saleId] || 0) + num(l.amount);
+    out.push({ date:l.date || "", amount:num(l.amount),
+      customer:(sale && sale.customerName) || l.customer || "",
+      what:(sale && sale.service) || "بيع", kind:"sale",
+      cancelled:!!(sale && String(sale.status || "") === "cancelled") });
+  });
+  (state.sales || []).forEach(function(s){
+    var residual = Math.max(0, num(s.paid) - (loggedBySale[s.id] || 0));
+    if(residual > 0) out.push({ date:s.date || "", amount:residual,
+      customer:s.customerName || "", what:s.service || "بيع", kind:"sale",
+      cancelled:String(s.status || "") === "cancelled" });
+  });
+  return out.sort(function(a, b){
+    return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0);
+  });
+}
+/* مطابقة اسم خدمة بحدود اسم كامل: «Net» مش «Netflix»، و«Netflix»
+   بتطابق «Netflix شهري» (الاسم كلمات كاملة في أول الخدمة). */
+function financeCostBreakdown(range, onlyAccountId, periodsCache, platById){
+  range = range || financeRange(financePeriod);
+  platById = platById || financePlatById();
+  function inRange(d){ return financeInRange(range, d); }
+  var accountMonths = Object.create(null), standalone = 0,
+    byService = Object.create(null);
+  var accById = Object.create(null);
+  (state.accounts || []).forEach(function(a){ accById[a.id] = a; });
+  function addServiceCost(name, amount){
+    if(!amount) return;
+    byService[name] = (byService[name] || 0) + amount;
+  }
+  (state.subscriptions || []).forEach(function(s){
+    var plat = financePlatName(platById, s);
+    var acc = s.accountId ? (accById[s.accountId] || null) : null;
+    financePeriodsCached(periodsCache, s, platById).forEach(function(per){
+      if(!inRange(per.date)) return;
+      /* فترة متسجل عليها حسابها وتكلفته وقتها تفضل كده حتى لو
+         الحساب اتعدّل أو اتمسح بعدين، فتكلفة الشهور القديمة
+         ما تتغيرش بأثر رجعي */
+      /* فترة accountId بتاعها null صراحة كانت من غير حساب
+         وقتها، فما تتحسبش على حساب الاشتراك الحالي بأثر
+         رجعي؛ الغياب (undefined، بيانات قديمة) بس يرجع له */
+      var perAccId = per.accountId === undefined
+        ? (acc ? acc.id : null) : per.accountId;
+      if(perAccId){
+        if(onlyAccountId && perAccId !== onlyAccountId) return;
+        var monthKey = String(per.date || "").slice(0, 7) || "بدون-تاريخ";
+        var key = perAccId + "|" + monthKey;
+        /* حساب الفترة نفسها مش حساب الاشتراك الحالي: فترة قديمة
+           على حساب قديم تتحسب بتكلفته هو حتى لو الاشتراك اتنقل */
+        var perAcc = accById[perAccId] || null;
+        /* تكلفة الفترة على منصة فترتها (لقطة السجل، وإلا منصة
+           الاشتراك زي مبيعاتها): نقل الحساب أو الاشتراك لمنصة
+           تانية بعدين ما يجرّش تكلفة شهر قديم للمنصة الجديدة
+           ويسيب مبيعاته على القديمة */
+        var bucket = accountMonths[key] ||
+          (accountMonths[key] = { account:perAcc,
+            platform:per.platformName ||
+              (perAcc ? accountPlatformName(perAcc) : plat),
+            highest:0, snapshot:null, snapshotSet:false, snapshotDate:"" });
+        bucket.highest = Math.max(bucket.highest, per.cost);
+        if(per.accountCost != null){
+          /* لقطة صفر من غير علامة معناها «مش معروف»، فما تمسحش
+             لقطة صريحة في نفس الشهر حتى لو تاريخها أحدث؛
+             واللقطة الصريحة تكسب صفر مش معروف حتى لو أقدم */
+          var bucketMeaningful = bucket.snapshot != null &&
+            (bucket.snapshotSet || bucket.snapshot > 0);
+          var perMeaningless = !per.accountCostSet &&
+            !(per.accountCost > 0);
+          if(!(perMeaningless && bucketMeaningful) &&
+             (per.date >= bucket.snapshotDate ||
+              (!bucketMeaningful && !perMeaningless))){
+            bucket.snapshot = per.accountCost;
+            bucket.snapshotSet = !!per.accountCostSet;
+            bucket.snapshotDate = per.date;
+          }
+        }
+      } else if(!onlyAccountId) {
+        standalone += per.cost;
+        addServiceCost(per.platformName || plat, per.cost);
+      }
+    });
   });
   var accountCost = 0, fallbackAccounts = [];
-  Object.keys(byAccount).forEach(function(aid){
-    var acc = findAccount(aid);
-    if(acc && num(acc.renewalCost) > 0){
-      accountCost += num(acc.renewalCost);
-      return;
+  Object.keys(accountMonths).forEach(function(key){
+    var bucket = accountMonths[key], acc = bucket.account, cost;
+    if(bucket.snapshot != null &&
+       (bucket.snapshot > 0 || bucket.snapshotSet)){
+      /* لقطة صفر مقصودة (حساب مجاني) تكلفة صفر فعلاً،
+         وصفر قديم من غير علامة يفضل fallback زي ما كان */
+      cost = bucket.snapshot;
+    } else if(acc && (num(acc.renewalCost) > 0 || acc.renewalCostSet)){
+      cost = num(acc.renewalCost);
+    } else {
+      cost = bucket.highest;
+      if(acc && fallbackAccounts.indexOf(acc.name) < 0)
+        fallbackAccounts.push(acc.name);
     }
-    var highest = 0;
-    byAccount[aid].forEach(function(s){ highest = Math.max(highest, subCost(s)); });
-    accountCost += highest;
-    fallbackAccounts.push(acc ? acc.name : "حساب مش معروف");
+    accountCost += cost;
+    /* التكلفة على منصة فترة الاشتراك نفسها: حساب اتنقلت منصته
+       بعدين ما يجرّش تكلفة فترات المنصة القديمة للجديدة */
+    addServiceCost(bucket.platform, cost);
   });
   return { accountCost:accountCost, standaloneCost:standalone,
-    fallbackAccounts:fallbackAccounts, total:accountCost + standalone };
+    fallbackAccounts:fallbackAccounts, byService:byService,
+    total:accountCost + standalone };
 }
 function financeTotals(range){
   range = range || financeRange(financePeriod);
-  var rows = financeSalesRows().filter(function(r){
-    if(!range.from) return true;
-    return r.date && r.date >= range.from && r.date <= range.to;
-  });
+  function inRange(d){ return financeInRange(range, d); }
+  /* ذاكرة فترات وفهرس منصات لحساب المالية ده بس: سطور
+     المبيعات وتكلفة الاشتراكات من نفس الحساب مرة واحدة */
+  var periodsCache = (typeof Map === "function") ? new Map() : null;
+  var platById = financePlatById();
+  /* سطور الفترة المطلوبة بس بتتبني وتترتب، وإجمالي الباقي
+     لكل الفترات بيتحسب في نفس اللفة من غير سطور وسيطة */
+  var owedBox = { sum:0 };
+  var rows = financeSalesRows(periodsCache, platById, range, owedBox);
+  var owedAll = Math.max(0, owedBox.sum);
   var sales = 0, paid = 0;
   rows.forEach(function(r){ sales += r.amount; paid += r.paid; });
+  /* مصروف من غير تاريخ صالح (استيراد/مزامنة) كان بيختفي من
+     كل الفترات للأبد وما يوصلش له تعديل ولا حذف: بيظهر في
+     القائمة آخرها، بس ما يدخلش في مجموع أي فترة ولا الربح
+     لحد ما تاريخه يتصلح من التعديل */
+  function expDateValid(d){
+    return !!d && (_validYmd(d) || !!parseDate(d));
+  }
   var expenses = (state.expenses || []).filter(function(e){
-    if(!range.from) return true;
-    return e.date && e.date >= range.from && e.date <= range.to;
+    return inRange(e.date) || !expDateValid(e.date);
   }).slice().sort(function(a, b){
+    var av = expDateValid(a.date), bv = expDateValid(b.date);
+    if(av !== bv) return av ? -1 : 1;
     if(a.date === b.date) return 0;
     return a.date < b.date ? 1 : -1;
   });
-  var expTotal = expenses.reduce(function(sum, e){ return sum + expenseAmount(e); }, 0);
-  /* تكلفة الاشتراكات: اللي بيدفعه للمزوّد ومسجّل على الاشتراك نفسه.
-     لو هو كمان سجّل دفعة للمزوّد كمصروف بإيده، بنخصمها من السطر ده
-     بدل ما تتخصم مرتين — المصروف بيتحسب في المصروفات، والسطر بيغطي
-     الباقي بس. */
-  var costBreak = financeCostBreakdown(range);
-  var costRaw = costBreak.total;
-  var platformWords = [];
-  try{
-    (state.platforms || []).forEach(function(pl){ platformWords.push(normalizeChatText(pl.name)); });
-  }catch(e){}
-  var providerLike = 0;
-  expenses.forEach(function(e){
-    var txt = normalizeChatText((e.title || "") + " " + (e.category || "") + " " + (e.notes || ""));
-    var hit = /اشتراك|اشتراكات|تكلفه|تكلفة|سعر الشرا/.test(txt);
-    platformWords.forEach(function(w){ if(w && txt.indexOf(w) >= 0) hit = true; });
-    if(hit) providerLike += expenseAmount(e);
+  var expTotal = expenses.reduce(function(sum, e){
+    return inRange(e.date) ? sum + expenseAmount(e) : sum;
+  }, 0);
+  /* التكلفة اتشالت بطلب أحمد: المالية مبيعات ومصروفات وباقي
+     على العملاء، والربح = المبيعات ناقص المصروفات بس. قيم
+     تكلفة قديمة في البيانات متجاهلة ومش بتتحسب */
+  var costBreak = { total:0, byService:{}, fallbackAccounts:[] };
+  var costTotal = 0;
+  var serviceMap = Object.create(null), canonCache = Object.create(null);
+  function serviceKey(name){
+    var raw = name || "خدمة";
+    if(canonCache[raw] === undefined)
+      canonCache[raw] = (typeof canonicalPlatformName === "function")
+        ? canonicalPlatformName(raw) : raw;
+    return canonCache[raw];
+  }
+  rows.forEach(function(r){
+    var key = serviceKey(r.platform || r.service || "خدمة");
+    var entry = serviceMap[key] ||
+      (serviceMap[key] = { service:key, sales:0, cost:0, profit:0 });
+    entry.sales += r.amount;
   });
-  var costTotal = Math.max(0, costRaw - providerLike);
+  var byService = Object.keys(serviceMap).map(function(key){
+    var entry = serviceMap[key];
+    entry.profit = entry.sales;
+    return entry;
+  }).sort(function(a, b){ return b.profit - a.profit; });
   return { range: range, rows: rows, sales: sales, paid: paid,
-    owed: Math.max(0, sales - paid), expenses: expenses,
-    expTotal: expTotal, costRaw: costRaw, providerLike: providerLike,
-    costBreak: costBreak, costTotal: costTotal,
-    profit: sales - expTotal - costTotal };
+    owed: Math.max(0, sales - paid), owedAll: owedAll, expenses: expenses,
+    expTotal: expTotal, costRaw: costTotal, providerLike: 0,
+    costBreak: costBreak, costTotal: costTotal, byService: byService,
+    profit: sales - expTotal };
 }
 function financePeriodBar(){
-  var opts = [["month", "الشهر ده"], ["last", "الشهر اللي فات"], ["all", "كل الفترة"]];
-  return '<div class="chat-mode" role="group" aria-label="الفترة" style="margin:0 0 12px">' +
+  var opts = [["month", "الشهر ده"], ["last", "الشهر اللي فات"]];
+  return '<div class="period-mode" role="group" aria-label="الفترة" style="margin:0 0 9px">' +
     opts.map(function(o){
-      return '<button type="button" class="chat-mode-btn' +
+      return '<button type="button" class="period-mode-btn' +
         (financePeriod === o[0] ? " active" : "") + '" data-action="finance-period" data-period="' +
         o[0] + '">' + o[1] + "</button>";
     }).join("") + "</div>";
 }
 function financeSaleRow(r){
+  /* باقي كسر قرش من تقريب: مش دين يبان ولا زرار دفع يظهر */
   var owed = Math.max(0, r.amount - r.paid);
+  if(owed <= 0.005) owed = 0;
   var manual = r.kind === "manual";
   return '<div class="card">' +
     '<div class="entity-head"><div class="entity-text">' +
       '<div class="title-line">' + esc(r.service || "بيع") + "</div>" +
-      '<div class="meta">' + esc(r.customer || "من غير عميل") + " • " + esc(fmtDate(r.date)) +
-        (manual ? "" : " • من الاشتراك") + "</div>" +
+      /* سطر تفاصيل كارت بيع الاشتراك اتشال بطلب أحمد؛ البيع
+         اليدوي يفضل باين عميله وتاريخه عشان يتعرف ويتعدل */
+      (manual ? '<div class="meta">' + esc(r.customer || "من غير عميل") +
+        " • " + esc(fmtDate(r.date)) + "</div>" : "") +
     "</div>" +
     '<div class="b" style="white-space:nowrap">' + esc(money(r.amount)) + "</div></div>" +
-    '<div class="meta">مدفوع ' + esc(money(r.paid)) +
-      (owed > 0 ? ' • <span style="color:var(--red);font-weight:700">الباقي ' + esc(money(owed)) + "</span>" : " • متسدد بالكامل") +
-    "</div>" +
+    /* سطر المدفوع/الباقي يبان بس لما فيه باقي فعلاً؛ المتسدد
+       بالكامل مبلغه باين في الكارت والسطر تكرار (طلب أحمد) */
+    (owed > 0 ? '<div class="meta">مدفوع ' + esc(money(r.paid)) +
+      ' • <span style="color:var(--red);font-weight:700">الباقي ' + esc(money(owed)) + "</span></div>" : "") +
     (r.notes ? '<div class="meta">📝 ' + esc(r.notes) + "</div>" : "") +
     (manual ? '<div class="actions">' +
       (owed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(r.id) + '">تسجيل دفع</button>' : "") +
       '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(r.id) + '">حذف</button>' +
       "</div>" : "") +
   "</div>";
+}
+/* البيع اليدوي بس، من غير سطور الاشتراكات: المالية مبيعاتها
+   رقم فقط بطلب أحمد، والضغط على عنوانها بيفتح القائمة دي
+   عشان البيع اللي مش مربوط بعميل يفضل يوصل له تعديل ودفع وحذف */
+function manualSalesModal(){
+  var rows = (state.sales || []).slice().sort(function(a, b){
+    return String(a.date || "") < String(b.date || "") ? 1 :
+      (String(a.date || "") > String(b.date || "") ? -1 : 0);
+  }).map(function(s){
+    var cancelledSale = String(s.status || "") === "cancelled";
+    return { kind:"manual", id:s.id, date:s.date || "",
+      customer:s.customerName || "", customerId:s.customerId || "",
+      service:s.service || "", platform:s.service || "",
+      cancelled:cancelledSale,
+      amount:cancelledSale ? Math.max(0, num(s.paid))
+        : Math.max(0, num(s.amount)),
+      paid:Math.max(0, num(s.paid)), cost:0, notes:s.notes || "" };
+  });
+  var capped = listCap(rows, "manualSales");
+  openModal("بيع يدوي", rows.length
+    ? capped.rows.map(function(r){ return financeSaleRow(r); }).join("") +
+        capped.more
+    : '<p class="meta">مفيش بيع يدوي</p>');
 }
 function financeExpenseRow(e){
   return '<div class="card">' +
@@ -205,57 +521,118 @@ function financeExpenseRow(e){
     "</div>" +
     '<div class="b" style="white-space:nowrap">' + esc(money(expenseAmount(e))) + "</div></div>" +
     (e.notes ? '<div class="meta">📝 ' + esc(e.notes) + "</div>" : "") +
-    '<div class="actions"><button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '">حذف</button></div>' +
+    '<div class="actions"><button class="btn btn-sm" type="button" data-action="edit-expense" data-id="' + esc(e.id) + '">تعديل</button>' +
+    '<button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '">حذف</button></div>' +
   "</div>";
 }
+/* آخر حساب مالية اتعرض: بحث المصروفات بيحدّث قائمة المصروفات
+   بس من نفس الحساب المعروض، بدل إعادة حساب المالية كلها
+   ورسم الشاشة مع كل حرف. أي تغيير بيانات بيرسم الشاشة كاملة
+   أصلاً وبيحدّث الحساب ده */
+var financeViewTotals = null, financeViewPeriod = "";
+function financeExpensesHtml(t, out){
+  var expQuery = (typeof expSearch === "string") ? expSearch : "";
+  /* فاصلة عشرية عربية («١٢٫٥») وفاصلة آلاف عربية زي
+     الأرقام العربية نفسها، وإلا بحث المبلغ ما يلاقيش مصروفه */
+  var expNumQuery = latinDigits(expQuery.trim())
+    .replace(/٫/g, ".").replace(/٬/g, "");
+  /* بحث مبلغ بفاصلة/مسافة آلاف («1,500» أو «1 500») أو فاصلة
+     عشرية («12,5»): يتحول لرقم صافي زي num، وإلا ما يلاقيش
+     مصروفه. النص كله لازم يكون رقم، مش رقم وكلام */
+  if(/^(?:\d{1,3}(?:[, \u00A0]\d{3})+(?:\.\d+)?|\d+,\d+|\d{1,3}(?:\.\d{3})+,\d+)$/
+      .test(expNumQuery))
+    expNumQuery = String(num(expNumQuery));
+  /* بحث المصروفات يوصل لكل المصروفات، مش فترة الشاشة بس:
+     مصروف بره النهاردة/الشهر ده/الشهر اللي فات كان ما
+     يوصلش له تعديل ولا حذف. من غير بحث القائمة والمجموع
+     للفترة زي ما هما بالظبط (قرار المالية) */
+  var expSource = !expQuery.trim() ? t.expenses
+    : (state.expenses || []).slice().sort(function(a, b){
+        return String(a.date || "") < String(b.date || "") ? 1 :
+          (String(a.date || "") > String(b.date || "") ? -1 : 0);
+      });
+  var shownExp = !expQuery.trim() ? t.expenses
+    : expSource.filter(function(x){
+    if(/^\d+(\.\d+)?$/.test(expNumQuery)){
+      if(expenseAmount(x) === Number(expNumQuery)) return true;
+      var text = (x.title || x.name || "") + " " + (x.category || "") +
+        " " + (x.notes || "");
+      var whole = new RegExp("(^|[^0-9.])" +
+        expNumQuery.replace(".", "\\.") + "([^0-9.]|$)");
+      if(whole.test(latinDigits(text)
+        .replace(/٫/g, ".").replace(/٬/g, "")
+        /* مبلغ مكتوب في العنوان بفاصلة/مسافة آلاف («1,500»)
+           يطابق بحث 1500 زي ما هو مكتوب */
+        .replace(/(\d)[, \u00A0](?=\d{3}(?:\D|$))/g, "$1"))) return true;
+      return String(x.date || "").split("-").indexOf(
+        expNumQuery.length === 1 ? "0" + expNumQuery : expNumQuery) >= 0;
+    }
+    return typeof searchMatch !== "function" ||
+      searchMatch((x.title || x.name || "") + " " + (x.category || "") +
+        " " + (x.notes || "") + " " + (x.date || "") + " " +
+        expenseAmount(x), expQuery);
+  });
+  if(out) out.count = shownExp.length;
+  /* مصروفات صفر في الفترة ومن غير بحث: مفيش كارت فاضي،
+     العنوان وزرار «＋ مصروف» كفاية. البحث شغال على الكل */
+  if(!t.expenses.length && !expQuery.trim()) return "";
+  if(!shownExp.length) return '<div class="empty"><p>مفيش نتائج</p></div>';
+  var cappedExp = listCap(shownExp, "expenses");
+  return cappedExp.rows.map(financeExpenseRow).join("") + cappedExp.more;
+}
 function viewFinance(){
+  /* فترتا «آخر 7 أيام» و«كل الفترة» اتشالوا بطلب أحمد؛
+     لو الفترة الحالية واحدة منهم ترجع للشهر ده بأمان */
+  if(["today", "month", "last"].indexOf(financePeriod) < 0)
+    financePeriod = "month";
   var t = financeTotals();
-  var html = financePeriodBar();
+  financeViewTotals = t;
+  financeViewPeriod = financePeriod;
+  var html = '<div class="finance-view">' + financePeriodBar();
   html += '<div class="card">' +
-    '<div class="title-line" style="margin-bottom:10px">💰 الربح — ' + esc(t.range.label) + "</div>" +
     '<div class="counts" style="margin:0">' +
       '<div class="count-box"><div class="num">' + esc(money(t.sales)) + '</div><div class="lbl">المبيعات</div></div>' +
       '<div class="count-box"><div class="num">' + esc(money(t.expTotal)) + '</div><div class="lbl">المصروفات</div></div>' +
-      '<div class="count-box"><div class="num">' + esc(money(t.costTotal)) + '</div><div class="lbl">تكلفة الاشتراكات</div></div>' +
       '<div class="count-box"><div class="num" style="color:' + (t.profit < 0 ? "var(--red)" : "var(--brand)") + '">' +
         esc(money(t.profit)) + '</div><div class="lbl">الربح</div></div>' +
+      '<div class="count-box"><div class="num">' + esc(money(t.owedAll)) + '</div><div class="lbl">الباقي على العملاء</div></div>' +
     "</div>" +
-    '<p class="meta" style="margin:10px 0 0">المبيعات ' + esc(money(t.sales)) + " − المصروفات " +
-      esc(money(t.expTotal)) + " − تكلفة الاشتراكات " + esc(money(t.costTotal)) +
-      " = الربح " + esc(money(t.profit)) + "</p>" +
-    '<p class="meta" style="margin:6px 0 0">تكلفة الاشتراكات = تجديد الحسابات الرئيسية مرة واحدة' +
-      ' + الاشتراكات اللي من غير حساب رئيسي' +
-      (t.costBreak && t.costBreak.fallbackAccounts && t.costBreak.fallbackAccounts.length
-        ? " — حساب من غير تكلفة تجديد مسجلة: " +
-          esc(t.costBreak.fallbackAccounts.join("، ")) +
-          " (محسوب بأعلى تكلفة باقة عليه مرة واحدة، حدّد تكلفة تجديده عشان يتحسب صح)"
-        : "") +
-      (t.providerLike > 0 ? " بعد خصم " + esc(money(t.providerLike)) + " سجلتها بنفسك في المصروفات (مش بتتخصم مرتين)" : "") +
-      ".</p>" +
   "</div>";
 
-  html += '<div class="section-head"><h2>المبيعات (' + t.rows.length + ')</h2>' +
-    '<button class="btn btn-sm btn-primary" type="button" data-action="add-sale">＋ بيع</button></div>';
-  if(!t.rows.length){
-    html += '<div class="empty"><div style="font-size:34px;line-height:1.2">💵</div>' +
-      '<p>مفيش مبيعات في الفترة دي.</p>' +
-      '<button class="btn btn-primary btn-big" type="button" data-action="add-sale">＋ سجّل بيع</button></div>';
-  } else {
-    html += '<div class="card"><div class="meta">إجمالي المبيعات ' + esc(money(t.sales)) +
-      " • المدفوع " + esc(money(t.paid)) + " • الباقي " + esc(money(t.owed)) + "</div></div>";
-    html += t.rows.map(financeSaleRow).join("");
-  }
+  /* بطلب أحمد: المبيعات تحت رقم عادي زي «1 بيع»، من غير
+     قائمة اشتراكات بالأسماء. العدد هو بيعات الفترة كلها
+     (اشتراكات وتجديدات وبيع يدوي) من نفس سطور حساب المربع
+     فوق، فما يبانش «0» والمبيعات 100 جنيه. سطر بمبلغ صفر
+     مش بيعة. زرار «＋ بيع» زي ما هو، والبيع اليدوي له زراره
+     الصغير لما يكون موجود عشان يفضل يوصل له تعديل ودفع وحذف */
+  var salesCount = t.rows.filter(function(r){
+    return r.amount > 0;
+  }).length;
+  var manualCount = (state.sales || []).length;
+  html += '<div class="section-head">' +
+    '<h2>' + salesCount + ' بيع</h2>' +
+    '<span style="display:flex;gap:8px">' +
+    (manualCount ? '<button class="btn btn-sm" type="button" data-action="manual-sales">بيع يدوي (' +
+      manualCount + ')</button>' : '') +
+    '<button class="btn btn-sm btn-primary" type="button" data-action="add-sale">＋ بيع</button></span></div>';
 
-  html += '<div class="section-head"><h2>المصروفات (' + t.expenses.length + ')</h2>' +
+  var expOut = {};
+  var expHtml = financeExpensesHtml(t, expOut);
+  var expQuery0 = (typeof expSearch === "string") ? expSearch : "";
+  html += '<div class="section-head"><h2 id="expCount">المصروفات (' +
+    (expQuery0.trim() ? expOut.count : t.expenses.length) + ')</h2>' +
     '<button class="btn btn-sm btn-primary" type="button" data-action="add-expense">＋ مصروف</button></div>';
-  if(!t.expenses.length){
-    html += '<div class="empty"><p>مفيش مصروفات في الفترة دي.</p>' +
-      '<button class="btn btn-primary btn-big" type="button" data-action="add-expense">＋ سجّل مصروف</button></div>';
-  } else {
-    html += '<div class="card"><div class="meta">إجمالي المصروفات ' + esc(money(t.expTotal)) + "</div></div>";
-    html += t.expenses.map(financeExpenseRow).join("");
-  }
-  return html;
+  /* بحث المصروفات بالاسم والتصنيف والملاحظة، بنفس شكل بحث
+     العملاء والحسابات، عشان مصروف قديم يتلاقى من غير لف.
+     بحث برقم بس («150») بيطابق المبلغ بالظبط أو رقم كامل،
+     مش جزء من 1500 (في financeExpensesHtml) */
+  var expQuery = (typeof expSearch === "string") ? expSearch : "";
+  /* خانة البحث تظهر لو فيه أي مصروف أصلاً، حتى لو بره
+     الفترة المعروضة، عشان يتلاقى ويتعدل أو يتمسح */
+  if(t.expenses.length || (state.expenses || []).length || expQuery)
+    html += '<input class="search" id="expSearch" type="text" placeholder="بحث…" value="' + esc(expQuery) + '">';
+  html += '<div id="expResults">' + expHtml + "</div>";
+  return html + "</div>";
 }
 function customerDatalist(){
   return '<datalist id="custNames">' + state.customers.map(function(c){
@@ -266,230 +643,59 @@ function saleForm(){
   openModal("بيع جديد",
     '<form data-form="sale">' +
       '<div class="field"><label for="saService">الخدمة أو الباقة</label>' +
-        '<input id="saService" name="service" type="text" list="platList" required placeholder="مثال: Netflix شهري"></div>' +
+        '<input id="saService" name="service" type="text" list="platList" required></div>' +
       platformSuggestions() +
-      '<div class="field"><label for="saCustomer">العميل (اختياري)</label>' +
-        '<input id="saCustomer" name="customerName" type="text" list="custNames" placeholder="اسم العميل"></div>' +
+      '<div class="field"><label for="saCustomer">العميل</label>' +
+        '<input id="saCustomer" name="customerName" type="text" list="custNames"></div>' +
       customerDatalist() +
       '<div class="grid2">' +
         '<div class="field"><label for="saAmount">المبلغ</label>' +
-          '<input id="saAmount" name="amount" type="number" min="0" step="any" required inputmode="decimal"></div>' +
+          '<input id="saAmount" name="amount" type="text" required inputmode="decimal"></div>' +
         '<div class="field"><label for="saPaid">المدفوع</label>' +
-          '<input id="saPaid" name="paid" type="number" min="0" step="any" inputmode="decimal" value="0"></div>' +
+          '<input id="saPaid" name="paid" type="text" inputmode="decimal" value="0"></div>' +
       "</div>" +
       '<div class="field"><label for="saDate">التاريخ</label>' +
         '<input id="saDate" name="date" type="date" value="' + esc(todayStr()) + '"></div>' +
-      '<div class="field"><label for="saNotes">ملاحظة (اختياري)</label>' +
+      '<div class="field"><label for="saNotes">ملاحظة</label>' +
         '<textarea id="saNotes" name="notes"></textarea></div>' +
       '<button class="btn btn-primary btn-big" type="submit">سجّل البيع</button>' +
     "</form>");
 }
 function salePaymentForm(sale){
-  var owed = Math.max(0, num(sale.amount) - num(sale.paid));
+  var owed = Math.round(
+    Math.max(0, num(sale.amount) - num(sale.paid)) * 100) / 100;
   openModal("تسجيل دفع",
     '<p class="meta">' + esc(sale.service) + (sale.customerName ? " — " + esc(sale.customerName) : "") +
       " • الباقي " + esc(money(owed)) + "</p>" +
     '<form data-form="sale-payment" data-id="' + esc(sale.id) + '">' +
       '<div class="field"><label for="spAmount">المبلغ المدفوع</label>' +
-        '<input id="spAmount" name="amount" type="number" min="0" step="any" inputmode="decimal" required value="' + esc(owed) + '"></div>' +
+        '<input id="spAmount" name="amount" type="text" inputmode="decimal" required value="' + esc(owed) + '"></div>' +
       '<button class="btn btn-primary btn-big" type="submit">سجّل الدفع</button>' +
     "</form>");
 }
-function expenseForm(){
-  openModal("مصروف جديد",
-    '<form data-form="expense">' +
+function expenseForm(exp){
+  var isEdit = !!exp;
+  exp = exp || {};
+  openModal(isEdit ? "تعديل المصروف" : "مصروف جديد",
+    '<form data-form="expense" data-id="' + esc(exp.id || "") + '">' +
       '<div class="field"><label for="exTitle">اسم المصروف</label>' +
-        '<input id="exTitle" name="title" type="text" required placeholder="مثال: إعلانات فيسبوك"></div>' +
+        '<input id="exTitle" name="title" type="text" required value="' +
+        esc(expenseTitle(exp)) + '"></div>' +
       '<div class="grid2">' +
         '<div class="field"><label for="exAmount">المبلغ</label>' +
-          '<input id="exAmount" name="amount" type="number" min="0" step="any" required inputmode="decimal"></div>' +
+          '<input id="exAmount" name="amount" type="text" required inputmode="decimal" value="' +
+          esc(isEdit ? expenseAmount(exp) : "") + '"></div>' +
         '<div class="field"><label for="exDate">التاريخ</label>' +
-          '<input id="exDate" name="date" type="date" value="' + esc(todayStr()) + '"></div>' +
+          '<input id="exDate" name="date" type="date" value="' +
+          esc(validDateStr(exp.date) ? exp.date : todayStr()) + '"></div>' +
       "</div>" +
-      '<div class="field"><label for="exCategory">التصنيف (اختياري)</label>' +
-        '<input id="exCategory" name="category" type="text" placeholder="تسويق، مواصلات…"></div>' +
-      '<div class="field"><label for="exNotes">ملاحظة (اختياري)</label>' +
-        '<textarea id="exNotes" name="notes"></textarea></div>' +
-      '<button class="btn btn-primary btn-big" type="submit">سجّل المصروف</button>' +
+      '<div class="field"><label for="exCategory">التصنيف</label>' +
+        '<input id="exCategory" name="category" type="text" value="' +
+        esc(exp.category || "") + '"></div>' +
+      '<div class="field"><label for="exNotes">ملاحظة</label>' +
+        '<textarea id="exNotes" name="notes">' + esc(exp.notes || "") + '</textarea></div>' +
+      '<button class="btn btn-primary btn-big" type="submit">' +
+        (isEdit ? "حفظ التعديل" : "سجّل المصروف") + '</button>' +
     "</form>");
 }
 
-/* ---------- حقائق محسوبة للأسئلة المفتوحة ----------
-   البوت مش بيحفظ ردود: بنحسب له الأرقام دي ويسأل زي ما يحب. */
-function aiFinanceFacts(){
-  var today = todayStr();
-  var month = financeRange("month");
-  var lastMonth = financeRange("last");
-  var thisWeek = { from: addDays(today, -6), to: today, label: "الأسبوع ده" };
-  var lastWeek = { from: addDays(today, -13), to: addDays(today, -7), label: "الأسبوع اللي فات" };
-  function total(range){ return financeTotals(range); }
-  var m = total(month), lm = total(lastMonth), w = total(thisWeek), lw = total(lastWeek);
-  var debtors = {};
-  m.rows.forEach(function(r){
-    var owed = Math.max(0, r.amount - r.paid);
-    if(!r.customer || owed <= 0) return;
-    debtors[r.customer] = (debtors[r.customer] || 0) + owed;
-  });
-  var topDebtors = Object.keys(debtors).map(function(k){
-    return { name:k, owed:debtors[k] };
-  }).sort(function(a,b){ return b.owed - a.owed; }).slice(0, 3);
-  var paidBy = {};
-  m.rows.forEach(function(r){
-    if(!r.customer) return;
-    paidBy[r.customer] = (paidBy[r.customer] || 0) + r.paid;
-  });
-  var topPayer = Object.keys(paidBy).map(function(k){
-    return { name:k, paid:paidBy[k] };
-  }).sort(function(a,b){ return b.paid - a.paid; })[0] || null;
-  var expByCat = {};
-  m.expenses.forEach(function(e){
-    var key = (e.category || e.title || "مصروف");
-    expByCat[key] = (expByCat[key] || 0) + expenseAmount(e);
-  });
-  var topExpense = Object.keys(expByCat).map(function(k){
-    return { name:k, amount:expByCat[k] };
-  }).sort(function(a,b){ return b.amount - a.amount; })[0] || null;
-  return {
-    month: { sales:m.sales, expenses:m.expTotal, cost:m.costTotal, profit:m.profit, paid:m.paid, owed:m.owed, rows:m.rows.length },
-    lastMonth: { sales:lm.sales, expenses:lm.expTotal, cost:lm.costTotal, profit:lm.profit, paid:lm.paid, owed:lm.owed },
-    thisWeek: { sales:w.sales, expenses:w.expTotal, cost:w.costTotal, profit:w.profit },
-    lastWeek: { sales:lw.sales, expenses:lw.expTotal, cost:lw.costTotal, profit:lw.profit },
-    topDebtors: topDebtors,
-    topPayer: topPayer,
-    topExpense: topExpense,
-    customers: state.customers.length,
-    salesAll: financeTotals(financeRange("all"))
-  };
-}
-
-/* ---------- سجل الحالات (تدريب محلي) ----------
-   كل مرة البوت يسأل سؤال توضيحي عشان يكمّل، وكل بطاقة أحمد بيلغيها،
-   بتتسجل هنا: كلامه، رد البوت، وحالة البطاقة. آخر 200 حالة بس،
-   والسجل جوه بيانات التطبيق المشفّرة على الجهاز — مفيش حاجة بتتبعت
-   لأي مكان لوحده؛ التصدير بيحصل لما هو يدوس الزرار. */
-var CASE_LOG_MAX = 200;
-/* آخر سؤال توضيحي سأله البوت وكلام أحمد اللي قبله، عشان الرد القصير
-   اللي بعده يكمّل نفس الأمر بدل ما يبدأ من الأول. */
-var chatAsk = null;
-function caseLogList(){
-  return (state && Array.isArray(state.cases)) ? state.cases : [];
-}
-function caseLogAdd(kind, entry){
-  try{
-    if(!state) return;
-    if(!Array.isArray(state.cases)) state.cases = [];
-    var rec = entry || {};
-    rec.kind = kind;
-    rec.at = new Date().toISOString();
-    state.cases.push(rec);
-    if(state.cases.length > CASE_LOG_MAX) state.cases = state.cases.slice(-CASE_LOG_MAX);
-    if(typeof persist === "function") persist().catch(function(){});
-  }catch(e){}
-}
-/* آخر رسالة كتبها هو قبل البطاقة/الرد */
-function caseLogUserBefore(msg){
-  var idx = chatMessages.indexOf(msg);
-  if(idx < 0) idx = chatMessages.length;
-  for(var i = idx - 1; i >= 0; i--){
-    var m = chatMessages[i];
-    if(m && m.who === "user" && !m.thinking) return String(m.text || "");
-  }
-  return "";
-}
-/* البوت سأل سؤال توضيحي؟ (تحية أو قائمة مساعدة مش سؤال توضيحي) */
-function caseLogAsk(text, source){
-  try{
-    var t = String(text || "");
-    if(!t || (t.indexOf("؟") < 0 && t.indexOf("?") < 0)) return;
-    if(source === "greeting" || source === "opener") return;
-    for(var i = 0; i < HELP_REPLIES.length; i++) if(HELP_REPLIES[i] === t) return;
-    var lastUser = null;
-    for(var j = chatMessages.length - 1; j >= 0; j--){
-      var m = chatMessages[j];
-      if(m && m.who === "user" && !m.thinking){ lastUser = m; break; }
-    }
-    if(!lastUser) return;
-    var q = normalizeChatText(lastUser.text);
-    if(typeof isChatGreeting === "function" && isChatGreeting(q)) return;
-    chatAsk = { userText:String(lastUser.text || ""), question:t };
-    caseLogAdd("clarify", { message:String(lastUser.text || ""), reply:t,
-      card:null, source:source || "local" });
-  }catch(e){}
-}
-/* البطاقة اللي اتلغت */
-function caseLogCancel(msg){
-  try{
-    if(!msg) return;
-    var act = msg.action || null;
-    caseLogAdd("cancel", {
-      message: caseLogUserBefore(msg),
-      reply: String(msg.preparedSummary || msg.text || ""),
-      card: { type: act && act.type ? act.type : "", state: msg.actionState || "",
-        summary: String(msg.preparedSummary || ""), action: act }
-    });
-  }catch(e){}
-}
-/* فحص الرسائل الجديدة بعد كل رسم: أي رد سؤال لسه متسجلش بيتسجل مرة واحدة */
-function caseLogScan(){
-  try{
-    chatMessages.forEach(function(m){
-      if(!m || m.who !== "bot" || m.action || m.thinking || m.__caseLogged) return;
-      m.__caseLogged = true;
-      if(!m.opener) caseLogAsk(m.text, m.source);
-    });
-  }catch(e){}
-}
-/* خريطة أسماء رمزية ثابتة جوه الملف: كل عميل بياخد «عميل N» بنفس
-   الرقم في كل الحالات، عشان يتعرف عليه من غير اسمه الحقيقي. */
-function casePseudonymMap(){
-  var map = {}, i = 0;
-  ((state && state.customers) || []).forEach(function(c){
-    var raw = String(c.name || "").trim();
-    if(!raw) return;
-    i++;
-    var tag = "عميل " + i;
-    map[raw] = tag;
-    map[normalizeChatText(raw)] = tag;
-  });
-  return map;
-}
-function caseRedactText(text, map){
-  var s = String(text == null ? "" : text);
-  /* تليفونات مصرية كاملة الأول، وبعدين أي رقم 3 خانات أو أكتر (مبالغ) */
-  s = s.replace(/01\d{9}/g, "01#########");
-  s = s.replace(/\b\d{3,}\b/g, "###");
-  var keys = Object.keys(map || {}).sort(function(a, b){ return b.length - a.length; });
-  keys.forEach(function(k){
-    if(!k) return;
-    var re = new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
-    s = s.replace(re, map[k]);
-  });
-  return s;
-}
-function caseRedactEntry(c, map){
-  var rec = c || {};
-  var card = rec.card ? {
-    type: rec.card.type || "",
-    state: rec.card.state || "",
-    summary: caseRedactText(rec.card.summary || "", map)
-  } : null;
-  return {
-    kind: rec.kind || "",
-    at: rec.at || "",
-    message: caseRedactText(rec.message || "", map),
-    reply: caseRedactText(rec.reply || "", map),
-    card: card
-  };
-}
-function exportCases(){
-  var list = caseLogList();
-  if(!list.length){ toast("مفيش حالات مسجلة لسه"); return; }
-  var map = casePseudonymMap();
-  var cases = list.map(function(c){ return caseRedactEntry(c, map); });
-  var payload = { app:"SubManager", type:"cases", version:2, redacted:true,
-    note:"نسخة منظفة للتدريب: أسماء العملاء رمزية، والتليفونات والمبالغ متخفية، ومفيش بيانات خام ولا تفاصيل بطاقات.",
-    exportedAt:new Date().toISOString(), count:cases.length, cases:cases };
-  downloadFile(JSON.stringify(payload, null, 2),
-    "submanager-cases-" + todayStr() + ".json", "application/json");
-  toast("نزّلت " + cases.length + " حالة (نسخة منظفة)");
-}
