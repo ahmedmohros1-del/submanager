@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.54 (mysub-000154) -->
+<!-- My Subscriptions 1.55 (mysub-000155) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -1375,7 +1375,7 @@ function decisionNoticesHtml(data){
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
-      : "طلبك اترفض" + (platform ? " — " + platform : "");
+      : "طلب التجديد اترفض" + (platform ? " — " + platform : "");
     return '<div class="decision-notice' +
       (n.s === "no" || n.s === "pwno"
         ? " decision-no" : "") + '" role="status">' +

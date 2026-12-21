@@ -1266,7 +1266,7 @@ function decisionNoticesHtml(data){
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
-      : "طلبك اترفض" + (platform ? " — " + platform : "");
+      : "طلب التجديد اترفض" + (platform ? " — " + platform : "");
     return '<div class="decision-notice' +
       (n.s === "no" || n.s === "pwno"
         ? " decision-no" : "") + '" role="status">' +
