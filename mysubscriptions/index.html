@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.52 (mysub-000152) -->
+<!-- My Subscriptions 1.53 (mysub-000153) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -2097,22 +2097,9 @@ function submitRenew(){
       if(btn) btn.outerHTML = '<div class="renew-pending">طلبك وصل، في انتظار التأكيد</div>';
       /* لو قفل اللوحة بالرجوع أثناء الإرسال ما ترجعش تفتح
          لوحدها بعد النجاح: «طلبك وصل» باينة مكان الزرار */
-      if(renewState === state){
-        renewOpen = true;
-        pushRenewHistory();
-        var slot = renewSlot(state.index);
-        if(slot) slot.innerHTML = '<div class="renew-panel">' +
-          '<div class="notice" style="display:block;margin:0">' +
-          '✅ طلبك وصل، هيتأكد الدفع ويتجدد اشتراكك.</div>' +
-          '<div class="renew-actions">' +
-          '<button type="button" class="btn btn-ghost" ' +
-          'data-renew-close="1">رجوع</button></div></div>';
-        var closeBtn = slot && slot.querySelector
-          ? slot.querySelector('[data-renew-close]') : null;
-        if(closeBtn && closeBtn.focus){
-          try{ closeBtn.focus(); }catch(e){}
-        }
-      }
+      /* رسالة واحدة بس: «طلبك وصل» مكان الزرار، واللوحة
+         تتقفل بدل ما تكرر نفس المعنى تحتها */
+      if(renewState === state) closeRenew(false, false, false);
       return true;
     }, function(){
       renewBusy = false;
