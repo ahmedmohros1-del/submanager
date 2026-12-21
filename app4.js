@@ -452,9 +452,8 @@ function expirySoonCard(){
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
           '<strong style="min-width:0">' + esc(r.customer) + ' — ' + esc(r.service) + '</strong>' +
           '<span class="badge badge-red" style="flex:none">' +
-            esc(r.days === 0 ? "هيخلص النهاردة" :
-              r.days === 1 ? "فاضل يوم" :
-              r.days === 2 ? "فاضل يومين" : "فاضل " + r.days + " أيام") + '</span>' +
+            esc(r.days === 0 ? "هيخلص النهاردة"
+              : "فاضل " + daysCountText(r.days)) + '</span>' +
         '</div>' +
         '<div class="meta" style="margin:4px 0 0">هيخلص ' + esc(fmtDate(r.sub.end)) + '</div>' +
         '<button class="btn btn-sm btn-primary" type="button" style="margin-top:8px;width:100%" ' +
@@ -691,8 +690,12 @@ function subLine(customer, s){
       (cancelled ? ' <span class="badge badge-gray">ملغي</span>' : "")+"</div>"+
     '<div class="meta">هيخلص <strong>'+esc(fmtDate(s.end))+"</strong>"+
       (acc ? " • "+esc(acc.name) : "")+
-      ' • <span class="money">'+esc(money(s.price))+"</span> • "+
-      (paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
+      /* سعر الفترة بس، والباقي لوحده: sub.price تراكمي فيه
+         الدين المرحّل فعرضه سعراً بيضخّم سعر الفترة */
+      ' • <span class="money">'+esc(money(subPeriodPrice(s)))+"</span> • "+
+      (subOwed > 0 ? '<span class="badge badge-red">الباقي ' +
+          esc(money(subOwed)) + '</span>'
+        : paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
       (excessPaid > 0.005 ? ' <span class="badge badge-amber">دفع زيادة ' +
         esc(money(excessPaid)) + '</span>' : "")+
     "</div></div></div>"+
@@ -2539,6 +2542,10 @@ document.addEventListener("submit", function(ev){
       dataKey = opened.key;
       state = opened.state;
       normalizeState();
+      /* استيراد نسخة أقدم بلا أسعار ما يمسحش أسعار
+         الباقات الحالية: المسعّرة بتتنقل للمستوردة */
+      if(prev.state && typeof carryPricedPlans === "function")
+        carryPricedPlans(prev.state.platforms, state.platforms);
       if(typeof syncUseLoginPassword === "function")
         syncUseLoginPassword(String(fd.get("password") || ""));
       if(typeof syncResetAfterImport === "function")
@@ -3012,6 +3019,16 @@ document.addEventListener("submit", function(ev){
       planRec.durUnit = "months";
     }
     planRec.price = planPrice;
+    /* ختم تعديل الباقة نفسها: تصفير أو تعديل مقصود يكسب
+       في دمج المزامنة، ونسخة قديمة بصفر ما تمسحش السعر.
+       وإعادة إضافة مدة اتحذفت قبل كده تمسح شاهد حذفها */
+    planRec._pu = Date.now();
+    if(platRec.deletedPlans){
+      delete platRec.deletedPlans[planRec.id];
+      delete platRec.deletedPlans["dur:" + planDurKey(planRec)];
+      if(!Object.keys(platRec.deletedPlans).length)
+        delete platRec.deletedPlans;
+    }
     /* إعادة تسمية الباقة تمشي على البيع اليدوي اللي خدمته
        «المنصة + اسم الباقة القديم» (باسم المنصة الحالي أو
        القديم أو مرادفها)، وإلا ربح المنصة يتقسم سطرين في
@@ -3197,8 +3214,8 @@ document.addEventListener("submit", function(ev){
     var custPwValid = function(v){
       return typeof portalPasswordValid === "function"
         ? portalPasswordValid(v)
-        : typeof v === "string" && v.length >= 6 &&
-            v.length <= 64 && !/\s/.test(v);
+        : typeof v === "string" && v.trim().length >= 10 &&
+            v.trim().length <= 64;
     };
     /* المقارنة بالمطبّع زي النشر والدخول بالظبط: كلمة بأرقام
        عربية وكلمة بأرقام إنجليزية نفس كلمة المرور، فالتصادم

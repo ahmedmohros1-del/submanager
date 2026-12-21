@@ -492,21 +492,15 @@ function syncPortalPasswordValid(v){
      مسافة يتلغي في دمج جهاز أقدم */
   if(typeof v !== "string") return false;
   var n = v.trim().length;
-  return n >= 6 && n <= 64;
+  return n >= 10 && n <= 64;
 }
-/* كلمة المرور اللي السجل ده هيوصلها بعد الترحيل: الصالحة زي
-   ما هي، وبعدها الكود القديم 6 أو 8 أرقام (بأرقام عربية
-   كمان)، وبعده الكود الأقدم المحفوظ 8 أرقام */
+/* كلمة المرور اللي السجل ده هيوصلها بعد الترحيل: الصالحة
+   (10-64) زي ما هي بس، والكود القديم القصير ما يبقاش
+   باسورد فالتطبيع بيولّد بديل 12 حرف */
 function syncMigratedPortalPassword(r){
   if(syncPortalPasswordValid(r.portalPassword))
     return r.portalPassword.trim();
-  var oldCode = phoneDigitsOnly(
-    r.portalCode == null ? "" : String(r.portalCode));
-  if(/^\d{6}$/.test(oldCode) || /^\d{8}$/.test(oldCode))
-    return oldCode;
-  var legacyCode = phoneDigitsOnly(
-    r.portalLegacyCode == null ? "" : String(r.portalLegacyCode));
-  return /^\d{8}$/.test(legacyCode) ? legacyCode : "";
+  return "";
 }
 function syncKeepPortalPassword(winner, loser){
   /* ختم آخر تغيير باسورد (portalPasswordU) بيحسم سباق
@@ -572,6 +566,103 @@ function syncPortalPwChangesStep(password){
 function syncJsonDiffers(x, y){
   try{ return JSON.stringify(x) !== JSON.stringify(y); }
   catch(e){ return syncStable(x) !== syncStable(y); }
+}
+/* دمج باقات منصة واحدة على مستوى الباقة، مش المنصة كلها:
+   المنصة سجل واحد والباقات جواها، فأي ختم أحدث على نسخة
+   قديمة (زرع باقات جاهزة بصفر عند الفتح، تفعيل منصة،
+   تعديل جانبي) كان بيكسب على نسخة مسعّرة ويمسح أسعارها
+   كلها — ده «إعادة تعيين الباقات». القاعدة: باقة مسعّرة
+   ما ترجعش صفر ولا تتمسح بنسخة أقدم؛ التصفير/التعديل
+   المقصود بيختم _pu على الباقة نفسها فيكسب لو أحدث،
+   والحذف المقصود ليه شاهد deletedPlans فيثبت. باقة
+   مسعّرة موجودة في طرف واحد بس بتفضل، وغير المسعّرة
+   اللي في الخاسر بس ما ترجعش (حذف قديم يثبت) إلا لو
+   اتضافت بعد لقطة الفائز (_pu أحدث من ختم المنصة) */
+function syncPlanDurKey(pn){
+  return (pn && pn.durUnit === "days" ? "days" : "months") + ":" +
+    num(pn && pn.durValue);
+}
+function syncMergePlatformPlans(winner, loser){
+  var del = Object.create(null);
+  [winner, loser].forEach(function(plat){
+    var d = plat && plat.deletedPlans;
+    if(!d || typeof d !== "object" || Array.isArray(d)) return;
+    Object.keys(d).forEach(function(k){
+      if(num(d[k]) > num(del[k])) del[k] = num(d[k]);
+    });
+  });
+  function deletedAfter(pn){
+    var pu = num(pn && pn._pu);
+    return num(del[pn && pn.id]) > pu ||
+      num(del["dur:" + syncPlanDurKey(pn)]) > pu;
+  }
+  var byId = Object.create(null), order = [];
+  function put(pn, fromWinner){
+    if(!pn || typeof pn !== "object" || Array.isArray(pn)) return;
+    var id = pn.id == null ? "" : String(pn.id);
+    if(!id) id = "dup-" + syncHash(syncStable(pn));
+    var cur = byId[id];
+    if(!cur){
+      byId[id] = { plan:syncClone(pn), fromWinner:fromWinner };
+      order.push(id);
+      return;
+    }
+    var a = cur.plan, b = pn;
+    /* a من الفائز أو b منه: ختم الباقة الأحدث يكسب،
+       وبعده المسعّرة تكسب الصفر، وبعده باقة الفائز */
+    var aPu = num(a._pu), bPu = num(b._pu), pickB = null;
+    if(aPu !== bPu) pickB = bPu > aPu;
+    else if((num(a.price) > 0) !== (num(b.price) > 0))
+      pickB = num(b.price) > 0;
+    else pickB = fromWinner && !cur.fromWinner;
+    if(pickB) byId[id] = { plan:syncClone(b), fromWinner:fromWinner };
+    else if(fromWinner) cur.fromWinner = true;
+  }
+  (Array.isArray(winner.plans) ? winner.plans : [])
+    .forEach(function(pn){ put(pn, true); });
+  (Array.isArray(loser.plans) ? loser.plans : [])
+    .forEach(function(pn){ put(pn, false); });
+  var plans = [];
+  order.forEach(function(id){
+    var entry = byId[id], pn = entry.plan;
+    if(deletedAfter(pn)) return;
+    if(!entry.fromWinner && !(num(pn.price) > 0) &&
+       !(num(pn._pu) > num(winner._u))) return;
+    plans.push(pn);
+  });
+  /* باقة جاهزة بصفر اتزرعت مستقلاً على جهازين بمعرّفين
+     مختلفين: لو فيه باقة مسعّرة بنفس المدة، الصفر
+     المكررة تتشال بدل ما تبان كأن السعر اتصفّر، ولو
+     صفرين جاهزين بنفس الاسم والمدة واحدة بس تفضل */
+  var standardName = { 1:"شهر", 3:"3 شهور", 6:"6 شهور", 12:"سنة" };
+  plans = plans.filter(function(pn){
+    if(num(pn.price) > 0 || pn.durUnit === "days" ||
+       standardName[num(pn.durValue)] !== String(pn.name || "").trim() ||
+       num(pn.seats) > 0) return true;
+    return !plans.some(function(other){
+      return other !== pn &&
+        syncPlanDurKey(other) === syncPlanDurKey(pn) &&
+        (num(other.price) > 0 ||
+         (String(other.name || "").trim() ===
+            String(pn.name || "").trim() &&
+          String(other.id) < String(pn.id)));
+    });
+  });
+  plans.sort(function(x, y){
+    var xm = x.durUnit === "days" ? 9999 : num(x.durValue);
+    var ym = y.durUnit === "days" ? 9999 : num(y.durValue);
+    if(xm !== ym) return xm - ym;
+    var xi = String(x.id), yi = String(y.id);
+    return xi < yi ? -1 : (xi > yi ? 1 : 0);
+  });
+  winner.plans = plans;
+  if(Object.keys(del).length) winner.deletedPlans = del;
+  else delete winner.deletedPlans;
+  /* الزرع حصل في أي طرف يثبت، فالمحذوفة ما تتزرعش تاني */
+  if(winner.standardPlansSeeded === true ||
+     loser.standardPlansSeeded === true)
+    winner.standardPlansSeeded = true;
+  return winner;
 }
 function syncMergePayloads(a, b){
   a = a || {}; b = b || {};
@@ -662,10 +753,12 @@ function syncMergePayloads(a, b){
         seenIds[String(r.id)] = true;
         var cur = byId[r.id];
         /* النسخ للسجلات اللي هتعيش في النتيجة بس، مش لكل
-           نسخة خاسرة في الدمج. العملاء بس بيتنسخوا بدري عشان
-           حفظ كلمة مرور المتابعة بيعدّل على الفائز */
+           نسخة خاسرة في الدمج. العملاء والمنصات بيتنسخوا
+           بدري عشان حفظ كلمة مرور المتابعة ودمج الباقات
+           بيعدّلوا على الفائز */
         if(!cur){
-          byId[r.id] = c === "customers" ? syncClone(r) : r;
+          byId[r.id] = (c === "customers" || c === "platforms")
+            ? syncClone(r) : r;
           return;
         }
         var ru = num(r._u), cu = num(cur._u);
@@ -702,7 +795,8 @@ function syncMergePayloads(a, b){
           }
         }
         if(wins){
-          byId[r.id] = c === "customers" ? syncClone(r) : r;
+          byId[r.id] = (c === "customers" || c === "platforms")
+            ? syncClone(r) : r;
           /* سجل عميل أحدث جاي من نسخة قديمة بكود قديم أو من غير
              كلمة مرور ما يرجّعش تغيير كلمة مرور: لو الفائز كلمة
              مروره مش صالحة، تتاخد من الخسران (أو كوده المرحّل).
@@ -710,15 +804,22 @@ function syncMergePayloads(a, b){
              تكسب زي ما هي */
           if(c === "customers")
             syncKeepPortalPassword(byId[r.id], cur);
+          /* منصة فائزة بباقات صفر/ناقصة ما تمسحش أسعار
+             الخاسرة: الباقات بتندمج باقة باقة */
+          if(c === "platforms")
+            syncMergePlatformPlans(byId[r.id], cur);
         } else if(c === "customers"){
           syncKeepPortalPassword(cur, r);
+        } else if(c === "platforms"){
+          syncMergePlatformPlans(cur, r);
         }
       });
     });
     out[c] = Object.keys(byId).filter(function(id){
       return !tomb[id] || num(byId[id]._u) > num(tomb[id]);
     }).map(function(id){
-      return c === "customers" ? byId[id] : syncClone(byId[id]);
+      return (c === "customers" || c === "platforms")
+        ? byId[id] : syncClone(byId[id]);
     });
     /* ترتيب ثابت عشان المقارنة والبصمات تبقى مستقرة */
     out[c].sort(function(x, y){
@@ -726,6 +827,11 @@ function syncMergePayloads(a, b){
       return xi < yi ? -1 : (xi > yi ? 1 : 0);
     });
   });
+  /* منصتين بنفس الاسم بمعرّفين مختلفين (بذرة من نسختين):
+     المسعّرة في واحدة تتنقل للتانية اللي بصفر، فاللي
+     يفتح أي واحدة يلاقي أسعاره مش «إعادة تعيين» */
+  if(typeof carryPricedPlansAcrossDuplicates === "function")
+    carryPricedPlansAcrossDuplicates(out.platforms);
   /* علاقات بين المجموعات: عميل اتحذف بشاهد واشتراكه اتضاف أو
      اتعدل على جهاز تاني في نفس الوقت — الاشتراك ما يفضلش
      يتيم في المالية ومش ظاهر تحت أي عميل. وسجل دفعات بيع
@@ -1516,6 +1622,10 @@ function syncFirstJoin(choice){
     merged = syncMergePayloads(
       { settings:syncSettingsPart(), _meta:{ tomb:{}, settingsU:0 } },
       remotePayload);
+    /* اختيار نسخة جهاز تاني ما يضيّعش أسعار الجهاز ده:
+       المسعّرة بتتنقل لأي منصة بلا سعر في المختارة */
+    if(typeof carryPricedPlans === "function")
+      carryPricedPlans(state.platforms, merged.platforms);
     return syncApplyPayload(merged, updateTime, guard).then(function(){
       if(syncGuardStale(guard)) return false;
       syncFinishOk(updateTime, merged, null, guard);
@@ -1524,6 +1634,9 @@ function syncFirstJoin(choice){
   }
   if(choice === "local"){
     var local = syncBuildPayload(true);
+    /* واختيار بيانات الجهاز ده ما يضيّعش أسعار البعيدة */
+    if(typeof carryPricedPlans === "function")
+      carryPricedPlans(remotePayload.platforms, local.platforms);
     SYNC_COLLECTIONS.forEach(function(c){
       var localIds = Object.create(null);
       local[c].forEach(function(r){

@@ -26,21 +26,42 @@ var portalS = { lastFingerprint:"", statusText:"", busy:false, rerun:false,
 function portalEnabled(){
   return !!(state && state.settings && state.settings.portalEnabled !== false);
 }
-/* كلمة مرور ابتدائية لعميل جديد/ناقص: 6 أرقام عشوائية،
-   وأحمد أو العميل يغيّرها بعد كدا لأي نص 6-64، والمسافات جواها مسموحة */
+/* كلمة مرور ابتدائية لعميل جديد/ناقص: 12 حرف عشوائي قوي
+   بـcrypto.getRandomValues، خليط كبير وصغير وأرقام، من
+   غير حروف ملخبطة (0/O و1/l/I) عشان العميل يكتبه صح،
+   ومش مشتق من الرقم ولا الاسم ولا التاريخ. أحمد أو العميل
+   يغيّرها بعد كدا لأي نص 10-64 والمسافات جواها مسموحة */
 function portalNewPassword(){
-  var buf = new Uint32Array(1);
-  if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
-  else buf[0] = Math.floor(Math.random() * 4294967296);
-  return String(100000 + (buf[0] % 900000));
+  var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  var lower = "abcdefghjkmnpqrstuvwxyz";
+  var digits = "23456789";
+  var all = upper + lower + digits;
+  function pick(set){
+    var limit = Math.floor(256 / set.length) * set.length;
+    for(;;){
+      var buf = new Uint8Array(1);
+      if(typeof window !== "undefined" && window.crypto &&
+          crypto.getRandomValues)
+        crypto.getRandomValues(buf);
+      else buf[0] = Math.floor(Math.random() * 256);
+      if(buf[0] < limit) return set.charAt(buf[0] % set.length);
+    }
+  }
+  var chars = [pick(upper), pick(lower), pick(digits)];
+  while(chars.length < 12) chars.push(pick(all));
+  for(var i = chars.length - 1; i > 0; i--){
+    var j = all.indexOf(pick(all)) % (i + 1);
+    var tmp = chars[i]; chars[i] = chars[j]; chars[j] = tmp;
+  }
+  return chars.join("");
 }
 function portalPasswordValid(v){
   /* الصلاحية على الصورة المطبّعة اللي العميل بيدخل بيها
-     فعلاً: مسافات فقط أو قصير بعد قص الطرفين ما يعديش
-     فيتنشر باسورد فاضي والعميل ما يقدرش يدخل */
+     فعلاً: مسافات فقط أو أقصر من 10 بعد قص الطرفين ما
+     يعديش فيتنشر باسورد العميل ما يقدرش يدخل بيه */
   if(typeof v !== "string") return false;
   var n = portalNormalizePassword(v).length;
-  return n >= 6 && n <= 64;
+  return n >= 10 && n <= 64;
 }
 /* نفس تطبيع تطبيق العميل بالظبط: أي رقم عربي/فارسي/عريض
    في أي مكان في الكلمة يبقى إنجليزي، فاللي أحمد يكتبه
@@ -2275,6 +2296,12 @@ function portalRecordRenewalDecision(entry, status, cust, sub,
     months:entry.months,
     price:terms ? terms.cash : entry.price,
     fullPrice:terms ? terms.price : (entry.fullPrice || 0),
+    /* الباقي القديم اللي فضل بعد التجديد: بعد applyRenewal
+       المستحق على الاشتراك هو الباقي القديم نفسه، فيتسجل
+       مع القرار ويبان في تفاصيل «تم تجديدهم» */
+    prevOwed:status === "approved" && sub
+      ? Math.round(Math.max(0, num(sub.price) - num(sub.paid)) * 100) / 100
+      : 0,
     payMethod:entry.payMethod || "",
     payerPhone:entry.payerPhone || "",
     payTo:entry.payTo || "",
@@ -2757,9 +2784,9 @@ function portalRenewalNumRowHtml(label, value){
     'unicode-bidi:isolate;white-space:nowrap">' +
     esc(value) + "</span>");
 }
-/* بحث التجديدات: بالاسم أو الرقم أو المنصة أو الرقم اللي
-   دفع منه، بنفس مطابقة بحث العملاء (أرقام عربية وصيغ
-   +20/01 كلها تلاقي بعضها) */
+/* بحث التجديدات: بالاسم أو الرقم أو المنصة أو كلمة المرور
+   أو الرقم اللي دفع منه، بنفس مطابقة بحث العملاء (أرقام
+   عربية وصيغ +20/01 كلها تلاقي بعضها) */
 function portalRenewalSearchMatch(name, phone, extra){
   var q = (typeof renewSearch === "string") ? renewSearch.trim() : "";
   if(!q) return true;
@@ -2832,7 +2859,9 @@ function portalRenewalHistoryHtml(){
     return portalRenewalSearchMatch(
       cust ? (cust.name || "") : (r.name || ""),
       cust ? (cust.phone || "") : (r.phone || ""),
-      [r.platform || "", platNow, r.payerPhone || ""]);
+      [r.platform || "", platNow, r.payerPhone || "",
+       cust ? portalNormalizePassword(cust.portalPassword)
+         : (r.password || "")]);
   }).sort(function(a, b){
     return (num(b.decidedAt) - num(a.decidedAt)) ||
       (String(a.id) < String(b.id) ? -1 : 1);
@@ -2871,6 +2900,10 @@ function portalRenewalHistoryHtml(){
         ? portalRenewalRowHtml("الباقة", esc(r.plan)) : "") +
       portalRenewalRowHtml("المدة", esc(monthsText)) +
       portalRenewalRowHtml("السعر", esc(money(num(r.price)))) +
+      (num(r.prevOwed) > 0.005
+        ? portalRenewalRowHtml("باقي قديم",
+            esc(money(num(r.prevOwed))) +
+            " — هيفضل بعد التجديد") : "") +
       (r.payMethod
         ? portalRenewalRowHtml("دفع من", esc(r.payMethod)) : "") +
       (r.payerPhone
@@ -2913,7 +2946,7 @@ function portalRenewalsViewHtml(){
   if(!html && !q.trim())
     return '<div class="empty">مفيش طلبات تجديد</div>';
   var box = '<input class="search" id="renewSearch" type="search" ' +
-    'autocomplete="off" placeholder="بحث بالاسم أو الرقم أو المنصة…" value="' +
+    'autocomplete="off" placeholder="بحث بالاسم أو الرقم أو المنصة أو كلمة المرور…" value="' +
     esc(q) + '" style="margin-bottom:12px">';
   if(!html)
     return box + '<div class="empty">مفيش نتائج</div>';
@@ -2942,7 +2975,8 @@ function portalRenewalsCardHtml(){
     var platName = namesBySid[namesKey].plat;
     if(!portalRenewalSearchMatch(cust.name,
          cust.phone || entry.phone,
-         [platName, entry.payerPhone || ""])) return "";
+         [platName, entry.payerPhone || "",
+          portalNormalizePassword(cust.portalPassword)])) return "";
     var terms = sub && sub.customerId === cust.id &&
       String(sub.status || "") !== "cancelled"
       ? portalRenewalTermsFor(sub, entry.months,
@@ -2962,33 +2996,17 @@ function portalRenewalsCardHtml(){
         'unicode-bidi:isolate;white-space:nowrap">' +
         esc(value) + "</span>");
     }
-    /* طلب مدفوع بقى غير صالح: بيبان ببياناته وسبب المشكلة
-       وزرار الرفض بس، من غير تأكيد لحد ما السبب يتصلح
-       فيرجع كارت عادي لوحده */
-    if(!terms)
-      return '<div class="renewal-entry">' +
-        row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
-        ((cust.phone || entry.phone)
-          ? numRow("الرقم", cust.phone || entry.phone) : "") +
-        (platName ? row("المنصة", esc(platName)) : "") +
-        row("المدة", esc(monthsText)) +
-        row("دفع", esc(money(entry.price))) +
-        (entry.payMethod ? row("دفع من", esc(entry.payMethod)) : "") +
-        (entry.payerPhone
-          ? numRow("الرقم اللي دفع منه", entry.payerPhone) : "") +
-        (entry.payTo ? numRow("حوّل لرقم", entry.payTo) : "") +
-        row("وقت الطلب", esc(portalRenewalWhenText(entry.at))) +
-        '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
-        "للتجديد دلوقتي: " +
-        esc(portalRenewalInvalidReason(cust, sub, terms)) +
-        " — صلّح السبب وهيبان كطلب عادي، أو ارفضه</div>" +
-        '<div class="actions renewal-actions">' +
-          '<button class="btn btn-sm btn-danger" type="button" ' +
-            'data-action="renewal-reject" data-id="' + esc(entry.id) +
-            '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
-          portalRenewalWaHtml(cust.phone || entry.phone) +
-        "</div></div>";
-    var current = terms.cash;
+    /* سطور الكارت واحدة للعادي وغير الصالح (باسورد وباقة
+       وكل البيانات)، وغير الصالح بيزيد سطر السبب وزرار
+       الرفض بس من غير تأكيد لحد ما السبب يتصلح فيرجع
+       كارت عادي لوحده */
+    var current = terms ? terms.cash : entry.price;
+    /* باقي قديم على الاشتراك: التجديد بطلب العميل ما
+       بيحصّلوش، فيفضل ديناً بعد التجديد زي ما هو ويبان
+       صراحة قبل ما أحمد يأكد */
+    var prevOwed = sub &&
+      String(sub.status || "") !== "cancelled"
+      ? Math.max(0, num(sub.price) - num(sub.paid)) : 0;
     return '<div class="renewal-entry">' +
       row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
       ((cust.phone || entry.phone)
@@ -2996,21 +3014,25 @@ function portalRenewalsCardHtml(){
       (portalPasswordValid(cust.portalPassword)
         ? numRow("الباسورد",
             portalNormalizePassword(cust.portalPassword)) : "") +
-      row("المنصة", esc(platName)) +
+      (platName ? row("المنصة", esc(platName)) : "") +
       (planName && planName !== monthsText
         ? row("الباقة", esc(planName)) : "") +
       row("المدة", esc(monthsText)) +
       row("السعر", esc(money(current))) +
-      (current !== entry.price
+      (terms && current !== entry.price
         ? row("فرق السعر", "العميل طلب بـ" +
             esc(money(entry.price)) + " والسعر الحالي " +
             esc(money(current))) : "") +
-      (terms.credit > 0 && current < terms.price
+      (terms && terms.credit > 0 && current < terms.price
         ? row("خصم الرصيد", current === 0
             ? "تجديد من غير دفع: رصيد العميل غطّى السعر"
             : "بعد خصم رصيد دفع زيادة " +
               esc(money(terms.credit))) : "") +
-      (entry.requestedEnd && entry.requestedEnd !== String(sub.end || "")
+      (prevOwed > 0.005
+        ? row("باقي قديم", esc(money(prevOwed)) +
+            " — هيفضل بعد التجديد") : "") +
+      (sub && entry.requestedEnd &&
+          entry.requestedEnd !== String(sub.end || "")
         ? '<div class="meta renewal-row">' +
           "⚠️ الانتهاء اتغير من وقت الطلب: كان " +
           esc(fmtDate(entry.requestedEnd)) + " وبقى " +
@@ -3020,10 +3042,18 @@ function portalRenewalsCardHtml(){
         ? numRow("الرقم اللي دفع منه", entry.payerPhone) : "") +
       (entry.payTo ? numRow("حوّل لرقم", entry.payTo) : "") +
       row("وقت الطلب", esc(portalRenewalWhenText(entry.at))) +
+      (!terms
+        ? '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
+          "للتجديد دلوقتي: " +
+          esc(portalRenewalInvalidReason(cust, sub, terms)) +
+          " — صلّح السبب وهيبان كطلب عادي، أو ارفضه</div>"
+        : "") +
       '<div class="actions renewal-actions">' +
-        '<button class="btn btn-sm btn-primary" type="button" ' +
-          'data-action="renewal-confirm" data-id="' + esc(entry.id) +
-          '"' + (acting ? " disabled" : "") + ">دفع ✅ تجديد</button>" +
+        (terms
+          ? '<button class="btn btn-sm btn-primary" type="button" ' +
+            'data-action="renewal-confirm" data-id="' + esc(entry.id) +
+            '"' + (acting ? " disabled" : "") + ">دفع ✅ تجديد</button>"
+          : "") +
         '<button class="btn btn-sm btn-danger" type="button" ' +
           'data-action="renewal-reject" data-id="' + esc(entry.id) +
           '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
@@ -3292,7 +3322,7 @@ function portalSetPassword(c, raw){
   if(text.length > 64)
     return { ok:false, error:"كلمة المرور أطول من 64 حرف" };
   if(!portalPasswordValid(text))
-    return { ok:false, error:"كلمة المرور 6 حروف أو أكثر" };
+    return { ok:false, error:"كلمة المرور 10 حروف أو أكثر" };
   /* الدخول بالرقم + كلمة المرور معاً، فالتصادم اللي يمنع
      النشر هو نفس الرقم الدولي + نفس كلمة المرور لعميل تاني */
   var phone = normalizePhone(c.phone);
@@ -3316,7 +3346,7 @@ function portalSetPassword(c, raw){
 function portalPasswordLineHtml(c){
   if(!portalEnabled()) return "";
   /* كلمة مرور ناقصة/تالفة ما تبانش فاضية أبداً: تتولد
-     ابتدائية 6 أرقام وتظهر، وبتتحفظ مع أول حفظ/مزامنة
+     ابتدائية 12 حرف وتظهر، وبتتحفظ مع أول حفظ/مزامنة
      جاية. الصالحة ما بتتلمسش */
   if(!portalPasswordValid(c.portalPassword)){
     var phone = normalizePhone(c.phone);
@@ -3384,7 +3414,7 @@ function portalCardHtml(){
       '<div class="field"><label for="payNameInput">الاسم</label>' +
       '<input id="payNameInput" type="text" maxlength="100" value="' +
         esc(pay.name) + '"></div>' +
-      '<div class="field"><label for="payInstapayInput">إنستا باي</label>' +
+      '<div class="field"><label for="payInstapayInput">انستاباي</label>' +
       '<input id="payInstapayInput" type="tel" dir="ltr" ' +
         'maxlength="32" value="' + esc(pay.instapay) + '"></div>' +
       '<div class="field"><label for="payWalletInput">المحفظة</label>' +
@@ -3508,7 +3538,7 @@ document.addEventListener("input", function(ev){
   var el = ev.target;
   if(!el || el.id !== "portalPasswordInput") return;
   /* الحد أوسع من 64 عشان لصق مسافة + باسورد 64 ما يتقصش
-     قبل قص الطرفين؛ التحقق 6-64 بعد التطبيع وقت الحفظ */
+     قبل قص الطرفين؛ التحقق 10-64 بعد التطبيع وقت الحفظ */
   el.value = String(el.value || "").slice(0, 128);
 });
 document.addEventListener("keydown", function(ev){

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.57 (mysub-000157) -->
+<!-- My Subscriptions 1.59 (mysub-000159) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -465,7 +465,7 @@ function toHex(buf){
     out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
   return out;
 }
-/* كلمة المرور 6-64 حرف والمسافات جواها مسموحة. مسافات الطرفين
+/* كلمة المرور 10-64 حرف والمسافات جواها مسموحة. مسافات الطرفين
    بتتشال (لصق من رسالة)، وأي رقم عربي/فارسي/عريض في أي مكان
    فيها بيتحول لإنجليزي زي خانة الكود زمان، عشان كتابتها
    بأرقام عربية توصل لنفس المستند؛ الحروف زي ما هي بالظبط */
@@ -477,9 +477,12 @@ function normalizePassword(raw){
     .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
     .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); });
 }
+/* باسورد العميل 10-64 حرف في كل حتة، والمسافات جواه
+   مسموحة. مفيش استثناء لأقصر من 10 */
 function validPassword(pw){
-  return typeof pw === "string" && pw.length >= 6 && pw.length <= 64;
+  return typeof pw === "string" && pw.length >= 10 && pw.length <= 64;
 }
+function validNewPassword(pw){ return validPassword(pw); }
 /* طلب تغيير كلمة المرور المعلّق ما بينتهيش بعد أسبوع:
    يفضل يتجرّب لحد ما يتطبق عند صاحب الاشتراك أو العميل
    يبعت طلباً جديداً أو توصله رسالة رفض، فتفعيل متأخر
@@ -609,6 +612,11 @@ function sendPasswordChange(phoneIntl, currentPassword, newPassword){
    طرق دفع صاحب الاشتراك، وبعدها «تم الدفع» تبعت طلب
    مشفر. التأكيد والتجديد الفعلي عند صاحب الاشتراك */
 var lastData = null;
+/* لقطة البيانات المعروضة فعلاً على الشاشة: تحديث يوصل
+   ولوحة التجديد مفتوحة بيحدّث lastData وبيأجل الرسم،
+   فزرار تجديد كارت تاني لازم يفتح الاشتراك المعروض
+   بفهرسه، مش اللي بقى في البيانات الجديدة بنفس الفهرس */
+var displayedData = null;
 var renewOpen = false;
 /* رد تحديث وصل ولوحة التجديد مفتوحة: الرسم يتأجل لقفلة
    اللوحة بدل ما يقفلها ويمسح المكتوب فيها */
@@ -1278,12 +1286,21 @@ if(typeof window !== "undefined" && window.addEventListener){
     }
   });
 }
+/* صياغة عدد الأيام واحدة في التنبيه والشارة: يوم واحد/
+   يومين/3-10 أيام/أكتر من 10 يوم */
+function daysCountText(n){
+  n = Math.abs(Math.round(Number(n) || 0));
+  if(n === 1) return "يوم واحد";
+  if(n === 2) return "يومين";
+  if(n >= 3 && n <= 10) return n + " أيام";
+  return n + " يوم";
+}
 function expiryAlertDaysText(days){
   if(days < 0)
-    return "اشتراكك خلص من " + Math.abs(days) + " يوم";
+    return "اشتراكك خلص من " + daysCountText(days);
   if(days === 0) return "اشتراكك هيخلص النهاردة";
   if(days === 1) return "اشتراكك هيخلص بكرة، باقي يوم واحد";
-  return "اشتراكك هيخلص قريب، باقي " + days + " أيام";
+  return "اشتراكك هيخلص قريب، باقي " + daysCountText(days);
 }
 function expiryAlertsHtml(data, subs, today, pay, indexes){
   var cid = textValue(data && data.cid);
@@ -1404,7 +1421,7 @@ function decisionNoticesHtml(data){
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
-      : "طلبك اترفض" + (platform ? " — " + platform : "");
+      : "طلب التجديد اترفض" + (platform ? " — " + platform : "");
     return '<div class="decision-notice' +
       (n.s === "no" || n.s === "pwno"
         ? " decision-no" : "") + '" role="status">' +
@@ -1852,6 +1869,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
       (checked ? " sel" : "") + '">' +
       '<input type="radio" name="renew-to" value="' + k + '"' +
       (checked ? " checked" : "") + '>' +
+      '<span>' + esc(o.label) + '</span>' +
       '<span class="opt-price" dir="ltr">' + esc(o.num) +
       '</span></label>';
   });
@@ -1899,9 +1917,10 @@ function openRenew(index){
     showError("دي نسخة محفوظة للعرض بس، التجديد بعد ما النت يرجع.");
     return false;
   }
-  var subs = Array.isArray(lastData.subs) ? lastData.subs : [];
+  var shownData = displayedData || lastData;
+  var subs = Array.isArray(shownData.subs) ? shownData.subs : [];
   var sub = subs[index];
-  var pay = payInfo(lastData);
+  var pay = payInfo(shownData);
   if(!sub || typeof sub !== "object" || !pay ||
      sub.status === "cancelled") return false;
   var sid = renewSid(sub);
@@ -1915,7 +1934,7 @@ function openRenew(index){
   /* المدة الحالية هي الاختيار الابتدائي لو موجودة في الباقات */
   var selected = 0, dur = validMonths(sub.dur);
   options.forEach(function(o, k){ if(o.m === dur) selected = k; });
-  var currency = textValue(lastData.currency, "جنيه") || "جنيه";
+  var currency = textValue(shownData.currency, "جنيه") || "جنيه";
   renewState = { index:index, sid:sid, end:sub.end, options:options,
     selected:selected, currency:currency, sent:false, step:1,
     sub:sub, pay:pay };
@@ -2063,10 +2082,22 @@ function renewMaterialCheck(state, data, payFrom){
   options.forEach(function(o, k){
     if(o.m === chosen.m) selected = k;
   });
+  /* العملة ويوم تثبيت النهاية والباقي جزء من اللي العميل
+     شافه ووافق عليه: تغيير أي واحد واللوحة مفتوحة يوقف
+     الإرسال للمراجعة زي تغيير السعر بالظبط */
+  function anchorOf(x){
+    var a = Math.floor(Number(x && x.anchorDay));
+    return a >= 1 && a <= 31 ? a : null;
+  }
   var changed = String(sub.end || "") !== String(state.end || "") ||
     !pay || selected < 0 ||
     options[selected].p !== chosen.p ||
-    (options[selected].f || null) !== (chosen.f || null);
+    (options[selected].f || null) !== (chosen.f || null) ||
+    (textValue(data && data.currency, "جنيه") || "جنيه") !==
+      (state.currency || "جنيه") ||
+    anchorOf(sub) !== anchorOf(state.sub) ||
+    moneyValue(sub.remaining) !==
+      moneyValue(state.sub && state.sub.remaining);
   if(!changed && chosen.p > 0 && payFrom){
     if(!payToOptions(pay).some(function(o){
         return o.num === payFrom.to; })) changed = true;
@@ -2400,15 +2431,15 @@ function statusBadge(sub, endD, today, startD){
   if(startD && startD > today){
     var startsIn = Math.round((startD - today) / 86400000);
     return '<span class="badge badge-green">' +
-      (startsIn === 1 ? "يبدأ بكرة" : "يبدأ بعد " + startsIn + " يوم") +
+      (startsIn === 1 ? "يبدأ بكرة" : "يبدأ بعد " + daysCountText(startsIn)) +
       '</span>';
   }
   var d = Math.round((endD - today) / 86400000);
-  if(d < 0) return '<span class="badge badge-red">خلص من ' + Math.abs(d) + ' يوم</span>';
+  if(d < 0) return '<span class="badge badge-red">خلص من ' + daysCountText(d) + '</span>';
   if(d === 0) return '<span class="badge badge-amber">هيخلص النهاردة</span>';
   if(d === 1) return '<span class="badge badge-amber">هيخلص بكرة</span>';
-  if(d <= 7) return '<span class="badge badge-amber">باقي ' + d + ' يوم</span>';
-  return '<span class="badge badge-green">باقي ' + d + ' يوم</span>';
+  if(d <= 7) return '<span class="badge badge-amber">باقي ' + daysCountText(d) + '</span>';
+  return '<span class="badge badge-green">باقي ' + daysCountText(d) + '</span>';
 }
 function progressPct(startD, endD, today){
   if(!startD || !endD || endD <= startD) return null;
@@ -2470,6 +2501,7 @@ function render(data, isCached){
     lastRenderSig = sig;
   }catch(e){}
   closeRenew();
+  displayedData = data;
   var pay = payInfo(data);
   var subs = (Array.isArray(data.subs) ? data.subs : []).filter(
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
@@ -2900,23 +2932,11 @@ function savedLogin(){
     var cid = (typeof parsed.cid === "string" &&
       /^[0-9a-f]{16}$/.test(parsed.cid)) ? parsed.cid : null;
     if(parsed.password == null && parsed.code != null){
-      /* حفظ قديم {phone, code}: الباسورد الابتدائي هو الكود
-         القديم نفسه. كود محفوظ كرقم وفقد صفره الأول (12345)
-         يرجع 012345 بدل ما الحفظ كله يضيع */
-      var oldCode = digitsOnly(parsed.code);
-      if(oldCode.length >= 1 && oldCode.length < 6)
-        oldCode = ("000000" + oldCode).slice(-6);
-      if(!/^\d{6}$/.test(oldCode)) return null;
-      if(!digitsOnly(phone)){
-        /* دخول بالكود لوحده من غير رقم: ما ينفعش في النظام
-           الجديد، فالحفظ يتمسح والعميل يدخل بالرقم والباسورد */
-        try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-        migratedNoPhone = true;
-        return null;
-      }
-      return { phone:phone, phoneIntl:null, password:oldCode,
-        docId:null, cid:cid, pendingPassword:null,
-        pendingPasswordTs:null };
+      /* حفظ قديم بكود قصير: ما عادش باسورد صالح (الحد 10)،
+         فالحفظ يتمسح والعميل يدخل بالرقم والباسورد */
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      migratedNoPhone = true;
+      return null;
     }
     var password = normalizePassword(parsed.password);
     /* حفظ تالف ما يتمسحش: يترفض بس، والنشر أو الدخول اليدوي
@@ -3264,7 +3284,7 @@ function doLookup(phone, password, _remember, fromSaved,
   if(!validPassword(password))
     return invalid(password.length > 64
       ? "كلمة المرور أطول من 64 حرف"
-      : "كلمة المرور 6 حروف أو أكثر");
+      : "كلمة المرور 10 حروف أو أكثر");
   lookupBusy = true;
   elSubmit.disabled = true;
   elSubmit.textContent = "…";
@@ -3472,6 +3492,7 @@ elRefresh.addEventListener("click", function(){
 elLogout.addEventListener("click", function(){
   clearLogin();
   lastData = null;
+  displayedData = null;
   closeRenew();
   clearDecisionNotices();
   /* خروج أثناء تحديث شغال: الرد اللي جاي هيتتجاهل، فارجع
@@ -3517,12 +3538,24 @@ elPwForm.addEventListener("submit", function(ev){
     return;
   }
   var session = currentLogin;
+  /* تغيير تاني وفيه طلب معلّق لسه ما اتطبقش: الطلب الجديد
+     بيتشفر بالباسورد الحالي وبيكتب فوق المعلّق، فلو المدير
+     طبّق الأول العميل يقفل بره. يمنع لحد ما المعلّق يتحسم
+     (يتطبق فيترقى أو يترفض فيتمسح) */
+  var pendingPw = session.pendingPassword ||
+    (loadPendingPasswordStore(session.phoneIntl) || {})
+      .pendingPassword;
+  if(pendingPw && validPassword(pendingPw) &&
+     pendingPw !== session.password){
+    showPwMsg("تم التغيير، في انتظار موافقة المدير", false);
+    return;
+  }
   var next = normalizePassword(elPwNew.value);
   var confirm = normalizePassword(elPwConfirm.value);
-  if(!validPassword(next)){
+  if(!validNewPassword(next)){
     showPwMsg(next.length > 64
       ? "كلمة المرور أطول من 64 حرف"
-      : "كلمة المرور 6 حروف أو أكثر", true);
+      : "كلمة المرور 10 حروف أو أكثر", true);
     try{ elPwNew.focus(); }catch(e){}
     return;
   }

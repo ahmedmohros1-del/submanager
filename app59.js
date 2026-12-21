@@ -138,6 +138,8 @@
            بعد كده كان هيثبّت حذف اتقال إنه فشل */
         var plansBefore = (plat.plans || []).slice();
         var seededBefore = plat.standardPlansSeeded;
+        var deletedBefore = plat.deletedPlans
+          ? JSON.parse(JSON.stringify(plat.deletedPlans)) : null;
         var subsBefore = JSON.parse(JSON.stringify(
           state.subscriptions || []));
         /* فترات قديمة من غير تكلفة مسجلة تتثبت قبل الحذف،
@@ -146,14 +148,25 @@
           stampPlanPeriodCosts(plat, plan, plan.name, plan.cost);
         var idx = (plat.plans || []).indexOf(plan);
         if(idx >= 0) plat.plans.splice(idx, 1);
-        /* حذف آخر باقة يثبت: الباقات الجاهزة ما تتزرعش تاني */
+        /* حذف آخر باقة يثبت: الباقات الجاهزة ما تتزرعش تاني.
+           وشاهد حذف بمعرّف الباقة ومدتها يثبت الحذف المقصود
+           في دمج المزامنة، فنسخة قديمة مسعّرة ما ترجّعهاش —
+           وإعادة إضافتها بعد كده بتمسح الشاهد في الحفظ */
         plat.standardPlansSeeded = true;
+        if(!plat.deletedPlans ||
+           typeof plat.deletedPlans !== "object" ||
+           Array.isArray(plat.deletedPlans)) plat.deletedPlans = {};
+        var deletedAt = Date.now();
+        plat.deletedPlans[plan.id] = deletedAt;
+        plat.deletedPlans["dur:" + planDurKey(plan)] = deletedAt;
         persist().then(function(){
           render();
           toast("اتشالت الباقة ✅");
         }, function(){
           plat.plans = plansBefore;
           plat.standardPlansSeeded = seededBefore;
+          if(deletedBefore) plat.deletedPlans = deletedBefore;
+          else delete plat.deletedPlans;
           state.subscriptions = subsBefore;
           render();
           toast("معرفتش أحذف الباقة، حاول تاني");

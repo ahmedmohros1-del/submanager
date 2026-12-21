@@ -339,6 +339,15 @@ function fmtDate(s){
   fmtDateCache[s] = out;
   return out;
 }
+/* صياغة عدد الأيام واحدة في التطبيق كله: يوم واحد/يومين/
+   3-10 أيام/أكتر من 10 يوم، فالتنبيه والشارة ما يختلفوش */
+function daysCountText(n){
+  n = Math.abs(Math.round(Number(n) || 0));
+  if(n === 1) return "يوم واحد";
+  if(n === 2) return "يومين";
+  if(n >= 3 && n <= 10) return n + " أيام";
+  return n + " يوم";
+}
 function daysText(end, start){
   if(!_validYmd(end) && !parseDate(end)) return "تاريخ مش مظبوط";
   /* اشتراك لسه ما بدأش: «باقي 51 يوم» بتتقرأ إنه شغال،
@@ -347,13 +356,13 @@ function daysText(end, start){
      start > todayStr()){
     var startsIn = diffDays(todayStr(), start);
     return startsIn === 1 ? "يبدأ بكرة"
-      : "يبدأ بعد " + startsIn + " يوم";
+      : "يبدأ بعد " + daysCountText(startsIn);
   }
   var d = diffDays(todayStr(), end);
-  if(d < 0) return "خلص من " + Math.abs(d) + " يوم";
+  if(d < 0) return "خلص من " + daysCountText(d);
   if(d === 0) return "هيخلص النهاردة";
   if(d === 1) return "هيخلص بكرة";
-  return "باقي " + d + " يوم";
+  return "باقي " + daysCountText(d);
 }
 function daysBadge(end, start){
   if(!_validYmd(end) && !parseDate(end))
@@ -363,14 +372,14 @@ function daysBadge(end, start){
     var startsIn = diffDays(todayStr(), start);
     return '<span class="badge badge-green">' +
       esc(startsIn === 1 ? "يبدأ بكرة"
-        : "يبدأ بعد " + startsIn + " يوم") + "</span>";
+        : "يبدأ بعد " + daysCountText(startsIn)) + "</span>";
   }
   /* الفرق يتحسب مرة واحدة للون والنص، مش مرتين */
   var d = diffDays(todayStr(), end);
   var cls = d < 0 ? "badge-red" : (d <= 7 ? "badge-amber" : "badge-green");
-  var text = d < 0 ? "خلص من " + Math.abs(d) + " يوم" :
+  var text = d < 0 ? "خلص من " + daysCountText(d) :
     d === 0 ? "هيخلص النهاردة" :
-    d === 1 ? "هيخلص بكرة" : "باقي " + d + " يوم";
+    d === 1 ? "هيخلص بكرة" : "باقي " + daysCountText(d);
   return '<span class="badge '+cls+'">'+esc(text)+"</span>";
 }
 
@@ -678,6 +687,95 @@ function ensureStandardPlans(platform){
   platform.standardPlansSeeded = true;
   return platform;
 }
+/* مفتاح مدة الباقة لشواهد الحذف: الحذف المقصود بيتسجل
+   بمعرّف الباقة وبمدتها، فنسخة قديمة من نفس الباقة
+   (أو باقة جاهزة بنفس المدة من جهاز تاني) ما ترجّعهاش.
+   إعادة إضافة نفس المدة بتختم _pu أحدث وتمسح الشاهد */
+function planDurKey(pn){
+  return (pn && pn.durUnit === "days" ? "days" : "months") + ":" +
+    num(pn && pn.durValue);
+}
+function planDeletedAfter(platform, pn){
+  var del = platform && platform.deletedPlans;
+  if(!del || typeof del !== "object" || Array.isArray(del)) return false;
+  var pu = num(pn && pn._pu);
+  return num(del[pn && pn.id]) > pu ||
+    num(del["dur:" + planDurKey(pn)]) > pu;
+}
+/* أسعار الباقات ما تضيعش أبداً: منصة مكررة بنفس الاسم
+   (بذرة جاهزة من نسخة/جهاز تاني بمعرّفات مختلفة) باقاتها
+   بصفر كانت بتبان كأن الأسعار اتعاد تعيينها، مع إن المسعّرة
+   موجودة في النسخة التانية. السعر المسعّر بيتنقل للنسخة
+   اللي بلا سعر (نفس المدة) أو تتضاف الباقة لو مش موجودة،
+   من غير ما يلمس سعر مسعّر أصلاً، ومن غير ما يرجّع باقة
+   اتحذفت قصداً أو اتصفّرت قصداً بختم _pu أحدث. نفس
+   المساعد بيحمل الأسعار عند الاستيراد وأول انضمام
+   للمزامنة لو الاختيار كان النسخة اللي بلا أسعار */
+function carryPricedPlans(sourcePlatforms, targetPlatforms){
+  if(!Array.isArray(sourcePlatforms) ||
+     !Array.isArray(targetPlatforms)) return;
+  targetPlatforms.forEach(function(target){
+    if(!target || typeof target !== "object") return;
+    if(!Array.isArray(target.plans)) target.plans = [];
+    var changed = false;
+    sourcePlatforms.forEach(function(source){
+      if(!source || source === target ||
+         !Array.isArray(source.plans)) return;
+      var samePlat = (source.id && target.id &&
+          String(source.id) === String(target.id)) ||
+        (typeof samePlatformName === "function" &&
+         samePlatformName(source.name || "", target.name || ""));
+      if(!samePlat) return;
+      source.plans.forEach(function(sp){
+        if(!sp || !(num(sp.price) > 0)) return;
+        if(planDeletedAfter(target, sp)) return;
+        var sameId = null, sameDurZero = null, sameDurPriced = false;
+        target.plans.forEach(function(tp){
+          if(!tp) return;
+          if(sp.id && String(tp.id) === String(sp.id)) sameId = tp;
+          if(planDurKey(tp) === planDurKey(sp)){
+            if(num(tp.price) > 0) sameDurPriced = true;
+            else if(!sameDurZero) sameDurZero = tp;
+          }
+        });
+        if(sameId){
+          if(!(num(sameId.price) > 0) &&
+             !(num(sameId._pu) > num(sp._pu))){
+            sameId.price = num(sp.price);
+            if(num(sp._pu) > num(sameId._pu)) sameId._pu = num(sp._pu);
+            changed = true;
+          }
+          return;
+        }
+        if(sameDurPriced) return;
+        if(sameDurZero){
+          if(num(sameDurZero._pu) > num(sp._pu)) return;
+          sameDurZero.price = num(sp.price);
+          if(num(sp._pu) > num(sameDurZero._pu))
+            sameDurZero._pu = num(sp._pu);
+          changed = true;
+          return;
+        }
+        var copy = { id:uid(), name:sp.name || "باقة",
+          durValue:num(sp.durValue) || 1,
+          durUnit:sp.durUnit === "days" ? "days" : "months",
+          price:num(sp.price), cost:num(sp.cost),
+          seats:sp.seats == null ? null : sp.seats };
+        if(num(sp._pu) > 0) copy._pu = num(sp._pu);
+        target.plans.push(copy);
+        changed = true;
+      });
+    });
+    if(changed) target.plans.sort(function(a, b){
+      var am = a.durUnit === "days" ? 9999 : num(a.durValue);
+      var bm = b.durUnit === "days" ? 9999 : num(b.durValue);
+      return am - bm;
+    });
+  });
+}
+function carryPricedPlansAcrossDuplicates(platforms){
+  carryPricedPlans(platforms, platforms);
+}
 function planDurLabel(pn){
   if(!pn) return "";
   /* مدة كسرية تتقال زي ما هي (0.5 شهر مش «شهر») */
@@ -879,8 +977,26 @@ function normalizeState(){
       pl.durValue = durVal(pl.durValue, pl.durUnit);
       pl.price = nonNeg(pl.price); pl.cost = nonNeg(pl.cost);
       pl.seats = seatsVal(pl.seats);
+      /* ختم آخر تعديل مقصود على الباقة نفسها (_pu): بيحسم
+         دمج المزامنة على مستوى الباقة، فتصفير/تعديل مقصود
+         أحدث يكسب، ونسخة قديمة بصفر ما تمسحش سعر. الغائب
+         يفضل غائب عشان الترقية ما تختمش كل المنصات مرة واحدة */
+      if(num(pl._pu) > 0) pl._pu = num(pl._pu);
+      else delete pl._pu;
       return pl;
     });
+    /* شواهد حذف الباقات: خريطة معرّف/مدة لوقت الحذف،
+       التالف منها يتشال والفاضية ما تتخزنش */
+    if(p.deletedPlans && typeof p.deletedPlans === "object" &&
+       !Array.isArray(p.deletedPlans)){
+      var cleanDel = {};
+      Object.keys(p.deletedPlans).forEach(function(k){
+        var ts = num(p.deletedPlans[k]);
+        if(ts > 0) cleanDel[k] = ts;
+      });
+      if(Object.keys(cleanDel).length) p.deletedPlans = cleanDel;
+      else delete p.deletedPlans;
+    } else delete p.deletedPlans;
     return p;
   });
   /* الباقات الجاهزة تتزرع هنا في التطبيع (طريق الحفظ)، مش
@@ -888,6 +1004,9 @@ function normalizeState(){
      تاخد الناقصها مرة واحدة بعلامة standardPlansSeeded،
      والحفظ اللي بعده بيخزنها */
   state.platforms.forEach(function(p){ ensureStandardPlans(p); });
+  /* منصة مكررة بنفس الاسم باقاتها الجاهزة بصفر ما تبانش
+     كأن الأسعار اتعاد تعيينها: المسعّرة بتتنقل لها */
+  carryPricedPlansAcrossDuplicates(state.platforms);
   /* متابعة العميل: شغالة افتراضياً بطلب أحمد، وبيقدر يقفلها من
      الإعدادات فتتمسح النسخ المنشورة. اللينك الافتراضي صفحة
      portal.html على لينك التطبيق الحالي */
@@ -895,16 +1014,12 @@ function normalizeState(){
   if(typeof st.portalUrl !== "string" || !/^https:\/\//.test(st.portalUrl))
     st.portalUrl = "https://ahmedmohros1-del.github.io/submanager/portal.html";
   /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه
-     (6-64 حرف، والمسافات جواها مسموحة). العميل الحالي كلمة مروره
-     الابتدائية هي كوده السري القديم نفسه، فاللي معاه الكود
-     يدخل بيه مع رقمه من غير ما يستنى كلمة مرور جديدة. */
+     (10-64 حرف، والمسافات جواها مسموحة). مفيش استثناء
+     لأقصر من 10: الناقص/القصير يتولد له بديل 12 حرف. */
   function portalPasswordValid(v){
-    /* على الصورة بعد قص الطرفين زي دخول العميل: مسافات
-       فقط أو قصير بعد القص يتولد له بديل بدل ما يتنشر
-       باسورد فاضي */
     if(typeof v !== "string") return false;
     var n = v.trim().length;
-    return n >= 6 && n <= 64;
+    return n >= 10 && n <= 64;
   }
   function portalPasswordHash(text){
     var h = 2166136261;
@@ -920,28 +1035,39 @@ function normalizeState(){
   /* كلمة مرور ناقصة/تالفة وصلت بالمزامنة لجهازين: البديل لازم
      يبقى نفسه على الجهازين، وإلا كل جهاز يولّد واحدة عشوائية
      مختلفة والمنشور يتبدل بينهم وكلمة مرور العميل تبطل وترجع.
-     التوليد ثابت من معرّف العميل ورقمه (المعرّف مش منشور)،
-     وعميل جديد بيتعمل على جهاز واحد كلمة مروره العشوائية زي
-     ما هي من portalNewPassword */
+     التوليد ثابت من معرّف العميل العشوائي بس (مش منشور، ومش
+     من الرقم ولا الاسم ولا التاريخ) و12 حرف مخلوط من غير
+     حروف ملخبطة، وعميل جديد كلمة مروره العشوائية القوية من
+     portalNewPassword */
   function deterministicPortalPassword(c){
-    return portalPasswordHash("socialdeals-portal-code6-repair-v1|" +
-      c.id + "|" + phoneDigitsOnly(c.phone) + "|0");
+    var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    var lower = "abcdefghjkmnpqrstuvwxyz";
+    var digits = "23456789";
+    var all = upper + lower + digits;
+    var counter = 0;
+    function pick(set){
+      var n = Number(portalPasswordHash(
+        "socialdeals-portal-repair-v2|" + c.id + "|" +
+        (counter++)));
+      return set.charAt(n % set.length);
+    }
+    var chars = [pick(upper), pick(lower), pick(digits)];
+    while(chars.length < 12) chars.push(pick(all));
+    for(var i = chars.length - 1; i > 0; i--){
+      var j = Number(portalPasswordHash(
+        "socialdeals-portal-repair-v2|" + c.id + "|" +
+        (counter++))) % (i + 1);
+      var tmp = chars[i]; chars[i] = chars[j]; chars[j] = tmp;
+    }
+    return chars.join("");
   }
   state.customers = repairIds(objs(state.customers)).map(function(c){
     c.name = str(c.name).trim() || "عميل";
     c.phone = str(c.phone); c.notes = str(c.notes);
     if(!portalPasswordValid(c.portalPassword)){
-      /* كود قديم مكتوب بأرقام عربية/فارسية (استيراد) يتحول زي
-         رقم الواتساب، وإلا بيتمسح ويتولد بديل والكود اللي وصل
-         للعميل يبطل من غير ما حد يغيّره قصداً. الكود 6 أو 8
-         أرقام يبقى هو كلمة المرور الابتدائية زي ما هو، وبعده
-         الكود الأقدم المحفوظ، وآخر حاجة التوليد الثابت */
-      var oldCode = phoneDigitsOnly(str(c.portalCode));
-      var legacyCode = phoneDigitsOnly(str(c.portalLegacyCode));
-      c.portalPassword = /^\d{6}$/.test(oldCode) ||
-          /^\d{8}$/.test(oldCode) ? oldCode
-        : /^\d{8}$/.test(legacyCode) ? legacyCode
-        : deterministicPortalPassword(c);
+      /* ناقصة أو أقصر من 10: بديل ثابت 12 حرف مخلوط،
+         والكود القديم القصير ما يبقاش باسورد */
+      c.portalPassword = deterministicPortalPassword(c);
     }
     /* حقول الكود السري القديمة تتمسح من البيانات خالص دايماً.
        تصادم نفس الرقم الدولي ونفس كلمة المرور بين عميلين ما
@@ -1139,6 +1265,7 @@ function normalizeState(){
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
       price:Math.min(1e15, nonNeg(r.price)),
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
+      prevOwed:Math.min(1e15, nonNeg(r.prevOwed)),
       payMethod:str(r.payMethod).slice(0, 20),
       payerPhone:str(r.payerPhone).slice(0, 32),
       payTo:str(r.payTo).slice(0, 32),
@@ -2231,9 +2358,26 @@ function waRenewLink(customer, sub){
      للعميل، الزرار يختفي لحد ما التاريخ يتصلح من التعديل */
   if(!parseDate(sub.end)) return "";
   var expired = parseDate(sub.end) && diffDays(todayStr(), sub.end) < 0;
+  /* المستحق زي نموذج التجديد: سعر الفترة + الباقي القديم
+     − رصيد الدفع الزيادة، مش sub.price التراكمي اللي فيه
+     الدين مرحّل أصلاً فبيحسبه غلط مع الباقي/الرصيد */
+  var periodPrice = typeof subPeriodPrice === "function"
+    ? subPeriodPrice(sub) : Math.max(0, num(sub.price));
+  var prevOwed = Math.max(0, num(sub.price) - num(sub.paid));
+  var prevCredit = Math.max(0, num(sub.paid) - num(sub.price));
+  var due = Math.round(Math.max(0,
+    periodPrice + prevOwed - prevCredit) * 100) / 100;
+  var dueNote = prevOwed > 0.005
+    ? " (سعر الفترة " + money(periodPrice) +
+      " + باقي قديم " + money(prevOwed) + ")"
+    : prevCredit > 0.005
+      ? " (سعر الفترة " + money(periodPrice) +
+        " − رصيد دفع زيادة " + money(prevCredit) + ")"
+      : "";
   var text = "اشتراكك في " + subPlatformName(sub) +
     (expired ? " خلص يوم " : " هيخلص يوم ") + fmtDate(sub.end) + ".\n" +
-    "تجدد بـ " + money(sub.price) + "؟";
+    (due > 0 ? "تجدد بـ " + money(due) + dueNote + "؟"
+      : "تجدد من غير دفع" + dueNote + "؟");
   return "https://wa.me/" + n + "?text=" + encUri(text);
 }
 
