@@ -1,6 +1,6 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088250';
+var CACHE = 'socialdeals-088253';
 var BUILD_DATE = '2026-12-21';
 var ASSETS = [
   './',
@@ -30,7 +30,7 @@ self.addEventListener('message', function(event){
 self.addEventListener('install', function(event){
   /* كل الملفات لازم تنزل سليمة: لو ملف واحد فشل التنصيب كله
      بيفشل والكاش الجديد الناقص بيتمسح، فالنسخة القديمة
-     وكاشها يفضلوا شغالين بدل نسخة جديدة مكسورة من غير نت.
+     وكاشها يفضلوا شغالين بدل تحديث مكسور من غير نت.
      وأول تنصيب فاشل ما يسيبش كاش ناقص وراه. */
   event.waitUntil(caches.open(CACHE).then(function(c){
     return Promise.all(ASSETS.map(function(a){
@@ -46,17 +46,13 @@ self.addEventListener('install', function(event){
   }));
 });
 self.addEventListener('activate', function(event){
+  /* كاش النسخ القديمة يتمسح بعد تفعيل النسخة الجديدة:
+     كاشات socialdeals بس ما عدا الشغال دلوقتي، وبيانات
+     IndexedDB بره الكاش وما تتمسش */
   event.waitUntil(caches.keys().then(function(keys){
-    /* نمسح كاشاتنا القديمة بس: كاش التطبيق ده باسمه القديم
-       (submanager-…) وكاشات النسخ اللي فاتت (socialdeals-…).
-       الكاش القديم بيفضل أول واحد في ترتيب الإنشاء، وcaches.match
-       بيرجّع أول نتيجة على مستوى النطاق كله، فلو اتساب كان
-       هيقدّم index.html والسكربتات القديمة فوق الجديدة.
-       كاش تطبيق تاني على نفس النطاق مش بتاعنا وما يتمسش */
     return Promise.all(keys.filter(function(k){
-        return k !== CACHE &&
-          (k.indexOf('socialdeals-') === 0 || k.indexOf('submanager-') === 0); })
-      .map(function(k){ return caches.delete(k); }));
+      return /^socialdeals-\d+$/.test(k) && k !== CACHE;
+    }).map(function(k){ return caches.delete(k); }));
   }).then(function(){ return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function(event){
@@ -71,30 +67,22 @@ self.addEventListener('fetch', function(event){
      أحدث، ولو اتقدّم من الكاش cache-first هيفضل يقول إن
      النسخة الشغالة هي الأحدث */
   if(/\/version\.json$/.test(url.pathname)) return;
-  /* كل قراءة من كاش التطبيق ده نفسه بس، مش من أي كاش على النطاق:
-     caches.match العام بيرجّع أول كاش اتعمل، ولو ده كاش نسخة قديمة
-     بيفضل يقدّم ملفاتها فوق الجديدة */
-  function ownMatch(key, opts){
-    return caches.open(CACHE).then(function(c){ return c.match(key, opts); });
-  }
   if(req.mode === 'navigate'){
     /* stale-while-revalidate: الصفحة من الكاش فوراً (نت بطيء
        ما يعلّقش الفتح)، والشبكة تحدّث الكاش في الخلفية
        للفتحة الجاية. وصول التحديثات ما اتكسرش: فحص sw.js
        من الشبكة وشريط التحديث فوق التطبيق زي ما هما،
-       والتنصيب بيجيب الملفات reload.
-       صفحة التطبيق هي جذر التطبيق نفسه أو index.html بتاعه
-       بالظبط — مش أي مسار بينتهي بـ/، وإلا مجلد تاني زي
-       mysubscriptions كان بيتقدّمله index التطبيق بدل صفحته */
-    var rootPath = new URL('./', self.location).pathname;
-    var isPortal = url.pathname === new URL('./portal.html', self.location).pathname;
-    var isIndex = url.pathname === rootPath ||
-      url.pathname === new URL('./index.html', self.location).pathname;
+       والتنصيب بيجيب الملفات reload. أوفلاين ومن غير كاش
+       للصفحة نفسها: portal ترجع portal/index ترجع index،
+       مش أي تنقل يفتح index */
+    var isPortal = /\/portal\.html$/.test(url.pathname);
+    var isIndex = /\/$/.test(url.pathname) ||
+      /\/index\.html$/.test(url.pathname);
     if(!isPortal && !isIndex){
       /* تنقل لصفحة تانية على نفس النطاق: شبكة، وأوفلاين
          نسختها هي من الكاش لو موجودة، مش index التطبيق */
       event.respondWith(fetch(req).catch(function(){
-        return ownMatch(req, { ignoreSearch:true });
+        return caches.match(req, { ignoreSearch:true });
       }));
       return;
     }
@@ -112,15 +100,15 @@ self.addEventListener('fetch', function(event){
     /* التحديث الخلفي يعيش لحد ما يخلص حتى لو الرد جه من
        الكاش، وفشله ما يوقعش الرد */
     if(event.waitUntil) event.waitUntil(network.catch(function(){}));
-    event.respondWith(ownMatch(pageKey).then(function(hit){
+    event.respondWith(caches.match(pageKey).then(function(hit){
       if(hit) return hit;
       return network.catch(function(){
-        return ownMatch(pageKey);
+        return caches.match(pageKey);
       });
     }));
     return;
   }
-  event.respondWith(ownMatch(req, { ignoreSearch: true }).then(function(hit){
+  event.respondWith(caches.match(req, { ignoreSearch: true }).then(function(hit){
     if(hit) return hit;
     return fetch(req).then(function(res){
       if(res.ok){

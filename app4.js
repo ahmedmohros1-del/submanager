@@ -3928,6 +3928,9 @@ document.addEventListener("submit", function(ev){
     if(String(ps.status || "") === "cancelled"){
       release(); toast("البيع ده ملغي، الباقي مش مستحق"); return;
     }
+    if(num(ps.amount) - num(ps.paid) <= 0){
+      release(); toast("البيع ده مدفوع بالكامل، مفيش باقي"); return;
+    }
     var addPay = num(fd.get("amount"));
     if(!moneyTextOk(fd.get("amount"))){
       release(); toast("اكتب المبلغ المدفوع برقم"); return;

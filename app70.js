@@ -626,7 +626,9 @@ function portalNoticesFor(customerId, logList){
           r.status === "pw" ? "pw" :
           r.status === "pwno" ? "pwno" : "no",
         platform:portalText(r.platform, 100),
-        plan:portalText(r.plan, 100),
+        plan:num(r.months) > 0
+          ? portalRenewalMonthsText(num(r.months))
+          : portalText(r.plan, 100),
         sid:portalText(r.sid, 100),
         at:Math.max(0, Math.round(effAt(r))) };
       if(r.status === "approved" && r.newEnd)

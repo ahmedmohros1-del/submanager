@@ -1250,8 +1250,7 @@ function decisionNoticesHtml(data){
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
-      : "طلبك اترفض" + (platform ? " — " + platform : "") +
-        "، كلّم الإدارة تعرف السبب";
+      : "طلبك اترفض" + (platform ? " — " + platform : "");
     return '<div class="decision-notice' +
       (n.s === "no" || n.s === "pwno"
         ? " decision-no" : "") + '" role="status">' +
@@ -1612,7 +1611,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
     return html + renewDatesHtml(sub, options[selected], currency) +
       '<div class="renew-actions">' +
       '<button type="button" class="btn renew-send" ' +
-      'data-renew-next="1">التالي</button>' +
+      'data-renew-next="1">دفع</button>' +
       '<button type="button" class="btn btn-ghost" ' +
       'data-renew-close="1">رجوع</button></div></div>';
   }
@@ -2271,8 +2270,14 @@ function render(data, isCached){
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
   var currency = textValue(data.currency, "جنيه") || "جنيه";
   var shownRemaining = 0;
-  var html = '<p class="sub" style="margin-top:18px">' +
-    esc(textValue(data.name)) + '</p>';
+  /* فوق رقم الواتساب بدل الاسم (أمر أحمد): المصري محلي */
+  var phoneIntl = digitsOnly(currentLogin && currentLogin.phoneIntl);
+  var phone = /^20\d{10}$/.test(phoneIntl)
+    ? "0" + phoneIntl.slice(2)
+    : phoneIntl ? "+" + phoneIntl
+    : digitsOnly(currentLogin && currentLogin.phone);
+  var html = '<p class="sub" dir="ltr" style="margin-top:18px">' +
+    esc(phone) + '</p>';
   var todayD = (function(){ var n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), n.getDate()); })();
   var subEntries = sortedSubEntries(subs, todayD);

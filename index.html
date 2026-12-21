@@ -265,7 +265,7 @@ body.update-bar-on{padding-top:48px}
 </div>
 
 <div id="updateBar" class="hidden" role="status">
-  <span>نسخة جديدة</span>
+  <span>فيه تحديث جديد</span>
   <button type="button" id="updateBtn">تمام</button>
   <button type="button" id="updateLaterBtn">بعدين</button>
 </div>
@@ -340,8 +340,10 @@ function swStatusText(){
   if(latest === "—" || run === "—" || run === latest) return "";
   return "⬆️ فيه تحديث أحدث";
 }
+/* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
+   نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.51";
+  return "نسخة التطبيق: 2.56";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -396,7 +398,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
       reg.addEventListener("updatefound", function(){ watchWorker(reg.installing); });
     }).catch(function(){});
   });
-  /* لما نسخة جديدة تاخد السيطرة، بنعرض الشريط بس. مبنعملش reload
+  /* لما تحديث جديد ياخد السيطرة، بنعرض الشريط بس. مبنعملش reload
      لوحدنا عشان ما نضيّعش عليه اللي بيكتبه. */
   navigator.serviceWorker.addEventListener("controllerchange", function(){
     /* أول تحميل مبيبقاش فيه controller، وبعد ما الـ sw ياخد السيطرة
