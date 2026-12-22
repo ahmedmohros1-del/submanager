@@ -2594,15 +2594,27 @@ document.addEventListener("submit", function(ev){
         vaultRecord:vaultRecord, lastPersistedJson:lastPersistedJson,
         vaultLoaded:vaultLoaded, vaultLoadError:vaultLoadError };
       vaultGeneration++;
-      vaultRecord = importVault;
-      vaultLoaded = true; vaultLoadError = false;
-      dataKey = opened.key;
-      state = opened.state;
-      normalizeState();
-      /* استيراد نسخة أقدم بلا أسعار ما يمسحش أسعار
-         الباقات الحالية: المسعّرة بتتنقل للمستوردة */
-      if(prev.state && typeof carryPricedPlans === "function")
-        carryPricedPlans(prev.state.platforms, state.platforms);
+      try{
+        vaultRecord = importVault;
+        vaultLoaded = true; vaultLoadError = false;
+        dataKey = opened.key;
+        state = opened.state;
+        normalizeState();
+        /* استيراد نسخة أقدم بلا أسعار ما يمسحش أسعار
+           الباقات الحالية: المسعّرة بتتنقل للمستوردة */
+        if(prev.state && typeof carryPricedPlans === "function")
+          carryPricedPlans(prev.state.platforms, state.platforms);
+      }catch(normalizeErr){
+        /* التطبيع وقع بعد التبديل (تداخل عميق مثلاً): الحالة
+           الحالية ترجع زي ما كانت فعلاً قبل رسالة الرفض */
+        vaultGeneration++;
+        state = prev.state; dataKey = prev.dataKey;
+        vaultRecord = prev.vaultRecord;
+        lastPersistedJson = prev.lastPersistedJson;
+        vaultLoaded = prev.vaultLoaded;
+        vaultLoadError = prev.vaultLoadError;
+        throw normalizeErr;
+      }
       if(typeof syncUseLoginPassword === "function")
         syncUseLoginPassword(String(fd.get("password") || ""));
       if(typeof syncResetAfterImport === "function")
@@ -2722,6 +2734,15 @@ document.addEventListener("submit", function(ev){
     var renewalCostSet = accPrevCost ? !!accPrevCost.renewalCostSet : false;
     if(!platTyped || !accName || !validDateStr(accEnd)){
       release(); toast("اكتب المنصة واسم الحساب وتاريخ انتهائه"); return;
+    }
+    /* نهاية عبثية بعيدة (سنة مكتوبة غلط) زي سقف التجديد:
+       أقصاها 10 سنين من النهاردة، إلا لو هي نفس نهاية حساب
+       قائم ما اتغيرتش في التعديل */
+    if(accEnd > addMonths(todayStr(), 120) &&
+        !(accPrevCost && accPrevCost.end === accEnd)){
+      release();
+      toast("تاريخ الانتهاء بعيد قوي (أكتر من 10 سنين)، راجعه");
+      return;
     }
     if(seatsRaw && (seatsVal == null || seatsVal < 1 || seatsVal > 1000)){
       release(); toast("عدد الأماكن لازم يكون رقم صحيح"); return;
@@ -3416,6 +3437,12 @@ document.addEventListener("submit", function(ev){
       release(); toast("اكتب سعر الاشتراك برقم"); return;
     }
     var existingSub = id ? findSub(id) : null;
+    if(end > addMonths(todayStr(), 120) &&
+        !(existingSub && existingSub.end === end)){
+      release();
+      toast("تاريخ الانتهاء بعيد قوي (أكتر من 10 سنين)، راجعه");
+      return;
+    }
     var subWarn = bigAmountWarnings(
       existingSub && price === num(existingSub.price)
         ? [] : [["سعر الاشتراك", price]]);

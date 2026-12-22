@@ -1,6 +1,6 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088260';
+var CACHE = 'socialdeals-088261';
 var BUILD_DATE = '2026-12-22';
 var ASSETS = [
   './',
@@ -87,16 +87,11 @@ self.addEventListener('fetch', function(event){
       return;
     }
     var pageKey = isPortal ? './portal.html' : './index.html';
-    var network = fetch(req).then(function(res){
-      /* رد مش سليم (404/500) ما يتخزنش فوق النسخة السليمة،
-         والتنقل لصفحة تانية على نفس النطاق ما يخزّنش فوق
-         صفحة التطبيق. portal بتتخزن بمفتاحها هي */
-      if(res.ok){
-        var copy = res.clone();
-        caches.open(CACHE).then(function(c){ c.put(pageKey, copy); });
-      }
-      return res;
-    });
+    /* الشبكة للاحتياط لو الكاش فاضي بس، وردها ما يتكتبش فوق
+       كاش النسخة الشغالة: كتابته كانت بتجيب هيكل صفحة جديدة
+       يشتغل مع كود قديم قبل ما أحمد يضغط «تحديث». التحديث
+       بييجي كله مرة واحدة بتنصيب SW الجديد */
+    var network = fetch(req);
     /* التحديث الخلفي يعيش لحد ما يخلص حتى لو الرد جه من
        الكاش، وفشله ما يوقعش الرد */
     if(event.waitUntil) event.waitUntil(network.catch(function(){}));
