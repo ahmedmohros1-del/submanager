@@ -2318,6 +2318,19 @@ document.addEventListener("click", function(ev){
     case "cancel-change-password": toggleChangePasswordForm(false); break;
     case "close-modal": pendingImport = null; closeModal(); break;
     case "confirm-ok": { var cb = confirmCallback; closeModal(true); if(cb) cb(); break; }
+    case "skip-customer-phone": {
+      /* «تخطي» في تنبيه الرقم: نقفل التنبيه بس ونرجع لنموذج
+         العميل اللي تحته بخاناته، ونحفظه من غير رقم */
+      closeModal();
+      var skipForm = document.querySelector('form[data-form="customer"]');
+      if(skipForm){
+        skipForm.dataset.skipPhone = "1";
+        if(skipForm.requestSubmit) skipForm.requestSubmit();
+        else skipForm.dispatchEvent(new Event("submit",
+          { bubbles:true, cancelable:true }));
+      }
+      break;
+    }
     case "export-ics": exportIcs(); break;
     case "test-alarm": exportTestAlarm(); break;
     case "export-backup": exportBackup(); break;
@@ -3498,6 +3511,22 @@ document.addEventListener("submit", function(ev){
           return;
         }
       }
+    }
+    /* عميل جديد من غير رقم واتساب: الرقم لازم، ولو أحمد ضغط
+       «تخطي» يتعمل عادي من غير رقم. من غير تخطي الحفظ يقف
+       والنموذج يفضل زي ما هو تحت التنبيه. تعديل عميل قائم
+       ما يتلمسش. */
+    if(!id && !cdata.phone && form.dataset.skipPhone !== "1"){
+      release();
+      openModal("رقم الواتساب",
+        "<p>اكتب رقم الواتساب، أو تخطي ويتعمل العميل من غير رقم.</p>" +
+        '<div class="actions">' +
+          '<button class="btn btn-primary" type="button" ' +
+            'data-action="skip-customer-phone">تخطي</button>' +
+          '<button class="btn" type="button" ' +
+            'data-action="close-modal">رجوع</button>' +
+        "</div>");
+      return;
     }
     if(id){
       var c = findCustomer(id);
