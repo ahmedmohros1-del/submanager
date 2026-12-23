@@ -20,7 +20,7 @@ var SYNC_COLLECTIONS = ["platforms","customers","subscriptions",
   "accounts","expenses","sales","salePayLog","templates",
   "renewalLog","pwNoticeLog","orphanRenewals"];
 var SYNC_POLL_MS = 2500, SYNC_HEART_MS = 30000, SYNC_ONLINE_MS = 90000;
-var SYNC_BLOB_MAX = 950000, SYNC_PAYLOAD_WARN = 700000;
+var SYNC_BLOB_MAX = 950000, SYNC_PAYLOAD_WARN = 500000;
 var SYNC_FETCH_TIMEOUT_MS = 20000;
 
 var syncS = {
@@ -1323,6 +1323,14 @@ function syncPushMerged(password, merged, precondition){
   if(plain.length > SYNC_PAYLOAD_WARN)
     syncSetStatus("warn",
       "البيانات قربت من آخر حجم للمزامنة — اعمل نسخة احتياطية");
+  /* فحص حجم صريح قبل التشفير: الـblob المشفر base64 لبيانات
+     UTF-8 + وسم GCM، فحجمه معروف من النص الصريح قبل ما
+     نشفّر حاجة هتترفض أصلاً. الفحص اللي بعد التشفير فضل
+     زي ما هو حارس أخير */
+  var plainBytes = new TextEncoder().encode(plain).length;
+  var blobEst = 4 * Math.ceil((plainBytes + 16) / 3) + 80;
+  if(blobEst >= SYNC_BLOB_MAX)
+    return Promise.reject(new Error("sync-too-big"));
   return syncEncryptPayload(merged, password, plain).then(function(blob){
     if(blob.length >= SYNC_BLOB_MAX)
       throw new Error("sync-too-big");
@@ -1498,6 +1506,38 @@ function syncBindOnline(){
     }
   });
 }
+/* نشر نسخ متابعة العملاء وبعده معالجة طلبات التجديد/تغيير
+   كلمة المرور: فشلهما ما يبوّظش المزامنة نفسها أبداً.
+   freshSync=true بعد دورة ناجحة بس (مصالحة كاملة)، وfalse
+   في أي مسار تاني (خطأ حجم مثلاً) فحمايات الجهاز القديم
+   في portalPublish تفضل شغالة: ما يمسحش مستند ما يعرفوش
+   ولا يغطي كلمة مرور أحدث من جهاز تاني */
+function syncPortalSteps(password, guard, freshSync, explicit,
+    portalFresh){
+  /* المتابعة موقوفة: النشر (المسح) يمشي حتى واختيار أول
+     انضمام معلّق بعد استيراد، وإلا المنشور القديم يفضل
+     شغال. والمتابعة شغالة بتستنى الاختيار زي ما كانت */
+  var publishStep = null;
+  if(state && !syncGuardStale(guard) &&
+     typeof portalPublish === "function" &&
+     ((typeof portalEnabled === "function" && !portalEnabled()) ||
+      (state.settings.syncJoined && !syncS.pendingChoice &&
+       !portalFresh)))
+    publishStep = portalPublish(password, false, freshSync,
+      false, explicit).catch(function(){});
+  /* طلبات تغيير كلمة المرور تتوصل حتى لو النشر اتخطى عشان
+     المنشور لسه طازج، وإلا طلب العميل يستنى مهلة الـ10
+     دقائق على الفاضي. بعد النشر عشان معالجتها (ونشرها هي)
+     تبقى آخر كتابة، وفشلها ما يبوّظش المزامنة */
+  var processStep = function(){
+    if(!state || syncGuardStale(guard) ||
+       !state.settings.syncJoined || syncS.pendingChoice)
+      return null;
+    return syncPortalPwChangesStep(password);
+  };
+  return publishStep ? publishStep.then(processStep)
+                     : processStep();
+}
 function syncNow(opts){
   opts = opts || {};
   if(!state || !syncEnabled()) return Promise.resolve(false);
@@ -1544,32 +1584,10 @@ function syncNow(opts){
     var portalFresh = cycleResult === "unchanged" &&
       typeof portalS !== "undefined" && portalS.lastFingerprint &&
       Date.now() - portalS.lastCheckAt < 10 * 60 * 1000;
-    /* المتابعة موقوفة: النشر (المسح) يمشي حتى واختيار أول
-       انضمام معلّق بعد استيراد، وإلا المنشور القديم يفضل
-       شغال. والمتابعة شغالة بتستنى الاختيار زي ما كانت */
-    var publishStep = null;
-    if(state && !syncGuardStale(guard) &&
-       typeof portalPublish === "function" &&
-       ((typeof portalEnabled === "function" && !portalEnabled()) ||
-        (state.settings.syncJoined && !syncS.pendingChoice &&
-         !portalFresh)))
-      /* فحص دوري مش صريح (تهدئة النشر تحكمه)، وأي دورة
-         تانية (تعديل محلي/فتح/رجوع نت) صريحة تكسرها */
-      publishStep = portalPublish(password, false, true, false,
-        !opts.poll)
-        .catch(function(){});
-    /* طلبات تغيير كلمة المرور تتوصل حتى لو النشر اتخطى عشان
-       المنشور لسه طازج، وإلا طلب العميل يستنى مهلة الـ10
-       دقائق على الفاضي. بعد النشر عشان معالجتها (ونشرها هي)
-       تبقى آخر كتابة، وفشلها ما يبوّظش المزامنة */
-    var processStep = function(){
-      if(!state || syncGuardStale(guard) ||
-         !state.settings.syncJoined || syncS.pendingChoice)
-        return null;
-      return syncPortalPwChangesStep(password);
-    };
-    return publishStep ? publishStep.then(processStep)
-                       : processStep();
+    /* فحص دوري مش صريح (تهدئة النشر تحكمه)، وأي دورة
+       تانية (تعديل محلي/فتح/رجوع نت) صريحة تكسرها */
+    return syncPortalSteps(password, guard, true, !opts.poll,
+      portalFresh);
   }).then(function(){
     syncS.busy = false;
     syncS.failCount = 0; syncS.nextPollAt = 0;
@@ -1580,19 +1598,19 @@ function syncNow(opts){
     }
     return true;
   }, function(err){
-    syncS.busy = false;
-    /* طلب جه أثناء الدورة (فتح قفل مثلاً) بيتنفذ حتى لو الدورة
-       دي وقعت، زي مسار النجاح، بدل ما يضيع لحد الفحص الجاي */
-    if(syncS.rerun){
-      var fullErr = syncS.rerunFull || syncS.dirty;
-      syncS.rerun = false; syncS.rerunFull = false;
-      return syncNow(fullErr ? {} : opts);
-    }
+    var msg = err && err.message || "";
     /* خطأ دورة حالة اتستبدلت ما يتلطخش على الحالة الجديدة */
-    if(syncGuardStale(guard)) return false;
+    if(syncGuardStale(guard)){
+      syncS.busy = false;
+      if(syncS.rerun){
+        var fullStale = syncS.rerunFull || syncS.dirty;
+        syncS.rerun = false; syncS.rerunFull = false;
+        return syncNow(fullStale ? {} : opts);
+      }
+      return false;
+    }
     syncS.failCount++;
     syncS.nextPollAt = Date.now() + syncBackoffDelayMs(syncS.failCount);
-    var msg = err && err.message || "";
     if(msg === "sync-wrong-password")
       syncSetStatus("error",
         "المزامنة وقفت: كلمة الدخول لازم تبقى الموحدة — غيّر كلمة مرور الدخول ليها من الإعدادات");
@@ -1603,7 +1621,32 @@ function syncNow(opts){
       syncSetStatus("error", "المزامنة وقفت: البيانات أكبر من آخر حجم ليها — اعمل نسخة احتياطية الأول");
     else
       syncSetStatus("error", "المزامنة وقفت — شوف النت، هتحاول تاني لوحدها");
-    return false;
+    function finishErr(){
+      syncS.busy = false;
+      /* طلب جه أثناء الدورة (فتح قفل مثلاً) بيتنفذ حتى لو
+         الدورة دي وقعت، زي مسار النجاح، بدل ما يضيع لحد
+         الفحص الجاي */
+      if(syncS.rerun){
+        var fullErr = syncS.rerunFull || syncS.dirty;
+        syncS.rerun = false; syncS.rerunFull = false;
+        return syncNow(fullErr ? {} : opts);
+      }
+      return false;
+    }
+    /* البيانات عدّت حد حجم المزامنة: النشر للعملاء ومعالجة
+       طلبات التجديد/الباسورد ما يقفوش معاها، دول مستندات
+       صغيرة لوحدها. بيشتغلوا بحمايات freshSync=false عشان
+       الحالة ما اتزامنتش، وبعدين الخطأ يفضل باين زي ما هو */
+    if(msg === "sync-too-big" && state){
+      var steps;
+      try{
+        steps = syncPortalSteps(password, guard, false,
+          !opts.poll, false);
+      }catch(e){ steps = null; }
+      return Promise.resolve(steps).catch(function(){})
+        .then(finishErr);
+    }
+    return finishErr();
   });
 }
 function syncFirstJoin(choice){
