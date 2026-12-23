@@ -57,7 +57,7 @@ function portalPasswordValid(v){
      فعلاً: مسافات فقط أو قصير بعد قص الطرفين ما يعديش
      فيتنشر باسورد فاضي والعميل ما يقدرش يدخل */
   if(typeof v !== "string") return false;
-  var n = portalNormalizePassword(v).length;
+  var n = Array.from(portalNormalizePassword(v)).length;
   return n >= 10 && n <= 64;
 }
 /* نفس تطبيع تطبيق العميل بالظبط: أي رقم عربي/فارسي/عريض
@@ -3437,9 +3437,10 @@ var portalPasswordEditingId = null;
 function portalSetPassword(c, raw){
   var text = portalNormalizePassword(
     String(raw == null ? "" : raw).trim());
-  if(text.length > 64)
+  /* بحروف حقيقية: 5 إيموجي طولها البرمجي 10 لكنها 5 حروف */
+  if(Array.from(text).length > 64)
     return { ok:false, error:"كلمة المرور أطول من 64 حرف" };
-  if(!portalPasswordValid(text))
+  if(!portalPasswordValid(text) || Array.from(text).length < 10)
     return { ok:false, error:"كلمة المرور 10 حروف أو أكثر" };
   /* الدخول بالرقم + كلمة المرور معاً، فالتصادم اللي يمنع
      النشر هو نفس الرقم الدولي + نفس كلمة المرور لعميل تاني */

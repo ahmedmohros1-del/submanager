@@ -488,11 +488,19 @@ function persist(preSnapshot){
      ما نحوّلش البيانات كلها لنص مرتين مع كل حفظ */
   var snapshot = typeof preSnapshot === "string"
       ? preSnapshot : JSON.stringify(state), key = dataKey,
-      record = vaultRecord, gen = vaultGeneration;
+      gen = vaultGeneration;
   persistPending++;
   var job = persistChain.then(function(){
-    if(gen !== vaultGeneration || record !== vaultRecord)
+    /* حارس الجيل بس: حفظ ما قبل الاستيراد بيقف لأن الاستيراد
+       بيزوّد vaultGeneration، لكن حفظين متداخلين من نفس
+       الجيل ما يوقعوش بعض — الأول بيبدّل vaultRecord بعد
+       كتابته، فشرط هوية السجل كان بيخلي التاني يفشل دايماً
+       vault-changed رغم إنه أحدث لقطة. السجل الجديد بيتبني
+       من vaultRecord الحالي وقت تنفيذ الشغل في السلسلة،
+       فبياخد أحدث salt/wrappedKey (تغيير كلمة مرور مثلاً) */
+    if(gen !== vaultGeneration || !vaultRecord)
       throw new Error("vault-changed");
+    var record = vaultRecord;
     var iv = crypto.getRandomValues(new Uint8Array(12));
     var plain = new TextEncoder().encode(snapshot);
     return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, key, plain).then(function(cipher){
@@ -505,7 +513,7 @@ function persist(preSnapshot){
       next.data = b64encode(cipher);
       next.updatedAt = new Date().toISOString();
       return idbPut(VAULT_KEY, next).then(function(){
-        if(vaultRecord === record && gen === vaultGeneration){
+        if(gen === vaultGeneration){
           vaultRecord = next;
           /* لو اتقفل أثناء الحفظ، النص الصريح ميرجعش للذاكرة */
           if(state) lastPersistedJson = snapshot;
@@ -813,6 +821,7 @@ function cleanCountryCode(raw){
   var d = String(raw == null ? "" : raw)
     .replace(/[٠-٩]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); })
     .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
+    .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); })
     .replace(/\D/g, "");
   if(d.indexOf("00") === 0) d = d.slice(2);
   if(!d || d.charAt(0) === "0" || d.length > 4) return "20";
@@ -1011,7 +1020,7 @@ function normalizeState(){
        فقط أو قصير بعد القص يتولد له بديل بدل ما يتنشر
        باسورد فاضي */
     if(typeof v !== "string") return false;
-    var n = v.trim().length;
+    var n = Array.from(v.trim()).length;
     return n >= 10 && n <= 64;
   }
   function portalPasswordHash(text){
@@ -1281,7 +1290,8 @@ function normalizeState(){
       customerId:str(r.customerId).slice(0, 100),
       status:r.status === "pwno" ? "pwno" : "pw",
       decidedAt:isFinite(at) && at > 0
-        ? Math.min(at, Date.now() + 5 * 60 * 1000) : 0 };
+        ? Math.min(at, Date.now() + 5 * 60 * 1000) : 0,
+      requestedAt:num(r.requestedAt) > 0 ? num(r.requestedAt) : 0 };
     if(r._u != null) row._u = r._u;
     if(r._by != null) row._by = r._by;
     var prev = pwNoticeById[id];
@@ -2024,7 +2034,16 @@ function unlockVault(password){
     throw err;
   });
 }
+/* عدّاد إلغاء القفل: بيزيد مع كل قفل يدوي، وأي شغل غير
+   متزامن بدأ قبل القفل (استيراد نسخة مثلاً) بيقارن نسخته
+   بيه قبل ما يبدّل الحالة أو يدخل التطبيق، فالقفل أثناء
+   الاستيراد ما يخلّيش الاستيراد يكمل ويدخل من غير كلمة
+   مرور ولا يسيب شاشة فاضية */
+var lockGeneration = 0;
 function enterApp(){
+  /* مفيش حالة مفتوحة (اتقفل أثناء استيراد/فتح): شاشة
+     الدخول هي المكان الصح، مش تطبيق فاضي من غير بيانات */
+  if(!state || !dataKey){ showAuth(); return; }
   lockPending = false;
   $("#auth").classList.add("hidden");
   $("#auth").innerHTML = "";
@@ -2045,6 +2064,7 @@ function enterApp(){
   }
 }
 function lockApp(){
+  lockGeneration++;
   /* القفل اليدوي بيمسح الجلسة المحفوظة، فالفتح اللي بعده يطلب
      كلمة المرور زي ما أحمد اختار، ويلغي أي حفظ جلسة أو تصدير
      نسخة لسه شغال فما يكملش بعد القفل. تاريخ آخر نسخة
@@ -2078,7 +2098,7 @@ function lockApp(){
   if(typeof _searchPhoneCache !== "undefined" && _searchPhoneCache)
     _searchPhoneCache.clear();
   if(typeof _searchPrepCache !== "undefined")
-    _searchPrepCache = { raw:null, cc:null, q:"", tokens:[],
+    _searchPrepCache = { raw:null, cc:null, q:"", tokens:[], dates:[],
       digits:"", wants:null, aliases:[], aliasPairs:[] };
   /* آخر حساب مالية معروض فيه أسماء العملاء ومبالغهم */
   if(typeof financeViewTotals !== "undefined"){
@@ -2151,12 +2171,6 @@ function lockApp(){
 }
 function autoLockEnabled(){
   return false;
-}
-/* القفل مبيقطعش استيراد ولا حفظ شغال: بيستنى لما يخلصوا وبعدين يقفل */
-function maybeLock(){
-  if(!state) return;
-  if(importing || persistPending > 0){ lockPending = true; return; }
-  lockApp();
 }
 function setImporting(on){
   var was = importing;

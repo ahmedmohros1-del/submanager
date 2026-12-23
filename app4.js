@@ -223,7 +223,7 @@ function refreshKeepFocus(id){
    وتجهيز كلمة البحث مرة واحدة بدل تكرارها مع كل عميل.
    الكتابة في الخانة لازم تفضل فورية على أندرويد 9. */
 var _searchHayCache = (typeof Map === "function") ? new Map() : null;
-var _searchPrepCache = { raw:null, cc:null, q:"", tokens:[], digits:"", wants:null, aliases:[], aliasPairs:[] };
+var _searchPrepCache = { raw:null, cc:null, q:"", tokens:[], dates:[], digits:"", wants:null, aliases:[], aliasPairs:[] };
 function _searchSep(t){ return t.replace(/[-\/_\\|•·~]+/g, " ")
   .replace(/\s+/g, " ").trim(); }
 function _searchCountryCode(){
@@ -240,17 +240,46 @@ function _searchPrep(query){
   var ccKey = _searchCountryCode();
   if(_searchPrepCache.raw === raw && _searchPrepCache.cc === ccKey)
     return _searchPrepCache;
+  /* تاريخ كامل في البحث («02-01-2027» أو «2027-01-02»،
+     بأرقام عربية كمان لأن normalizeText بيحوّلها) بيتاخد
+     كوحدة واحدة قبل تفكيك الشرطات لمسافات: التفكيك كان
+     بيخلي «02» تلاقي نفسها جوه «2027» و«01» في أي تاريخ
+     في نفس الشهر، فبحث تاريخ كامل يرجّع حسابات ومصروفات
+     مش بتاعته. التاريخ بيتمسح من كلمة البحث وباقي الكلمات
+     (اسم/منصة) بتتطابق زي ما هي، والمطابقة نفسها في
+     searchMatch على التاريخ الكامل بصيغتيه */
+  var dates = [];
+  /* الاستخراج من الخام بعد تحويل الأرقام العربية بس:
+     normalizeText نفسه بيحوّل الشرطات لمسافات، فالتاريخ
+     بيتمسح قبل ما يعدي عليه وباقي الكلمات تتطبع عادي */
+  var rawLatin = (typeof latinDigits === "function")
+    ? latinDigits(raw) : raw;
+  var rawNorm = normalizeText(rawLatin.replace(
+    /(^|[^\d])(\d{1,2})[-\/_](\d{1,2})[-\/_](\d{4})(?!\d)|(^|[^\d])(\d{4})[-\/_](\d{1,2})[-\/_](\d{1,2})(?!\d)/g,
+    function(m, pre1, d1, m1, y1, pre2, y2, m2, d2){
+      var d = +(d1 || d2), mo = +(m1 || m2), y = +(y1 || y2);
+      if(d < 1 || d > 31 || mo < 1 || mo > 12) return m;
+      function p2(n){ return (n < 10 ? "0" : "") + n; }
+      dates.push({ dmy:p2(d) + " " + p2(mo) + " " + y,
+        ymd:y + " " + p2(mo) + " " + p2(d),
+        dmyRaw:d + " " + mo + " " + y,
+        ymdRaw:y + " " + mo + " " + d });
+      return (pre1 || pre2 || "") + " ";
+    }));
   /* فواصل زي الشرطة والسلاش والأندرسكور زي المسافة في البحث بس:
      «عبد-الرحمن» تلاقي «عبد الرحمن» والعكس، من غير ما نلمس
      تطبيع النص العام اللي البحث والتواريخ معتمدين عليه */
-  var q = _searchSep(normalizeText(raw));
+  var q = _searchSep(rawNorm);
   /* «ال» التعريف في كلمة البحث ما تمنعش المطابقة: «المحمد»
      تلاقي «محمد» زي ما «محمد» بتلاقي «المحمد» أصلاً. القص
      في تجهيز البحث بس مش في التطبيع العام، فمطابقة الأسماء
      والمنصات بره البحث ما تتغيرش، والكلمات القصيرة (3 حروف
      أو أقل، زي «ال» نفسها) ما تتقصش */
+  /* القص بس لو الباقي 4 حروف أو أكتر («المحمد» ← «محمد»):
+     أسماء «ال» أصلية فيها زي «آلاء» و«إلهام» و«الله» قصها
+     كان بيجيب عملاء ملهمش علاقة («أسماء» و«مهام» و«سله») */
   if(q) q = q.split(" ").map(function(t){
-    return t.length > 3 && t.indexOf("ال") === 0 ? t.slice(2) : t;
+    return t.length >= 6 && t.indexOf("ال") === 0 ? t.slice(2) : t;
   }).join(" ");
   var digits = q.replace(/\D/g, "");
   /* آخر 5 أو 6 أرقام من الرقم لوحدها تلاقي صاحبه حتى لو
@@ -284,7 +313,7 @@ function _searchPrep(query){
     }
   });
   _searchPrepCache = { raw:raw, cc:ccKey, q:q,
-    tokens:q ? q.split(" ") : [],
+    tokens:q ? q.split(" ") : [], dates:dates,
     digits:digits, wants:wants, suffix:suffix,
     aliases:aliases, aliasPairs:aliasPairs };
   return _searchPrepCache;
@@ -305,7 +334,11 @@ function _searchHay(haystack){
     if(hit != null) return hit;
     _searchCacheTrim(_searchHayCache);
   }
-  var h = _searchSep(normalizeText(key));
+  /* عازلات اتجاه التاريخ (fmtDate) بتتشال في البحث بس،
+     وإلا لازقة في أول/آخر رقم التاريخ وتمنع مطابقة
+     التاريخ الكامل كوحدة بحدود كلمات */
+  var h = _searchSep(normalizeText(key)
+    .replace(/[\u2066-\u2069]/g, ""));
   if(_searchHayCache) _searchHayCache.set(key, h);
   return h;
 }
@@ -336,8 +369,22 @@ function _searchPhones(h){
 function searchMatch(haystack, query){
   var prep = _searchPrep(query);
   var q = prep.q;
-  if(!q) return true;
   var h = _searchHay(haystack);
+  /* التاريخ الكامل لازم يبقى موجود كوحدة بصيغة يوم شهر سنة
+     أو سنة شهر يوم (الشرطات بقت مسافات في النصين)، وبحدود
+     كلمات عشان «02 01 2027» ما تلاقيش نفسها حتة من أرقام
+     أطول. باقي كلمات البحث بتكمل مطابقة عادية تحت */
+  if(prep.dates && prep.dates.length){
+    var padded = " " + h + " ";
+    var dateOk = prep.dates.every(function(dt){
+      return padded.indexOf(" " + dt.dmy + " ") >= 0 ||
+        padded.indexOf(" " + dt.ymd + " ") >= 0 ||
+        padded.indexOf(" " + dt.dmyRaw + " ") >= 0 ||
+        padded.indexOf(" " + dt.ymdRaw + " ") >= 0;
+    });
+    if(!dateOk) return false;
+    if(!q) return true;
+  }else if(!q) return true;
   if(h.indexOf(q) >= 0) return true;
   /* مرادف المنصة بيغطي اسم المنصة بس، مش باقي كلمات البحث:
      «نتفليكس family» لازم تلاقي family كمان، زي «netflix family»
@@ -387,6 +434,66 @@ function searchMatch(haystack, query){
     }
   }catch(e){}
   return matchRest(q);
+}
+
+/* رقم واتساب شكله ناقص أو زايد رقم؟ القياس على الرقم قبل
+   ما normalizePhone يزوّد كود الدولة: «123456» كان بيبقى
+   20123456 وطوله 8 فيعدي فحص الطول ويتحفظ بصمت، والمصري
+   الناقص رقم من غير صفر («101234567») بيبقى 11 ويعدي برضه.
+   الصيغة المحلية المعروفة لكود الدولة المضبوط: صفر + رقم
+   مشترك بطوله المعروف، أو رقم المشترك لوحده، أو كود الدولة
+   + رقم المشترك. الصريح دولياً (+ أو 00) معفي: كوده مكتوب
+   قصداً حتى لو قصير، وبيتفحص طوله الدولي بس. رقم دولة
+   عربية معروفة من غير + بيتقاس على طول مشتركها هي */
+var PHONE_SUBSCRIBER_LEN = { "20":[10], "966":[9], "971":[9],
+  "965":[8], "974":[8], "973":[8], "968":[8], "962":[9],
+  "961":[7,8], "964":[10], "963":[9], "970":[9], "967":[9],
+  "218":[9], "213":[9], "216":[8], "212":[9], "249":[9],
+  "222":[8], "252":[7,8,9], "253":[8], "269":[7] };
+function customerPhoneSuspicious(raw){
+  var text = String(raw == null ? "" : raw).trim();
+  if(!text) return false;
+  var digits = phoneDigitsOnly(text);
+  if(!digits) return true;
+  var explicitIntl = text.charAt(0) === "+" ||
+    digits.indexOf("00") === 0;
+  if(explicitIntl){
+    var norm = normalizePhone(text);
+    return norm.length < 8 || norm.length > 15;
+  }
+  var cc = cleanCountryCode(
+    (state && state.settings && state.settings.countryCode) || "20");
+  var lens = PHONE_SUBSCRIBER_LEN[cc] || null;
+  function lenOk(n, list){
+    return list ? list.indexOf(n) >= 0 : n >= 7 && n <= 10;
+  }
+  /* محلي بصفر البداية: 010… / 055… */
+  if(digits.charAt(0) === "0")
+    return !lenOk(digits.length - 1, lens);
+  /* رقم المشترك لوحده بطوله المعروف (المصري بيبدأ بـ1):
+     بيتفحص قبل تفسير أول أرقامه ككود دولة، فمحلي كويتي
+     8 أرقام بيبدأ بـ965 ما يبقاش دولي ناقص */
+  if(lenOk(digits.length, lens) &&
+     (cc !== "20" || digits.charAt(0) === "1"))
+    return false;
+  /* كود الدولة المضبوط + رقم المشترك، بصفر محلي بعده أو لا */
+  if(digits.indexOf(cc) === 0){
+    var rest = digits.slice(cc.length);
+    if(rest.charAt(0) === "0") rest = rest.slice(1);
+    return !lenOk(rest.length, lens);
+  }
+  /* كود دولة عربية معروفة تانية من غير + */
+  var known = Object.keys(PHONE_SUBSCRIBER_LEN);
+  for(var i = 0; i < known.length; i++){
+    if(known[i] === cc) continue;
+    if(digits.indexOf(known[i]) === 0){
+      var krest = digits.slice(known[i].length);
+      if(krest.charAt(0) === "0") krest = krest.slice(1);
+      if(krest.length >= 6 && krest.length <= 11)
+        return !lenOk(krest.length, PHONE_SUBSCRIBER_LEN[known[i]]);
+    }
+  }
+  return true;
 }
 
 /* ---------- تنبيه الاشتراكات اللي هتخلص قريب ----------
@@ -1715,7 +1822,10 @@ function renewalEndForMonths(sub, months){
      مثبّت على يوم بداية قديم يقصّر الشهر المدفوع (تجديد شهر
      يوم 20 بيوم تثبيت 5 كان بيخلص بعد 16 يوم بس). الشغال
      وبيتمدّد من نهايته يفضل مثبّت على يوم بدايته زي ما كان */
-  if(!(sub.end > today))
+  /* يوم الانتهاء نفسه الاشتراك لسه شغال («هيخلص النهاردة»)،
+     فالتجديد يمتد من نهايته بيوم التثبيت، مش من النهاردة
+     فيضيع يوم التثبيت (31 ← 28) وينقص العميل أيام */
+  if(!(sub.end >= today))
     return addMonths(today, Math.round(num(months)));
   return addMonthsAnchored(sub.end, Math.round(num(months)),
     subAnchorDay(sub));
@@ -1756,7 +1866,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
     return { ok:false, error:"المدفوع أكبر من الإجمالي المستحق (" +
       money(renewDue) + ")، راجعه" };
   var renewBase = rs.end > todayStr() ? rs.end : todayStr();
-  var renewFromToday = !(rs.end > todayStr());
+  var renewFromToday = !(rs.end >= todayStr());
   var renewDur = inferDuration(renewBase, rEnd);
   /* تجديد شهري مثبّت على يوم البداية (31 يناير ← 28 فبراير ←
      31 مارس): نهاية النموذج شهر مثبّت مش 31 يوم، فتتخزن شهر
@@ -2576,8 +2686,18 @@ document.addEventListener("submit", function(ev){
   if(kind === "import-password"){
     if(!pendingImport){ release(); closeModal(); return; }
     var importVault = pendingImport.vault;
+    /* قفل يدوي أثناء فك التشفير/الكتابة بيلغي الاستيراد:
+       العدّاد بيتقارن بعد الفك وقبل تبديل الحالة وقبل
+       الكتابة وقبل الدخول، فما يدخلش من غير كلمة مرور */
+    var importLockGen = (typeof lockGeneration !== "undefined")
+      ? lockGeneration : 0;
+    function importLocked(){
+      return typeof lockGeneration !== "undefined" &&
+        lockGeneration !== importLockGen;
+    }
     decryptVaultRecord(importVault, String(fd.get("password") || ""))
     .then(function(opened){
+      if(importLocked()) throw new Error("import-cancelled");
       if(importBusy) throw new Error("import-busy");
       /* نسخة متداخلة بعمق عبثي: JSON.parse يقبلها وstringify
          يوقع RangeError بعد تبديل الحالة، فتترفض قبل أي تبديل */
@@ -2621,6 +2741,7 @@ document.addEventListener("submit", function(ev){
         syncResetAfterImport();
       var snapshot = JSON.stringify(state);
       var job = persistChain.then(function(){
+        if(importLocked()) throw new Error("import-cancelled");
         var iv = crypto.getRandomValues(new Uint8Array(12));
         return crypto.subtle.encrypt({ name:"AES-GCM", iv:iv },
           opened.key, new TextEncoder().encode(snapshot))
@@ -2639,17 +2760,38 @@ document.addEventListener("submit", function(ev){
       });
       persistChain = job.catch(function(){});
       return job.then(function(){
-        lastPersistedJson = snapshot;
         pendingImport = null;
         importBusy = false;
         clearBackupStored();
-        release(); closeModal(true); enterApp();
+        release();
+        /* اتقفل أثناء الكتابة والنسخة اتكتبت على الجهاز:
+           تفضل مقفولة وتتفتح بكلمة مرورها، ما تدخلش لوحدها
+           ولا النص الصريح يرجع للذاكرة */
+        if(importLocked()){
+          state = null; dataKey = null;
+          lastPersistedJson = null;
+          closeModal(true); showAuth();
+          return;
+        }
+        lastPersistedJson = snapshot;
+        closeModal(true); enterApp();
         if(typeof syncNow === "function" &&
            typeof syncEnabled === "function" && syncEnabled())
           syncNow();
         toast("تمام ✅");
-      }, function(){
+      }, function(err){
         vaultGeneration++;
+        if(importLocked() ||
+           (err && err.message === "import-cancelled")){
+          /* الكتابة ما حصلتش: سجل الجهاز هو القديم، والحالة
+             تفضل مقفولة زي ما القفل سابها، ما ترجعش مفتوحة */
+          state = null; dataKey = null;
+          vaultRecord = prev.vaultRecord;
+          lastPersistedJson = null;
+          vaultLoaded = prev.vaultLoaded;
+          vaultLoadError = prev.vaultLoadError;
+          throw new Error("import-cancelled");
+        }
         state = prev.state; dataKey = prev.dataKey;
         vaultRecord = prev.vaultRecord;
         lastPersistedJson = prev.lastPersistedJson;
@@ -2660,6 +2802,11 @@ document.addEventListener("submit", function(ev){
     }).catch(function(err){
       importBusy = false;
       release();
+      if(err && err.message === "import-cancelled"){
+        pendingImport = null;
+        closeModal(true); showAuth();
+        return;
+      }
       var box = $("#importError");
       var text = err && err.message === "import-write-failed"
         ? "معرفتش أكتب النسخة على الجهاز، وبياناتك زي ما هي. حاول تاني."
@@ -3180,10 +3327,13 @@ document.addEventListener("submit", function(ev){
     var phoneRe = new RegExp(
       "(?:^|\\s)(?:رقمه|رقمها|الرقم|رقم|واتسابه|واتسابها|واتساب|" +
       "تليفونه|تليفونها|تليفون|موبايله|موبايلها|موبايل)?\\s*(" +
-      "(?:\\+20|0020)[ -]?1(?:[ -]?[0-9٠-٩۰-۹]){9}" +
-      "|01(?:[ -]?[0-9٠-٩۰-۹]){9}" +
-      "|(?:\\+|00)(?:[ -]?[0-9٠-٩۰-۹]){8,15}" +
-      (ccNow !== "20" ? "|0(?:[ -]?[0-9٠-٩۰-۹]){7,10}" : "") +
+      /* البادئة نفسها ممكن تكون بأرقام عربية/فارسية/عريضة
+         («٠١٠…» جوه الاسم) زي باقي الرقم، وإلا الرقم يفضل
+         محفوظ جوه الاسم وخانة الواتساب فاضية */
+      "(?:\\+[2٢۲２][0٠۰０]|[0٠۰０]{2}[2٢۲２][0٠۰０])[ -]?[1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
+      "|[0٠۰０][1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
+      "|(?:\\+|[0٠۰０]{2})(?:[ -]?[0-9٠-٩۰-۹０-９]){8,15}" +
+      (ccNow !== "20" ? "|[0٠۰０](?:[ -]?[0-9٠-٩۰-۹０-９]){7,10}" : "") +
       ")(?=\\s|$)", "g");
     var phonesInName = [], phoneMatch;
     while((phoneMatch = phoneRe.exec(cdata.name)) !== null){
@@ -3191,7 +3341,9 @@ document.addEventListener("submit", function(ev){
         .replace(/[٠-٩]/g, function(ch){
           return String(ch.charCodeAt(0) - 0x0660); })
         .replace(/[۰-۹]/g, function(ch){
-          return String(ch.charCodeAt(0) - 0x06F0); }));
+          return String(ch.charCodeAt(0) - 0x06F0); })
+        .replace(/[０-９]/g, function(ch){
+          return String(ch.charCodeAt(0) - 0xFF10); }));
       if(phonesInName.indexOf(pd) < 0) phonesInName.push(pd);
     }
     if(phonesInName.length > 1){
@@ -3246,6 +3398,10 @@ document.addEventListener("submit", function(ev){
       if(nearFound &&
          form.dataset.nearPhoneConfirmed !== nearFound){
         form.dataset.nearPhoneConfirmed = nearFound;
+        /* نفس الرقم هيعدي على فحص الرقم المشبوه تحت: تأكيد
+           واحد يكفي، ما يطلبش «اضغط حفظ تاني» مرتين لنفس
+           الرقم فيحتاج الحفظ 3 ضغطات */
+        if(nearInField) form.dataset.badPhoneConfirmed = cdata.phone;
         release();
         toast("⚠️ الرقم «" + nearFound + "» شكله ناقص أو زايد رقم — " +
           (nearInName
@@ -3256,12 +3412,13 @@ document.addEventListener("submit", function(ev){
         return;
       }
     }
-    /* رقم واتساب مستحيل («123» أو حروف) كان بيتحفظ بصمت وبعدين
-       الواتساب ما يشتغلش والعميل ما يوصلش: أول ضغطة تحذّر
+    /* رقم واتساب مستحيل أو ناقص («123» أو «123456» أو مصري
+       ناقص رقم) كان بيتحفظ بصمت وبعدين الواتساب ما يشتغلش
+       والعميل ما يوصلش: القياس على الرقم قبل تزويد كود
+       الدولة (customerPhoneSuspicious)، أول ضغطة تحذّر
        والتانية تحفظ لو مقصود، زي الرقم الناقص فوق */
     if(cdata.phone){
-      var phoneNorm = normalizePhone(cdata.phone);
-      if(phoneNorm.length < 8 || phoneNorm.length > 15){
+      if(customerPhoneSuspicious(cdata.phone)){
         if(form.dataset.badPhoneConfirmed !== cdata.phone){
           form.dataset.badPhoneConfirmed = cdata.phone;
           release();
@@ -3292,8 +3449,9 @@ document.addEventListener("submit", function(ev){
     var custPwValid = function(v){
       return typeof portalPasswordValid === "function"
         ? portalPasswordValid(v)
-        : typeof v === "string" && v.length >= 10 &&
-            v.length <= 64 && !/\s/.test(v);
+        : typeof v === "string" &&
+            Array.from(v).length >= 10 &&
+            Array.from(v).length <= 64;
     };
     /* المقارنة بالمطبّع زي النشر والدخول بالظبط: كلمة بأرقام
        عربية وكلمة بأرقام إنجليزية نفس كلمة المرور، فالتصادم

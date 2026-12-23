@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.59 (mysub-000159) -->
+<!-- My Subscriptions 1.62 (mysub-000162) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -480,9 +480,18 @@ function normalizePassword(raw){
 /* باسورد العميل 10-64 حرف في كل حتة، والمسافات جواه
    مسموحة. مفيش استثناء لأقصر من 10 */
 function validPassword(pw){
-  return typeof pw === "string" && pw.length >= 10 && pw.length <= 64;
+  if(typeof pw !== "string") return false;
+  var n = Array.from(pw).length;
+  return n >= 10 && n <= 64;
 }
-function validNewPassword(pw){ return validPassword(pw); }
+/* الجديدة بتتحسب بحروف حقيقية مش وحدات UTF-16: 5 إيموجي
+   طولها البرمجي 10 لكنها 5 حروف بس، فما تعديش حد الـ10.
+   الدخول بالحالية زي ما هو عشان ما نقفلش على عميل قائم */
+function validNewPassword(pw){
+  if(typeof pw !== "string") return false;
+  var n = Array.from(pw).length;
+  return n >= 10 && n <= 64;
+}
 /* طلب تغيير كلمة المرور المعلّق ما بينتهيش بعد أسبوع:
    يفضل يتجرّب لحد ما يتطبق عند صاحب الاشتراك أو العميل
    يبعت طلباً جديداً أو توصله رسالة رفض، فتفعيل متأخر
@@ -1721,7 +1730,9 @@ function renewNewEnd(sub, months){
   var today = new Date(now.getFullYear(), now.getMonth(),
     now.getDate());
   var endD = parseDateStrict(sub && sub.end);
-  var base = endD && endD > today ? endD : today;
+  /* يوم الانتهاء نفسه لسه شغال: الامتداد من نهايته بيوم
+     التثبيت، مش من النهاردة فيضيع التثبيت وينقص أيام */
+  var base = endD && endD >= today ? endD : today;
   /* من نهاية الحالي: يوم التثبيت يحكم. من النهاردة بعد
      الانتهاء: دورة جديدة بيوم النهاردة */
   var anchor = base === endD
@@ -1738,7 +1749,7 @@ function renewDatesText(sub, months){
   var newD = renewNewEnd(sub, months);
   if(newD)
     text += " • بعد التجديد: " + fmtDateValue(newD) +
-      (endD && endD <= today ? " (من النهاردة)" : "");
+      (endD && endD < today ? " (من النهاردة)" : "");
   return text;
 }
 /* سطر التواريخ والباقي في لوحة التجديد: العميل يشوف هيخلص
@@ -3282,7 +3293,7 @@ function doLookup(phone, password, _remember, fromSaved,
   if(!knownPhoneIntl && !phoneCandidates(phoneStr).length)
     return invalid("رقم الواتساب مش مظبوط، راجعه وحاول تاني.");
   if(!validPassword(password))
-    return invalid(password.length > 64
+    return invalid(Array.from(password).length > 64
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر");
   lookupBusy = true;
@@ -3553,7 +3564,7 @@ elPwForm.addEventListener("submit", function(ev){
   var next = normalizePassword(elPwNew.value);
   var confirm = normalizePassword(elPwConfirm.value);
   if(!validNewPassword(next)){
-    showPwMsg(next.length > 64
+    showPwMsg(Array.from(next).length > 64
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر", true);
     try{ elPwNew.focus(); }catch(e){}

@@ -370,7 +370,16 @@ function normalizePassword(raw){
     .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); });
 }
 function validPassword(pw){
-  return typeof pw === "string" && pw.length >= 10 && pw.length <= 64;
+  if(typeof pw !== "string") return false;
+  var n = Array.from(pw).length;
+  return n >= 10 && n <= 64;
+}
+/* الجديدة بحروف حقيقية مش وحدات UTF-16: 5 إيموجي طولها
+   البرمجي 10 لكنها 5 حروف بس. الدخول بالحالية زي ما هو */
+function validNewPassword(pw){
+  if(typeof pw !== "string") return false;
+  var n = Array.from(pw).length;
+  return n >= 10 && n <= 64;
 }
 /* طلب تغيير كلمة المرور المعلّق ما بينتهيش بعد أسبوع:
    يفضل يتجرّب لحد ما يتطبق عند صاحب الاشتراك أو العميل
@@ -1600,7 +1609,9 @@ function renewNewEnd(sub, months){
   var today = new Date(now.getFullYear(), now.getMonth(),
     now.getDate());
   var endD = parseDateStrict(sub && sub.end);
-  var base = endD && endD > today ? endD : today;
+  /* يوم الانتهاء نفسه لسه شغال: الامتداد من نهايته بيوم
+     التثبيت، مش من النهاردة فيضيع التثبيت وينقص أيام */
+  var base = endD && endD >= today ? endD : today;
   /* من نهاية الحالي: يوم التثبيت يحكم. من النهاردة بعد
      الانتهاء: دورة جديدة بيوم النهاردة */
   var anchor = base === endD
@@ -1617,7 +1628,7 @@ function renewDatesText(sub, months){
   var newD = renewNewEnd(sub, months);
   if(newD)
     text += " • بعد التجديد: " + fmtDateValue(newD) +
-      (endD && endD <= today ? " (من النهاردة)" : "");
+      (endD && endD < today ? " (من النهاردة)" : "");
   return text;
 }
 /* سطر التواريخ والباقي في لوحة التجديد: العميل يشوف هيخلص
@@ -3027,7 +3038,7 @@ function doLookup(phone, password, _remember, fromSaved,
   if(!knownPhoneIntl && !phoneCandidates(phoneStr).length)
     return invalid("رقم الواتساب مش مظبوط، راجعه وحاول تاني.");
   if(!validPassword(password))
-    return invalid(password.length > 64
+    return invalid(Array.from(password).length > 64
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر");
   lookupBusy = true;
@@ -3276,8 +3287,8 @@ elPwForm.addEventListener("submit", function(ev){
   }
   var next = normalizePassword(elPwNew.value);
   var confirm = normalizePassword(elPwConfirm.value);
-  if(!validPassword(next)){
-    showPwMsg(next.length > 64
+  if(!validNewPassword(next)){
+    showPwMsg(Array.from(next).length > 64
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر", true);
     try{ elPwNew.focus(); }catch(e){}
