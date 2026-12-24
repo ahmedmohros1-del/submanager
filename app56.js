@@ -30,7 +30,8 @@
       return '<div class="period-mode" role="group" aria-label="الفترة" style="margin:0 0 9px">' +
         opts.map(function(o){
           return '<button type="button" class="period-mode-btn' + (cur === o[0] ? " active" : "") +
-            '" data-action="finance-period" data-period="' + o[0] + '">' + o[1] + "</button>";
+            '" data-action="finance-period" data-period="' + o[0] +
+            '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + "</button>";
         }).join("") + "</div>";
     };
     newBar.__fin2 = 1;

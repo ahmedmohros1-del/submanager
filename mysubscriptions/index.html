@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.77 (mysub-000177) -->
+<!-- My Subscriptions 1.78 (mysub-000178) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -34,7 +34,7 @@
   .wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:22px 14px 34px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);
     width:100%;max-width:430px;overflow:hidden}
-  .hero{background:linear-gradient(135deg,var(--brand-deep),var(--brand) 70%,#129671);
+  .hero{background:linear-gradient(135deg,var(--brand-deep),var(--brand) 70%,#0b6e57);
     color:#fff;text-align:center;padding:30px 22px 26px;position:relative}
   .hero::after{content:"";position:absolute;inset:auto -60px -90px auto;width:220px;height:220px;
     border-radius:50%;background:rgba(255,255,255,.08)}
@@ -52,7 +52,7 @@
     box-shadow:0 0 0 4px var(--brand-soft)}
   .btn{width:100%;min-height:55px;border:0;color:#fff;border-radius:16px;padding:12px 16px;
     font-weight:800;font-size:15.5px;cursor:pointer;font-family:inherit;
-    background:linear-gradient(135deg,var(--brand),#129671);
+    background:linear-gradient(135deg,var(--brand),#0b6e57);
     box-shadow:0 8px 20px rgba(14,122,95,.32);transition:transform .08s, opacity .15s}
   .btn:active{transform:scale(.985)}
   @media (prefers-color-scheme:dark){.btn{color:#05231a}}
@@ -74,7 +74,7 @@
     border-radius:14px;padding:11px 14px;margin:0 0 14px;display:none;font-weight:600}
   .greet{display:flex;align-items:center;gap:12px;margin:22px 2px 4px}
   .avatar{width:46px;height:46px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;
-    background:linear-gradient(135deg,var(--brand),#129671);color:#fff;font-weight:800;font-size:19px;
+    background:linear-gradient(135deg,var(--brand),#0b6e57);color:#fff;font-weight:800;font-size:19px;
     box-shadow:0 6px 16px rgba(14,122,95,.3)}
   .greet>span{min-width:0}
   .greet-name{font-weight:800;font-size:16.5px;line-height:1.35;
@@ -126,7 +126,7 @@
   .btn-renew{width:100%;margin-top:11px;min-height:48px;border:1.5px solid var(--brand);
     background:transparent;color:var(--brand);border-radius:14px;font-weight:800;
     font-size:14.5px;cursor:pointer;font-family:inherit}
-  .btn-renew-urgent{background:linear-gradient(135deg,var(--brand),#129671);color:#fff;
+  .btn-renew-urgent{background:linear-gradient(135deg,var(--brand),#0b6e57);color:#fff;
     border:0;box-shadow:0 8px 20px rgba(14,122,95,.32)}
   @media (prefers-color-scheme:dark){.btn-renew-urgent{color:#05231a}}
   .renew-pending{margin-top:11px;background:var(--brand-soft);color:var(--brand);
@@ -248,7 +248,7 @@
       </div>
       <div class="field">
         <label for="password">كلمة المرور</label>
-        <input id="password" type="text" dir="ltr" autocomplete="current-password" required>
+        <input id="password" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="current-password" required>
       </div>
       <div class="error" id="error" role="alert" aria-live="assertive"></div>
       <button class="btn" id="submitBtn" type="submit">دخول</button>
@@ -263,11 +263,11 @@
     <form id="pwForm" novalidate style="display:none">
       <div class="field">
         <label for="pwNew">كلمة المرور الجديدة</label>
-        <input id="pwNew" type="text" dir="ltr" autocomplete="new-password" required>
+        <input id="pwNew" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
       </div>
       <div class="field">
         <label for="pwConfirm">تأكيد كلمة المرور الجديدة</label>
-        <input id="pwConfirm" type="text" dir="ltr" autocomplete="new-password" required>
+        <input id="pwConfirm" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
       </div>
       <div class="error" id="pwMsg" role="alert" aria-live="assertive"></div>
       <div class="pw-actions">
@@ -530,14 +530,15 @@ function validNewPassword(pw){
    لو غلط بسنين ما تمسحش علامة «طلبك وصل» ولا المعلّق */
 var serverClockOffset = 0;
 function portalNowMs(){ return Date.now() + serverClockOffset; }
-function noteServerClock(resp){
+function noteServerClock(resp, startedAt){
   try{
     var d = resp && resp.headers && resp.headers.get &&
       resp.headers.get("date");
     if(!d) return;
     var serverMs = Date.parse(d);
-    if(isFinite(serverMs)){
-      var diff = serverMs - Date.now();
+    var rttMs = startedAt ? Date.now() - startedAt : 0;
+    if(isFinite(serverMs) && rttMs <= 4000){
+      var diff = serverMs + Math.round(rttMs / 2) - Date.now();
       serverClockOffset = Math.abs(diff) > 2000 ? diff : 0;
     }
   }catch(e){}
@@ -1782,7 +1783,8 @@ function renewButtonHtml(sub, index, urgent, pay){
     return '<div class="renew-pending">طلبك وصل، في انتظار التأكيد</div>';
   return '<button type="button" class="btn-renew' +
     (urgent ? ' btn-renew-urgent' : '') + '" id="renew-btn-' + index +
-    '" data-renew="' + index + '">تجديد</button>' +
+    '" data-renew="' + index + '" aria-label="تجديد اشتراك ' +
+    esc(textValue(sub.platform, "")) + '">تجديد</button>' +
     '<div id="renew-slot-' + index + '"></div>';
 }
 /* تاريخ الانتهاء بعد التجديد بنفس منطق التمديد عند صاحب
@@ -1980,7 +1982,9 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   html += '<div class="pay-head">الرقم اللي دفعت منه</div>' +
     '<input class="renew-payer" id="renew-payer" type="tel" dir="ltr" ' +
     'inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" ' +
-    'value="' + esc(saved.payerPhone || "") + '" ' +
+    'value="' + esc(saved.payerPhone ||
+      (function(){ try{ return sessionStorage.getItem("msPayerDraft") || ""; }
+        catch(e){ return ""; } })()) + '" ' +
     'aria-label="الرقم اللي دفعت منه">' +
     '<div class="pay-head">حوّلت لأي رقم؟</div>' +
     '<div class="renew-chips">';
@@ -2139,7 +2143,11 @@ function capturePayFrom(){
     if(methodEl) renewState.payMethod = methodEl.value;
     if(toEl) renewState.payToIndex = parseInt(toEl.value, 10);
   }
-  if(payerEl) renewState.payerPhone = payerEl.value;
+  if(payerEl){
+    renewState.payerPhone = payerEl.value;
+    try{ sessionStorage.setItem("msPayerDraft", payerEl.value); }
+    catch(e){}
+  }
   var toOpts = payToOptions(renewState.pay);
   var to = renewState.payToIndex != null &&
     toOpts[renewState.payToIndex]
@@ -2490,6 +2498,12 @@ elResult.addEventListener("click", function(ev){
   hit = findDataAttr(ev.target, "data-renew");
   if(hit) openRenew(parseInt(hit.value, 10));
 });
+elResult.addEventListener("input", function(ev){
+  if(ev && ev.target && ev.target.id === "renew-payer"){
+    try{ sessionStorage.setItem("msPayerDraft", ev.target.value); }
+    catch(e){}
+  }
+});
 /* Enter في خانة رقم الدافع يبعت زي «تم الدفع» */
 elResult.addEventListener("keydown", function(ev){
   if(ev && (ev.key === "Enter" || ev.keyCode === 13) &&
@@ -2746,10 +2760,11 @@ function fetchDoc(id, timeoutMs){
     }
   }catch(e){}
   var settled = false;
+  var fetchStartedAt = Date.now();
   var request = fetch(url, opts).then(function(r){
     /* رد وصل بعد المهلة: هيدر Date بتاعه قديم بزمن
        الانتظار، ما يبوّظش تصحيح الساعة */
-    if(!settled) noteServerClock(r);
+    if(!settled) noteServerClock(r, fetchStartedAt);
     if(r.status === 404) return null;
     if(r.status === 403) throw new Error("not-enabled");
     if(!r.ok) throw new Error("fetch-" + r.status);

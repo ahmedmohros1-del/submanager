@@ -79,7 +79,10 @@ function render(){
   $("#pageTitle").textContent = VIEW_TITLES[currentView] || "Social Deals";
   $("#gearBtn").classList.toggle("active", currentView === "settings");
   $all("#bottomNav button").forEach(function(b){
-    b.classList.toggle("active", b.getAttribute("data-view") === currentView);
+    var isCur = b.getAttribute("data-view") === currentView;
+    b.classList.toggle("active", isCur);
+    if(isCur) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   });
   /* شارة التجديدات تتحدث مع كل رسم (وصول/تأكيد/رفض/تنقل)
      من غير ما تلمس الشاشة أو خانة البحث اللي بيكتب فيها */
@@ -510,6 +513,9 @@ function customerPhoneSuspicious(raw){
   var explicitIntl = text.charAt(0) === "+" ||
     digits.indexOf("00") === 0;
   if(explicitIntl){
+    /* 000 قبل كود الدولة: كود الدولة عمره ما يبدأ بصفر،
+       والتطبيع كان يحوّلها لرقم تاني بصمت */
+    if(digits.indexOf("000") === 0) return true;
     var norm = normalizePhone(text);
     return norm.length < 8 || norm.length > 15;
   }
@@ -778,7 +784,7 @@ function viewAccounts(){
     return ga === 2 ? (ea > eb ? -1 : 1) : (ea < eb ? -1 : 1);
   });
   var html =
-  '<input class="search" id="accSearch" type="text" placeholder="بحث…" value="'+esc(accSearch)+'">'+
+  '<input class="search" id="accSearch" type="search" enterkeyhint="search" aria-label="بحث الحسابات" placeholder="بحث…" value="'+esc(accSearch)+'">'+
   '<div class="section-head"><h2>حساباتي ('+
   (accSearch ? list.length : state.accounts.length)+')</h2>'+
   '<button class="btn btn-sm btn-primary" type="button" data-action="add-account">＋ حساب رئيسي</button></div>';
@@ -867,12 +873,12 @@ function subLine(customer, s){
     '<div class="actions">'+
       (!cancelled && wa ? '<a class="btn btn-sm btn-wa" href="'+esc(wa)+'" target="_blank" rel="noopener">واتساب</a>' : "")+
       (subOwed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sub" data-id="'+esc(s.id)+'">تسجيل دفع</button>' : "")+
-      (!cancelled ? '<button class="btn btn-sm btn-primary" type="button" data-action="renew-sub" data-id="'+esc(s.id)+'">تجديد</button>' : "")+
-      '<button class="btn btn-sm" type="button" data-action="toggle-sub-actions" data-id="'+esc(s.id)+'" aria-label="باقي الإجراءات">⋯</button>'+
+      (!cancelled ? '<button class="btn btn-sm btn-primary" type="button" data-action="renew-sub" data-id="'+esc(s.id)+'" aria-label="تجديد اشتراك '+esc(platName)+'">تجديد</button>' : "")+
+      '<button class="btn btn-sm" type="button" data-action="toggle-sub-actions" data-id="'+esc(s.id)+'" aria-expanded="'+(!!openSubActions[s.id])+'" aria-label="باقي إجراءات اشتراك '+esc(platName)+'">⋯</button>'+
       (openSubActions[s.id]
         ? (!cancelled ? '<button class="btn btn-sm" type="button" data-action="cancel-sub" data-id="'+esc(s.id)+'">إلغاء الاشتراك</button>' : "")+
-          '<button class="btn btn-sm" type="button" data-action="edit-sub" data-id="'+esc(s.id)+'">تعديل</button>'+
-          '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sub" data-id="'+esc(s.id)+'">حذف</button>'
+          '<button class="btn btn-sm" type="button" data-action="edit-sub" data-id="'+esc(s.id)+'" aria-label="تعديل اشتراك '+esc(platName)+'">تعديل</button>'+
+          '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sub" data-id="'+esc(s.id)+'" aria-label="حذف اشتراك '+esc(platName)+'">حذف</button>'
         : "")+
     "</div></div>";
 }
@@ -941,7 +947,7 @@ function viewCustomers(){
      بدل تصفية وفرز العملاء مرتين في كل رسم للشاشة */
   var out = {};
   var results = customerResultsHtml(out);
-  return '<input class="search" id="custSearch" type="search" autocomplete="off" '+
+  return '<input class="search" id="custSearch" type="search" aria-label="بحث العملاء" autocomplete="off" '+
   'autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" '+
   'placeholder="بحث بالاسم أو الرقم أو كلمة المرور…" value="'+esc(custSearch)+'">'+
   '<div class="section-head"><h2 id="custCount">عملائي ('+
@@ -1026,7 +1032,7 @@ function customerResultsHtml(out){
           : nearest ? (nearest.start && nearest.start > today
               ? " • " + esc(daysText(nearest.end, nearest.start))
               : " • أقرب انتهاء " + esc(daysText(nearest.end))) : "");
-      var head = '<button type="button" data-action="toggle-customer" data-id="'+esc(c.id)+'"'+
+      var head = '<button type="button" data-action="toggle-customer" data-id="'+esc(c.id)+'" aria-expanded="'+(!!open)+'"'+
         ' style="display:block;width:100%;background:none;border:none;padding:0;margin:0;'+
         'font:inherit;color:inherit;text-align:right;cursor:pointer">'+
         '<span class="entity-head">'+customerAvatar(c.name)+
@@ -1081,10 +1087,10 @@ function customerResultsHtml(out){
         })()+
         '<div class="actions">'+
           '<button class="btn btn-sm btn-primary" type="button" data-action="add-sub" data-id="'+esc(c.id)+'">＋ اشتراك</button>'+
-          '<button class="btn btn-sm" type="button" data-action="toggle-customer-actions" data-id="'+esc(c.id)+'" aria-label="باقي الإجراءات">⋯</button>'+
+          '<button class="btn btn-sm" type="button" data-action="toggle-customer-actions" data-id="'+esc(c.id)+'" aria-expanded="'+(!!openCustomerActions[c.id])+'" aria-label="باقي إجراءات '+esc(c.name)+'">⋯</button>'+
           (openCustomerActions[c.id]
-            ? '<button class="btn btn-sm" type="button" data-action="edit-customer" data-id="'+esc(c.id)+'">تعديل</button>'+
-              '<button class="btn btn-sm btn-danger" type="button" data-action="delete-customer" data-id="'+esc(c.id)+'">حذف</button>'
+            ? '<button class="btn btn-sm" type="button" data-action="edit-customer" data-id="'+esc(c.id)+'" aria-label="تعديل '+esc(c.name)+'">تعديل</button>'+
+              '<button class="btn btn-sm btn-danger" type="button" data-action="delete-customer" data-id="'+esc(c.id)+'" aria-label="حذف '+esc(c.name)+'">حذف</button>'
             : "")+
         "</div></div>";
     }).join("") + cappedCust.more;
@@ -1124,7 +1130,7 @@ function planRowsHtml(){
     var open = openPlatforms[pl.id] != null ? !!openPlatforms[pl.id]
       : plats.length === 1;
     var head = '<button class="btn btn-block" type="button" data-action="toggle-platform" data-id="' +
-      esc(pl.id) + '" style="justify-content:space-between;text-align:right;margin-bottom:8px">' +
+      esc(pl.id) + '" aria-expanded="' + (!!open) + '" style="justify-content:space-between;text-align:right;margin-bottom:8px">' +
       '<span><strong>' + esc(pl.name) + '</strong> ' +
       '<span class="meta">' + planCountText(plans.length) + '</span></span>' +
       '<span>' + (open ? "▾" : "▸") + '</span></button>';
@@ -1369,9 +1375,9 @@ function viewSettings(){
     '<button class="btn btn-block" type="button" data-action="toggle-change-password">تغيير كلمة المرور</button>'+
     '<form data-form="change-password" id="changePwForm" style="display:none;margin-top:12px">'+
       '<div class="field"><label for="curPw">كلمة المرور الحالية</label>'+
-      '<input id="curPw" name="current" type="text" dir="ltr" autocomplete="current-password" required></div>'+
+      '<input id="curPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="current" type="text" dir="ltr" autocomplete="current-password" required></div>'+
       '<div class="field"><label for="newPw">الجديدة</label>'+
-      '<input id="newPw" name="next" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
+      '<input id="newPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="next" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
       '<div class="field"><label for="newPw2">تأكيد الجديدة</label>'+
       '<input id="newPw2" name="next2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
       '<div id="pwError"></div>'+
@@ -1818,10 +1824,11 @@ function subForm(sub, presetCustomerId){
        صراحة من البحث لسه شغال */
     '<div class="field"><label for="sbCustomerSearch">العميل</label>'+
     '<input id="sbCustomerSearch" type="text" autocomplete="off" '+
+      'role="combobox" aria-expanded="false" aria-controls="sbCustomerResults" '+
       'placeholder="اكتب الاسم أو الرقم…" value="'+esc(customerLabel)+'">'+
     '<input id="sbCustomer" name="customerId" type="hidden" value="'+
       esc(customerId || "")+'">'+
-    '<div id="sbCustomerResults"></div></div>'+
+    '<div id="sbCustomerResults" aria-live="polite"></div></div>'+
     '<div class="field"><label for="sbPlatform">المنصة</label>'+
     '<input id="sbPlatform" name="platform" type="text" list="platList" required value="'+esc(platName)+'">'+
     platformSuggestions()+"</div>"+
@@ -1868,12 +1875,16 @@ function subForm(sub, presetCustomerId){
       selectedCustLabel = c.name;
       custSearchIn.value = c.name;
       custResults.innerHTML = "";
+      custSearchIn.setAttribute("aria-expanded", "false");
     };
     var renderCustResults = function(){
       var q = custSearchIn.value.trim();
       if(!q || q === selectedCustLabel){
-        custResults.innerHTML = ""; return;
+        custResults.innerHTML = "";
+        custSearchIn.setAttribute("aria-expanded", "false");
+        return;
       }
+      custSearchIn.setAttribute("aria-expanded", "true");
       var matches = state.customers.filter(function(c){
         return searchMatch(c.name + " " + (c.phone || ""), q);
       }).sort(function(a, b){ return _arCompare(a.name, b.name); });

@@ -1225,9 +1225,10 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
      مع كل فحص دوري كل 5 ثواني للأبد. الفحص الدوري بيستنى
      لحد نهاية التهدئة، والتعديل المحلي/الطلب الصريح بس
      بيصفّر العدّاد ويكسر التهدئة على طول */
-  if(!isExplicit && !isRetry &&
-     Date.now() < Math.max(portalS.publishBackoffUntil,
-       portalS.conflictUntil))
+  var backoffUntil = Math.max(portalS.publishBackoffUntil,
+    portalS.conflictUntil);
+  if(!isExplicit && !isRetry && Date.now() < backoffUntil &&
+     backoffUntil - Date.now() <= 65000)
     return Promise.resolve(false);
   if(isExplicit){
     portalS.publishFailCount = 0;
@@ -1509,7 +1510,7 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
     var inputFp = portalInputFingerprint();
     if(isFirst && !force && inputFp &&
        inputFp === portalS.lastInputFingerprint &&
-       Date.now() - portalS.lastCheckAt < 10 * 60 * 1000){
+       Date.now() - portalS.lastCheckAt >= 0 && Date.now() - portalS.lastCheckAt < 10 * 60 * 1000){
       portalS.busy = false;
       var cheapRerun = rerunIfAsked();
       return Promise.resolve(cheapRerun === null ? true : cheapRerun);
@@ -1519,7 +1520,7 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
       portalPersistLocalMeta();
       var fingerprint = syncStableHash(desired);
       if(isFirst && !force && fingerprint === portalS.lastFingerprint &&
-         Date.now() - portalS.lastCheckAt < 10 * 60 * 1000){
+         Date.now() - portalS.lastCheckAt >= 0 && Date.now() - portalS.lastCheckAt < 10 * 60 * 1000){
         if(inputFp) portalS.lastInputFingerprint = inputFp;
         portalS.busy = false;
         var skipRerun = rerunIfAsked();
@@ -1875,7 +1876,8 @@ function portalProcessPwChanges(password){
   if(portalS.pwChangeBusy) return Promise.resolve(false);
   /* الفحص كل 2.5 ثانية والتطبيق مفتوح (قرار أحمد): الخنق
      على قد الفحص بس، والفشل وحده بيأجل 30 ثانية تحت */
-  if(Date.now() - portalS.lastPwChangeAt < 2500)
+  var pwGap = Date.now() - portalS.lastPwChangeAt;
+  if(pwGap < 2500 && pwGap > -30000)
     return Promise.resolve(false);
   portalS.pwChangeBusy = true;
   portalS.lastPwChangeAt = Date.now();
@@ -2449,7 +2451,8 @@ function portalProcessRenewals(password){
   if(!state || !password) return Promise.resolve(false);
   if(!portalEnabled()) return Promise.resolve(false);
   if(portalS.renewalBusy) return Promise.resolve(false);
-  if(Date.now() - portalS.lastRenewalAt < 2500)
+  var renewGap = Date.now() - portalS.lastRenewalAt;
+  if(renewGap < 2500 && renewGap > -30000)
     return Promise.resolve(false);
   portalS.renewalBusy = true;
   portalS.lastRenewalAt = Date.now();
@@ -3102,7 +3105,7 @@ function portalRenewalsViewHtml(){
   var html = portalRenewalsCardHtml() + portalRenewalHistoryHtml();
   if(!html && !q.trim())
     return '<div class="empty">مفيش طلبات تجديد</div>';
-  var box = '<input class="search" id="renewSearch" type="search" ' +
+  var box = '<input class="search" id="renewSearch" type="search" aria-label="بحث التجديدات" enterkeyhint="search" ' +
     'autocomplete="off" placeholder="بحث بالاسم أو الرقم أو المنصة…" value="' +
     esc(q) + '" style="margin-bottom:12px">';
   if(!html)
@@ -3651,7 +3654,7 @@ function portalPasswordLineHtml(c){
   if(portalPasswordEditingId === c.id){
     return '<span class="meta" style="display:flex;align-items:center;gap:8px;' +
       'flex-wrap:wrap;margin-top:6px">كلمة المرور:' +
-      '<input id="portalPasswordInput" type="text" ' +
+      '<input id="portalPasswordInput" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" ' +
       'autocomplete="off" maxlength="128" dir="ltr" value="' +
       esc(portalPasswordDraft != null
         ? portalPasswordDraft : (shownPassword || "")) +

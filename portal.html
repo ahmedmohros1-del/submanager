@@ -185,7 +185,7 @@
       </div>
       <div class="field">
         <label for="password">كلمة المرور</label>
-        <input id="password" type="text" dir="ltr" autocomplete="current-password" required>
+        <input id="password" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="current-password" required>
       </div>
       <div class="error" id="error" role="alert" aria-live="assertive"></div>
       <button class="btn" id="submitBtn" type="submit">دخول</button>
@@ -200,11 +200,11 @@
     <form id="pwForm" novalidate style="display:none">
       <div class="field">
         <label for="pwNew">كلمة المرور الجديدة</label>
-        <input id="pwNew" type="text" dir="ltr" autocomplete="new-password" required>
+        <input id="pwNew" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
       </div>
       <div class="field">
         <label for="pwConfirm">تأكيد كلمة المرور الجديدة</label>
-        <input id="pwConfirm" type="text" dir="ltr" autocomplete="new-password" required>
+        <input id="pwConfirm" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
       </div>
       <div class="error" id="pwMsg" role="alert" aria-live="assertive"></div>
       <div class="pw-actions">
@@ -409,14 +409,15 @@ function validNewPassword(pw){
    لو غلط بسنين ما تمسحش علامة «طلبك وصل» ولا المعلّق */
 var serverClockOffset = 0;
 function portalNowMs(){ return Date.now() + serverClockOffset; }
-function noteServerClock(resp){
+function noteServerClock(resp, startedAt){
   try{
     var d = resp && resp.headers && resp.headers.get &&
       resp.headers.get("date");
     if(!d) return;
     var serverMs = Date.parse(d);
-    if(isFinite(serverMs)){
-      var diff = serverMs - Date.now();
+    var rttMs = startedAt ? Date.now() - startedAt : 0;
+    if(isFinite(serverMs) && rttMs <= 4000){
+      var diff = serverMs + Math.round(rttMs / 2) - Date.now();
       serverClockOffset = Math.abs(diff) > 2000 ? diff : 0;
     }
   }catch(e){}
@@ -1662,7 +1663,8 @@ function renewButtonHtml(sub, index, urgent, pay){
     return '<div class="renew-pending">طلبك وصل، في انتظار التأكيد</div>';
   return '<button type="button" class="btn-renew' +
     (urgent ? ' btn-renew-urgent' : '') + '" id="renew-btn-' + index +
-    '" data-renew="' + index + '">تجديد</button>' +
+    '" data-renew="' + index + '" aria-label="تجديد اشتراك ' +
+    esc(textValue(sub.platform, "")) + '">تجديد</button>' +
     '<div id="renew-slot-' + index + '"></div>';
 }
 /* تاريخ الانتهاء بعد التجديد بنفس منطق التمديد عند صاحب
@@ -1860,7 +1862,9 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   html += '<div class="pay-head">الرقم اللي دفعت منه</div>' +
     '<input class="renew-payer" id="renew-payer" type="tel" dir="ltr" ' +
     'inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" ' +
-    'value="' + esc(saved.payerPhone || "") + '" ' +
+    'value="' + esc(saved.payerPhone ||
+      (function(){ try{ return sessionStorage.getItem("msPayerDraft") || ""; }
+        catch(e){ return ""; } })()) + '" ' +
     'aria-label="الرقم اللي دفعت منه">' +
     '<div class="pay-head">حوّلت لأي رقم؟</div>' +
     '<div class="renew-chips">';
@@ -2017,7 +2021,11 @@ function capturePayFrom(){
     if(methodEl) renewState.payMethod = methodEl.value;
     if(toEl) renewState.payToIndex = parseInt(toEl.value, 10);
   }
-  if(payerEl) renewState.payerPhone = payerEl.value;
+  if(payerEl){
+    renewState.payerPhone = payerEl.value;
+    try{ sessionStorage.setItem("msPayerDraft", payerEl.value); }
+    catch(e){}
+  }
   var toOpts = payToOptions(renewState.pay);
   var to = renewState.payToIndex != null &&
     toOpts[renewState.payToIndex]
@@ -2597,10 +2605,11 @@ function fetchDoc(id, timeoutMs){
     }
   }catch(e){}
   var settled = false;
+  var fetchStartedAt = Date.now();
   var request = fetch(url, opts).then(function(r){
     /* رد وصل بعد المهلة: هيدر Date بتاعه قديم بزمن
        الانتظار، ما يبوّظش تصحيح الساعة */
-    if(!settled) noteServerClock(r);
+    if(!settled) noteServerClock(r, fetchStartedAt);
     if(r.status === 404) return null;
     if(r.status === 403) throw new Error("not-enabled");
     if(!r.ok) throw new Error("fetch-" + r.status);

@@ -2213,9 +2213,9 @@ function showAuth(){
       msg +
       '<form data-form="setup">'+
         '<div class="field"><label for="setupPw">اعمل كلمة مرور</label>'+
-        '<input id="setupPw" name="password" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
+        '<input id="setupPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="password" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
         '<div class="field"><label for="setupPw2">اكتبها تاني</label>'+
-        '<input id="setupPw2" name="password2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
+        '<input id="setupPw2" autocapitalize="off" autocorrect="off" spellcheck="false" name="password2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
         '<div id="authError"></div>'+
         '<div class="warn-box">⚠️ نسيت كلمة المرور؟ البيانات مش هترجع</div>'+
         '<button class="btn btn-primary btn-big" type="submit">ابدأ</button>'+
@@ -2229,7 +2229,7 @@ function showAuth(){
       msg +
       '<form data-form="unlock">'+
         '<div class="field"><label for="unlockPw">كلمة المرور</label>'+
-        '<input id="unlockPw" name="password" type="text" dir="ltr" autocomplete="current-password" required></div>'+
+        '<input id="unlockPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="password" type="text" dir="ltr" autocomplete="current-password" required></div>'+
         '<div id="authError"></div>'+
         '<button class="btn btn-primary btn-big" type="submit">افتح</button>'+
       "</form>"+
@@ -2239,7 +2239,7 @@ function showAuth(){
 }
 function authError(text){
   var el = $("#authError");
-  if(el) el.innerHTML = '<div class="error-box">'+esc(text)+"</div>";
+  if(el) el.innerHTML = '<div class="error-box" role="alert">'+esc(text)+"</div>";
 }
 function setupVault(password){
   if(vaultRecord || vaultLoadError || !vaultLoaded)
@@ -2719,14 +2719,46 @@ function openModal(title, bodyHtml, replace){
       bodyHtml +
     "</div></div>";
   syncModalLock();
+  /* مسودة النافذة في sessionStorage (من غير كلمات سر):
+     قتل العملية والنافذة مفتوحة ما يضيّعش المكتوب،
+     والقفل المقصود بيمسحها في closeModal */
+  try{
+    var draft = JSON.parse(sessionStorage.getItem("sdModalDraft") || "null");
+    if(draft && draft.title === title && draft.fields){
+      Object.keys(draft.fields).forEach(function(id){
+        var el = document.getElementById(id);
+        if(el && el.closest && el.closest(".modal") &&
+           !/pw|password/i.test(id)) el.value = draft.fields[id];
+      });
+    }
+    root.oninput = function(){
+      try{
+        var fields = {};
+        root.querySelectorAll("input[id],select[id],textarea[id]")
+          .forEach(function(el){
+            if(el.type !== "hidden" && !/pw|password/i.test(el.id))
+              fields[el.id] = el.value;
+          });
+        sessionStorage.setItem("sdModalDraft",
+          JSON.stringify({ title:title, fields:fields }));
+      }catch(e){}
+    };
+  }catch(e){}
   var first = $(".modal input, .modal select, .modal textarea");
   if(first && window.innerWidth > 640) first.focus();
+  else{
+    /* على الموبايل التركيز يدخل الحوار نفسه من غير فتح
+       كيبورد، بدل ما يفضل على الزر اللي وراه */
+    var dlg = $(".modal");
+    if(dlg){ dlg.setAttribute("tabindex", "-1"); dlg.focus(); }
+  }
 }
 function closeModal(all){
   /* قفل عادي يقفل اللي فوق بس ويرجع للي تحتها؛ all لقفل
      الكل (حفظ/تنقل/قفل التطبيق) */
   if(!all && modalStack.length){ modalRestoreTop(); return; }
   modalStack = [];
+  try{ sessionStorage.removeItem("sdModalDraft"); }catch(e){}
   $("#modalRoot").innerHTML = ""; confirmCallback = null;
   syncModalLock(); modalRestoreFocus();
   /* مدخل النافذة في السجل يتستهلك دلوقتي، وإلا أول رجوع

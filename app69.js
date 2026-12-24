@@ -1114,7 +1114,8 @@ function syncDecryptBlob(blob, password){
       key, b64decode(pack.data));
   }).then(function(plain){
     return JSON.parse(new TextDecoder().decode(plain));
-  }, function(){ throw new Error("sync-decrypt-failed"); });
+  }, function(){
+    syncS.toggleBusy = false; throw new Error("sync-decrypt-failed"); });
 }
 
 /* ---------- Firebase REST ---------- */
@@ -1137,6 +1138,7 @@ function syncFetch(url, opts){
   /* رد وصل بعد ما المهلة خلصت وسباقها اتحسم ما يغيّرش
      فرق الساعة: هيدر Date بتاعه قديم بزمن الانتظار كله */
   var settled = false;
+  var fetchStartedAt = Date.now();
   var timeout = new Promise(function(resolve, reject){
     timer = setTimeout(function(){
       settled = true;
@@ -1154,8 +1156,9 @@ function syncFetch(url, opts){
         var serverMs = Date.parse(d);
         /* هيدر Date بدقة ثانية، ففرق أقل من ثانيتين ده اهتزاز مش
            فرق ساعة حقيقي، وتجاهله يحفظ ترتيب أوقات التعديل */
-        if(isFinite(serverMs)){
-          var diff = serverMs - Date.now();
+        var rttMs = Date.now() - fetchStartedAt;
+        if(isFinite(serverMs) && rttMs <= 4000){
+          var diff = serverMs + Math.round(rttMs / 2) - Date.now();
           /* الفرق صغّر (الساعة اتصلحت): الفرق القديم الكبير
              ما يفضلش معلّقاً ويزق كل الأوقات لقدام/ورا */
           syncS.offset = Math.abs(diff) > 2000 ? diff : 0;
@@ -1875,7 +1878,8 @@ function syncStart(){
   syncNow();
   syncS.pollTimer = setInterval(function(){
     if(state && !document.hidden &&
-       Date.now() >= syncS.nextPollAt) syncNow({ poll:true });
+       (Date.now() >= syncS.nextPollAt ||
+        syncS.nextPollAt - Date.now() > 65000)) syncNow({ poll:true });
   }, SYNC_POLL_MS);
   syncS.heartTimer = setInterval(function(){
     if(state && syncEnabled() && !document.hidden)
@@ -1900,7 +1904,8 @@ function syncStop(){
   syncS.lastHeartAt = 0; syncS.lastListAt = 0;
 }
 function syncEnable(password, deviceName){
-  if(!state) return Promise.resolve(false);
+  if(!state || syncS.toggleBusy) return Promise.resolve(false);
+  syncS.toggleBusy = true;
   syncEnsureMeta();
   var prevOff = state.settings.syncManualOff;
   var prevPw = state.settings.syncPassword;
@@ -1917,6 +1922,7 @@ function syncEnable(password, deviceName){
   }
   syncS.token = ""; syncS.refresh = ""; syncS.keyCache = {};
   return persist().then(function(){
+    syncS.toggleBusy = false;
     syncStop();
     syncStart();
     return true;
@@ -1933,7 +1939,8 @@ function syncEnable(password, deviceName){
   });
 }
 function syncDisable(){
-  if(!state) return Promise.resolve(false);
+  if(!state || syncS.toggleBusy) return Promise.resolve(false);
+  syncS.toggleBusy = true;
   syncEnsureMeta();
   /* إيقاف يدوي بيتحترم عند الدخول الجاي: العلم ده بس، وكلمة
      المرور والانضمام بيفضلوا عشان التفعيل تاني يكمل من مكانه */
@@ -1942,9 +1949,11 @@ function syncDisable(){
   syncStop();
   syncSetStatus("off", "المزامنة موقوفة");
   return persist().then(function(){
+    syncS.toggleBusy = false;
     if(typeof render === "function") render();
     return true;
   }, function(){
+    syncS.toggleBusy = false;
     /* الإيقاف ما اتحفظش: ارجع شغّال زي ما كان وقولها،
        وإلا القفل والفتح يرجّعها من غير ما يعرف */
     state.settings.syncManualOff = prevOff2;
@@ -1961,7 +1970,8 @@ function syncReturnCheck(){
      الباسورد أو تعديل جهاز تاني يبان على طول */
   if(!state || document.hidden) return;
   var nowMs = Date.now();
-  if(nowMs - (syncS.lastReturnAt || 0) < 1500) return;
+  var returnGap = nowMs - (syncS.lastReturnAt || 0);
+  if(returnGap >= 0 && returnGap < 1500) return;
   syncS.lastReturnAt = nowMs;
   /* خنق معالجة طلبات التجديد/الباسورد 30 ثانية ما يأخرش
      الرجوع: الرجوع حدث صريح والطلب يبان على طول،

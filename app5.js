@@ -631,7 +631,7 @@ function viewFinance(){
   /* خانة البحث تظهر لو فيه أي مصروف أصلاً، حتى لو بره
      الفترة المعروضة، عشان يتلاقى ويتعدل أو يتمسح */
   if(t.expenses.length || (state.expenses || []).length || expQuery)
-    html += '<input class="search" id="expSearch" type="text" placeholder="بحث…" value="' + esc(expQuery) + '">';
+    html += '<input class="search" id="expSearch" type="search" enterkeyhint="search" aria-label="بحث المصروفات" placeholder="بحث…" value="' + esc(expQuery) + '">';
   html += '<div id="expResults">' + expHtml + "</div>";
   return html + "</div>";
 }
