@@ -4117,11 +4117,9 @@ document.addEventListener("submit", function(ev){
     if((!id && !cdata.phone || clearingPhone) &&
        form.dataset.skipPhone !== "1"){
       release();
+      /* أحمد: «خلي دي رقم الواتساب وتحتّها تخطي» — عنوان
+         وزر تخطي تحته على طول، من غير جملة شرح */
       openModal("رقم الواتساب",
-        "<p>" + (clearingPhone
-          ? "مسحت رقم الواتساب — من غير رقم العميل مش هيقدر يدخل My Subscriptions. تخطي ويتحفظ من غير رقم، أو رجوع واكتبه."
-          : "اكتب رقم الواتساب، أو تخطي ويتعمل العميل من غير رقم.") +
-        "</p>" +
         '<div class="actions">' +
           '<button class="btn btn-primary" type="button" ' +
             'data-action="skip-customer-phone">تخطي</button>' +
