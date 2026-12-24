@@ -1921,7 +1921,7 @@ function subForm(sub, presetCustomerId){
           "</button>";
       }).join("") + (matches.length > 8
         ? '<p class="meta" style="margin-top:6px">فيه ' +
-          matches.length + " نتيجة — اكتب أكتر عشان تضيّقها</p>"
+          matches.length + " نتيجة</p>"
         : "");
       Array.prototype.forEach.call(
         custResults.querySelectorAll("[data-customer-pick]"),
@@ -2084,7 +2084,7 @@ function subPaymentForm(sub){
   var owed = Math.round(
     Math.max(0, num(sub.price) - num(sub.paid)) * 100) / 100;
   if(owed <= 0.005){
-    toast("الاشتراك ده مدفوع بالكامل، مفيش باقي");
+    toast("الاشتراك ده مدفوع بالكامل");
     return;
   }
   var cust = findCustomer(sub.customerId);
@@ -2119,7 +2119,7 @@ function checkSeatWarn(editingId){
      acc.end < endIn.value)
     msgs.push("⚠️ الحساب الرئيسي «"+esc(acc.name)+"» بيخلص يوم "+
       esc(fmtDate(acc.end))+"، قبل ما الاشتراك ده يخلص يوم "+
-      esc(fmtDate(endIn.value))+" — جدّد الحساب نفسه أو قصّر الاشتراك.");
+      esc(fmtDate(endIn.value))+" — جدّد الحساب أو قصّر الاشتراك.");
   warn.innerHTML = msgs.map(function(m){
     return '<div class="warn-box">'+m+"</div>";
   }).join("");
@@ -2188,7 +2188,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
   if(!rs) return { ok:false, error:"الاشتراك مش موجود" };
   if(String(rs.status || "") === "cancelled")
     return { ok:false,
-      error:"الاشتراك ده ملغي، ضيف اشتراك جديد بدل تجديده" };
+      error:"الاشتراك ده ملغي" };
   rPrice = num(rPrice); rPaidAmount = num(rPaidAmount);
   if(!validDateStr(rEnd) || rEnd <= todayStr() || rEnd <= rs.end)
     return { ok:false, error:"التجديد لازم يخلص بعد " +
@@ -2197,7 +2197,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
      النهاردة، ويترفض بنفس طريق الخطأ بدل ما يتسجل */
   if(rEnd > addMonths(todayStr(), 120))
     return { ok:false,
-      error:"تاريخ الانتهاء بعيد قوي (أكتر من 10 سنين)، راجعه" };
+      error:"تاريخ الانتهاء بعيد قوي، راجعه" };
   if(rPrice < 0) return { ok:false, error:"السعر مينفعش يكون سالب" };
   if(rPaidAmount < 0)
     return { ok:false, error:"المدفوع مينفعش يكون سالب" };
@@ -2310,7 +2310,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
 }
 function renewForm(sub){
   if(String(sub.status || "") === "cancelled"){
-    toast("الاشتراك ده ملغي، ضيف اشتراك جديد بدل تجديده");
+    toast("الاشتراك ده ملغي");
     return;
   }
   var months = 1, fracDays = 0;
@@ -2344,15 +2344,15 @@ function renewForm(sub){
     ? '<div class="warn-box">⚠️ الحساب الرئيسي «' + esc(renewAcc0.name) +
       '» ممتلئ في فترة التجديد (' + renewSeatPeak + ' من ' +
       renewAcc0.seats +
-      ') — التجديد هيزود عميل فوق الأماكن، انقل الاشتراك أو وسّع الحساب.</div>'
+      ') — الحساب ممتلئ، انقل الاشتراك أو وسّع الحساب.</div>'
     : "";
   var renewWarn = renewFullWarn + (renewAcc0 && renewAcc0.status === "paused"
     ? '<div class="warn-box">⚠️ الحساب الرئيسي «' + esc(renewAcc0.name) +
-      '» موقوف دلوقتي — التجديد هيتسجل، بس شغّل الحساب أو انقل الاشتراك.</div>'
+      '» موقوف دلوقتي، شغّله أو انقل الاشتراك.</div>'
     : (renewAcc0 && validDateStr(renewAcc0.end) && renewAcc0.end < todayStr()
       ? '<div class="warn-box">⚠️ الحساب الرئيسي «' + esc(renewAcc0.name) +
         '» خلص يوم ' + esc(fmtDate(renewAcc0.end)) +
-        ' — جدّد الحساب نفسه أو انقل الاشتراك.</div>'
+        ' — جدّد الحساب أو انقل الاشتراك.</div>'
       : (renewAcc0 && validDateStr(renewAcc0.end) && renewAcc0.end < newEnd
         ? '<div class="warn-box">⚠️ الحساب الرئيسي «' + esc(renewAcc0.name) +
           '» بيخلص يوم ' + esc(fmtDate(renewAcc0.end)) +
@@ -2510,7 +2510,7 @@ function exportBackup(confirmedBig){
   if(!confirmedBig && vaultRecord &&
      String(vaultRecord.data || "").length > 60 * 1024 * 1024){
     openConfirm("النسخة كبيرة قوي",
-      "حجم بياناتك كبير والنسخة ممكن ما تتستوردش تاني. " +
+      "حجم البيانات كبير " +
       "كمّل التصدير برضه؟", "كمّل",
       function(){ exportBackup(true); });
     return;
@@ -2696,8 +2696,8 @@ $("#importFile").addEventListener("change", function(){
       ? " تاريخها " + fmtDate(dateStr(expDate)) + "." : "";
     openConfirm("استيراد نسخة احتياطية",
       "بيانات الجهاز هتتبدل بالنسخة دي." +
-        when + " الدخول بعدها هيكون بكلمة مرور النسخة دي." +
-        " ولو المزامنة مفعّلة، هتختار بعدها تبدأ بإيه. متأكد؟",
+        when + " الدخول بعدها بكلمة مرور النسخة دي" +
+        " متأكد؟",
       "كمّل",
       function(){
         pendingImport = { vault:checked.vault };
@@ -2805,7 +2805,7 @@ document.addEventListener("click", function(ev){
           }).length;
           if(aActive2 !== aActive){
             toast("الحساب اتغير وعليه " + aActive2 +
-              " اشتراك شغال/جاي دلوقتي — راجعه واحذف تاني لو متأكد");
+              " اشتراك شغال دلوقتي، احذف تاني لو متأكد");
             render(); return;
           }
           stampAccountPeriods(a2);
@@ -2847,7 +2847,7 @@ document.addEventListener("click", function(ev){
           (g.active > 0 ? g.active + " اشتراك شغال" : "") +
           (g.active > 0 && owedShown ? " و" : "") +
           (owedShown ? "الباقي " + money(g.owed) : "") +
-          "، لازم تسوية الباقي أو مسح الاشتراكات والبيع الأول");
+          "، سوّي الباقي الأول");
       };
       /* طلبات تجديد معلّقة مدفوعة للعميل: الحذف ما يخفيهاش
          بصمت، التأكيد ينبّه ولقطتها بتتحفظ فتبان في
@@ -2887,15 +2887,15 @@ document.addEventListener("click", function(ev){
       if(c) openConfirm("حذف العميل",
         "العميل «"+c.name+"» هيتمسح" +
           (cSubs.length ? " واشتراكاته هتتمسح معاه" +
-            " وسجل مالية اشتراكاته هيتمسح ومش هيبان في المالية بعد كده" : "") +
+            " وسجل ماليته هيتمسح" : "") +
           (cCredit > 0.005
             ? ". عنده رصيد دفع زيادة " + money(cCredit) +
               " هيضيع مع الحذف"
             : "") +
           (cPending.length
             ? ". عنده " + cPending.length +
-              " طلب تجديد معلّق مدفوع — هيبان في «التجديدات»" +
-              " كطلب غير صالح (العميل اتحذف) لحد ما ترفضه"
+              " طلب تجديد معلّق مدفوع هيبان في «التجديدات»" +
+              " كطلب غير صالح لحد ما ترفضه"
             : "") +
           ". متأكد؟",
         "احذف",
@@ -2911,7 +2911,7 @@ document.addEventListener("click", function(ev){
           var pending2 = custPendingRenewals(c2.id);
           if(pending2.length !== cPending.length){
             toast("العميل عنده " + pending2.length +
-              " طلب تجديد معلّق مدفوع دلوقتي — راجعه واحذف تاني لو متأكد");
+              " فيه طلب تجديد معلّق مدفوع، احذف تاني لو متأكد");
             render(); return;
           }
           /* لقطة الطلبات المعلّقة قبل الحذف: الطلب نفسه مشفر
@@ -2987,7 +2987,7 @@ document.addEventListener("click", function(ev){
           " هيتلغي"+
           (cremain > 0 ? "، والباقي "+money(cremain)+" مش هيتحسب عليه." : ".")+
           (cpend ? " عنده " + cpend +
-            " طلب تجديد معلّق مدفوع — هيبان في «التجديدات» كطلب غير صالح لحد ما ترفضه." : "")+
+            " طلب تجديد معلّق مدفوع هيبان غير صالح في «التجديدات»." : "")+
           " متأكد؟",
           "الغي الاشتراك",
           function(){
@@ -2999,7 +2999,7 @@ document.addEventListener("click", function(ev){
             if(pendingRenewalsForSub(id).length !== cpend){
               toast("الاشتراك عنده " +
                 pendingRenewalsForSub(id).length +
-                " طلب تجديد معلّق مدفوع دلوقتي — راجعه والغيه تاني لو متأكد");
+                " فيه طلب تجديد معلّق مدفوع، الغيه تاني لو متأكد");
               render(); return;
             }
             if(Math.max(0, num(cs2.price) - num(cs2.paid)) !== cremain){
@@ -3050,7 +3050,7 @@ document.addEventListener("click", function(ev){
              (ds2.customerName || "") !== (ds.customerName || "") ||
              num(ds2.amount) !== num(ds.amount) ||
              num(ds2.paid) !== num(ds.paid)){
-            toast("البيع اتغير — راجعه واحذفه تاني لو متأكد");
+            toast("البيع اتغير، احذفه تاني لو متأكد");
             render(); return;
           }
           state.sales = state.sales.filter(function(x){ return x.id !== id; });
@@ -3077,7 +3077,7 @@ document.addEventListener("click", function(ev){
                (de.title || de.name || "") ||
              expenseAmount(de2) !== expenseAmount(de) ||
              (de2.date || "") !== (de.date || "")){
-            toast("المصروف اتغير — راجعه واحذفه تاني لو متأكد");
+            toast("المصروف اتغير، احذفه تاني لو متأكد");
             render(); return;
           }
           state.expenses = state.expenses.filter(function(x){ return x.id !== id; });
@@ -3095,9 +3095,9 @@ document.addEventListener("click", function(ev){
             return num(h && h.paid) > 0.005; });
         openConfirm("حذف الاشتراك",
           "اشتراك "+(cust?cust.name:"")+" في "+subPlatformName(s2)+" هيتمسح"+
-          (dfin ? " وسجل ماليته هيتمسح ومش هيبان في المالية بعد كده" : "")+
+          (dfin ? " وسجل ماليته هيتمسح" : "")+
           (dpend ? ". عنده " + dpend +
-            " طلب تجديد معلّق مدفوع — هيبان في «التجديدات» كطلب غير صالح لحد ما ترفضه" : "")+
+            " طلب تجديد معلّق مدفوع هيبان غير صالح في «التجديدات»" : "")+
           ". متأكد؟",
           "احذف",
           function(){
@@ -3107,7 +3107,7 @@ document.addEventListener("click", function(ev){
             if(pendingRenewalsForSub(id).length !== dpend){
               toast("الاشتراك عنده " +
                 pendingRenewalsForSub(id).length +
-                " طلب تجديد معلّق مدفوع دلوقتي — راجعه واحذفه تاني لو متأكد");
+                " فيه طلب تجديد معلّق مدفوع، احذفه تاني لو متأكد");
               render(); return;
             }
             if((cust3 ? cust3.name : "") !== (cust ? cust.name : "") ||
@@ -3115,7 +3115,7 @@ document.addEventListener("click", function(ev){
                num(s3.price) !== num(s2.price) ||
                num(s3.paid) !== num(s2.paid) ||
                (s3.end || "") !== (s2.end || "")){
-              toast("الاشتراك اتغير — راجعه واحذفه تاني لو متأكد");
+              toast("الاشتراك اتغير، احذفه تاني لو متأكد");
               render(); return;
             }
             state.subscriptions = state.subscriptions.filter(function(x){ return x.id !== id; });
@@ -3344,8 +3344,8 @@ document.addEventListener("submit", function(ev){
       }
       var box = $("#importError");
       var text = err && err.message === "import-write-failed"
-        ? "معرفتش أكتب النسخة على الجهاز، وبياناتك زي ما هي. حاول تاني."
-        : "كلمة المرور غلط أو النسخة تالفة، وبياناتك زي ما هي. راجع كلمة المرور وحاول تاني.";
+        ? "ما اتكتبتش النسخة، بياناتك زي ما هي"
+        : "كلمة المرور غلط أو النسخة تالفة، بياناتك زي ما هي";
       if(box) box.innerHTML = '<div class="error-box">' + esc(text) + "</div>";
       else toast(text);
     });
@@ -3356,8 +3356,8 @@ document.addEventListener("submit", function(ev){
       release(); authError("فيه استيراد شغال."); return;
     }
     var pw = String(fd.get("password")||""), pw2 = String(fd.get("password2")||"");
-    if(pw.length < 6){ release(); authError("كلمة المرور لازم تكون 6 حروف على الأقل."); return; }
-    if(pw.length > 128){ release(); authError("كلمة المرور لازم تكون 128 حرف على الأكثر."); return; }
+    if(pw.length < 6){ release(); authError("كلمة المرور 6 حروف على الأقل"); return; }
+    if(pw.length > 128){ release(); authError("كلمة المرور 128 حرف على الأكثر"); return; }
     if(!pw.trim()){ release(); authError("كلمة المرور مينفعش تكون مسافات بس."); return; }
     if(pw !== pw2){ release(); authError("الكلمتين مش زي بعض."); return; }
     setupVault(pw).then(function(){
@@ -3388,7 +3388,7 @@ document.addEventListener("submit", function(ev){
           window.__unlockWaitUntil = Date.now() +
             Math.min(60000, 5000 * Math.pow(2, window.__unlockFails - 3));
         authError(err && err.message === "corrupt-data"
-          ? "البيانات المحفوظة تالفة، استورد نسخة احتياطية سليمة."
+          ? "البيانات المحفوظة تالفة"
           : "كلمة المرور غلط.");
       });
     return;
@@ -3417,7 +3417,7 @@ document.addEventListener("submit", function(ev){
     var renewalCostSet = accPrevCost ? !!accPrevCost.renewalCostSet : false;
     if(!platTyped || !accName || !validDateStr(accEnd) ||
         !normalizeText(platTyped) || !normalizeText(accName)){
-      release(); toast("اكتب المنصة واسم الحساب وتاريخ انتهائه"); return;
+      release(); toast("اكتب المنصة والحساب وتاريخ الانتهاء"); return;
     }
     /* نهاية عبثية بعيدة (سنة مكتوبة غلط) زي سقف التجديد:
        أقصاها 10 سنين من النهاردة، إلا لو هي نفس نهاية حساب
@@ -3425,7 +3425,7 @@ document.addEventListener("submit", function(ev){
     if(accEnd > addMonths(todayStr(), 120) &&
         !(accPrevCost && accPrevCost.end === accEnd)){
       release();
-      toast("تاريخ الانتهاء بعيد قوي (أكتر من 10 سنين)، راجعه");
+      toast("تاريخ الانتهاء بعيد قوي، راجعه");
       return;
     }
     if(seatsRaw && (seatsVal == null || seatsVal < 1 || seatsVal > 1000)){
@@ -3473,7 +3473,7 @@ document.addEventListener("submit", function(ev){
          (accBefore.seats == null || seatsVal < accBefore.seats)){
         release();
         toast("الحساب عليه " + seatPeak +
-          " اشتراك في نفس الوقت، فالأماكن مينفعش تبقى " + seatsVal);
+          " اشتراك في نفس الوقت، الأماكن مينفعش تبقى " + seatsVal);
         return;
       }
     }
@@ -3529,7 +3529,7 @@ document.addEventListener("submit", function(ev){
               "»" + (accMoveNew ? " (منصة جديدة هتتعمل)" : "") +
               (accMoveUnlink
                 ? " و" + accMoveUnlink +
-                  " اشتراك هيتفك من الحساب عشان منصته مختلفة"
+                  " اشتراك هيتفك من الحساب"
                 : ""),
             "حفظ", "احفظ")){
           release(); return;
@@ -3574,7 +3574,7 @@ document.addEventListener("submit", function(ev){
         });
       }
       save("اتحفظ ✅" + (unlinked ?
-        " و" + unlinked + " اشتراك اتفك من الحساب عشان منصته مختلفة" : ""))
+        " و" + unlinked + " اشتراك اتفك من الحساب" : ""))
         .then(function(ok){
           if(!ok) delete form.dataset.accountEndConfirmed;
         });
@@ -3749,8 +3749,8 @@ document.addEventListener("submit", function(ev){
       if(durUsed || durPending){
         release();
         toast(durUsed
-          ? "الباقة دي عليها اشتراك شغال، مدتها ما تتغيرش — عدّل سعرها بس أو غيّر باقة الاشتراك الأول"
-          : "فيه طلب تجديد معلّق على مدة الباقة دي، مدتها ما تتغيرش لحد ما الطلب يتحسم — عدّل سعرها بس");
+          ? "الباقة عليها اشتراك شغال، مدتها ما تتغيرش"
+          : "فيه طلب تجديد معلّق، مدة الباقة ما تتغيرش دلوقتي");
         return;
       }
     }
@@ -3771,7 +3771,7 @@ document.addEventListener("submit", function(ev){
       if(zeroPending.length){
         release();
         toast("فيه " + zeroPending.length +
-          " طلب تجديد معلّق مدفوع على مدة الباقة دي، سعرها ما يتصفرش لحد ما الطلب يتحسم — عدّل سعرها لرقم غير الصفر أو استنى حسم الطلب");
+          " فيه طلب تجديد معلّق على الباقة دي، سعرها ما يتصفرش دلوقتي");
         return;
       }
     }
@@ -3925,7 +3925,7 @@ document.addEventListener("submit", function(ev){
     if(phonesInName.length > 1){
       release();
       toast("الاسم فيه رقمين " + phonesInName.join(" و") +
-        " — شيل اللي مش صح منهم عشان الرقم الصح يتحفظ في خانة الواتساب");
+        " — شيل اللي مش صح منهم");
       return;
     }
     if(phonesInName.length){
@@ -3933,14 +3933,14 @@ document.addEventListener("submit", function(ev){
         .replace(/\s+/g, " ").trim();
       if(!nameOnly){
         release();
-        toast("اكتب اسم العميل، الرقم لوحده مش اسم — الرقم مكانه خانة الواتساب");
+        toast("اكتب اسم العميل، الرقم مكانه خانة الواتساب");
         return;
       }
       var phoneDigits = phonesInName[0];
       if(cdata.phone && canonicalPhone(cdata.phone) !== phoneDigits){
         release();
         toast("الاسم فيه رقم " + phoneDigits +
-          " وخانة الواتساب فيها رقم تاني — شيل واحد منهم عشان الرقم الصح يتحفظ");
+          " فيه رقمين، شيل اللي مش صح");
         return;
       }
       cdata.name = nameOnly;
@@ -3981,9 +3981,9 @@ document.addEventListener("submit", function(ev){
         release();
         toast("⚠️ الرقم «" + nearFound + "» شكله ناقص أو زايد رقم — " +
           (nearInName
-            ? "راجعه واكتبه في خانة الواتساب، الاسم لوحده والرقم لوحده"
+            ? "اكتبه في خانة الواتساب"
             : "راجع رقم الواتساب قبل الحفظ") +
-          "، ولو متأكد إنه صح كده اضغط حفظ تاني");
+          "، اضغط حفظ تاني لو متأكد");
         if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
         return;
       }
@@ -3999,7 +3999,7 @@ document.addEventListener("submit", function(ev){
           form.dataset.badPhoneConfirmed = cdata.phone;
           release();
           toast("⚠️ رقم الواتساب «" + cdata.phone +
-            "» شكله غلط — راجعه، ولو متأكد إنه صح كده اضغط حفظ تاني");
+            "» شكله غلط — راجعه، اضغط حفظ تاني لو متأكد");
           if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
           return;
         }
@@ -4014,7 +4014,7 @@ document.addEventListener("submit", function(ev){
       });
       if(dupC){
         release();
-        toast("فيه عميل اسمه «" + cdata.name + "» موجود أصلاً — افتحه وعدّله بدل ما تضيفه تاني.");
+        toast("فيه عميل اسمه «" + cdata.name + "» موجود أصلاً، عدّله من مكانه.");
         return;
       }
     }
@@ -4046,7 +4046,7 @@ document.addEventListener("submit", function(ev){
                custPwNorm(editingCust.portalPassword);
          })){
         release();
-        toast("فيه عميل تاني بنفس رقم الواتساب وكلمة المرور — غيّر كلمة مرور واحد منهم الأول");
+        toast("فيه عميل تاني بنفس الرقم وكلمة المرور");
         return;
       }
     }
@@ -4069,7 +4069,7 @@ document.addEventListener("submit", function(ev){
           toast("⚠️ الرقم ده مسجل لعميل تاني: «" +
             dupPhoneOwners.map(function(x){ return x.name; })
               .join("» و«") +
-            "» — لو قصدك نفس الرقم لعميلين اضغط حفظ تاني، أو عدّل الرقم");
+            "» — اضغط حفظ تاني لو قصدك نفس الرقم لعميلين");
           if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
           return;
         }
@@ -4100,7 +4100,7 @@ document.addEventListener("submit", function(ev){
           form.dataset.pendingPhoneConfirmed = pendPhoneKey;
           release();
           toast("⚠️ العميل عنده " + pendPhoneEntries.length +
-            " طلب تجديد معلّق مدفوع مربوط برقمه الحالي، وتغيير الرقم ممكن يخفي الطلب من «التجديدات» — لو متأكد اضغط حفظ تاني");
+            " تغيير الرقم ممكن يخفي طلب التجديد المعلّق، اضغط حفظ تاني لو متأكد");
           if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
           return;
         }
@@ -4180,7 +4180,7 @@ document.addEventListener("submit", function(ev){
           cdata.portalPassword = portalNewPassword();
         if(pwClash()){
           release();
-          toast("معرفتش أولّد كلمة مرور مختلفة لرقم الواتساب ده، حاول تاني");
+          toast("ما اتولدتش كلمة مرور، حاول تاني");
           return;
         }
       }
@@ -4207,7 +4207,7 @@ document.addEventListener("submit", function(ev){
         String(fd.get("customerId"));
     if(!customer && !keepDeletedCustomer){
       release();
-      toast("اختار العميل من النتائج اللي تحت خانة العميل");
+      toast("اختار العميل من النتائج تحت");
       return;
     }
     var subPlatTyped = String(fd.get("platform")||"").trim();
@@ -4219,7 +4219,7 @@ document.addEventListener("submit", function(ev){
       release(); toast("اكتب المنصة والتواريخ"); return;
     }
     if(end < start){ release(); toast("تاريخ الانتهاء قبل البداية، راجعه"); return; }
-    if(end === start){ release(); toast("تاريخ الانتهاء زي البداية، خلّيه بعدها بيوم على الأقل"); return; }
+    if(end === start){ release(); toast("تاريخ الانتهاء لازم بعد البداية"); return; }
     if(price < 0){ release(); toast("السعر مينفعش يكون سالب"); return; }
     if(moneyTooBig(fd.get("price"))){
       release(); toast("سعر الاشتراك كبير قوي، راجعه"); return;
@@ -4231,7 +4231,7 @@ document.addEventListener("submit", function(ev){
     if(end > addMonths(todayStr(), 120) &&
         !(existingSub && existingSub.end === end)){
       release();
-      toast("تاريخ الانتهاء بعيد قوي (أكتر من 10 سنين)، راجعه");
+      toast("تاريخ الانتهاء بعيد قوي، راجعه");
       return;
     }
     var subWarn = bigAmountWarnings(
@@ -4267,10 +4267,10 @@ document.addEventListener("submit", function(ev){
           toast("⚠️ الاشتراك عنده " + pendSubEntries.length +
             " طلب تجديد معلّق مدفوع، و" +
             (pendCustChanged && pendPlatChanged
-              ? "نقله لعميل تاني وتغيير منصته هيأثروا على الطلب المعلّق وممكن يبقى غير صالح"
+              ? "النقل وتغيير المنصة هيأثروا على طلب التجديد المعلّق"
               : pendCustChanged
-                ? "نقله لعميل تاني هيخلي الطلب المعلّق غير صالح (الاشتراك بقى لعميل تاني)"
-                : "تغيير منصته هيأثر على الطلب المعلّق وممكن يبقى غير صالح أو يتسعّر بباقة المنصة الجديدة") +
+                ? "النقل هيخلي طلب التجديد المعلّق غير صالح"
+                : "تغيير المنصة هيأثر على طلب التجديد المعلّق") +
             " — لو متأكد اضغط حفظ تاني");
           if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
           return;
@@ -4381,7 +4381,7 @@ document.addEventListener("submit", function(ev){
        form.dataset.expiredConfirmed !== acc2.id + "|" + acc2.end){
       form.dataset.expiredConfirmed = acc2.id + "|" + acc2.end;
       toast("⚠️ حساب «" + acc2.name + "» خلص يوم " + fmtDate(acc2.end) +
-        " — لو متأكد إنه اتجدّد، اضغط حفظ تاني");
+        " — اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
       release();
       return;
@@ -4654,7 +4654,7 @@ document.addEventListener("submit", function(ev){
        باقي الملغي كأنه دين */
     if(String(rs.status || "") === "cancelled"){
       release();
-      toast("الاشتراك ده ملغي، ضيف اشتراك جديد بدل تجديده");
+      toast("الاشتراك ده ملغي");
       return;
     }
     var rPrice = num(fd.get("price"));
@@ -4694,7 +4694,7 @@ document.addEventListener("submit", function(ev){
        form.dataset.pausedConfirmed !== renewPausedAcc.id){
       form.dataset.pausedConfirmed = renewPausedAcc.id;
       toast("⚠️ حساب «" + renewPausedAcc.name +
-        "» موقوف دلوقتي — لو متأكد إنه اشتغل، اضغط تجديد تاني");
+        "» موقوف دلوقتي، اضغط تجديد تاني لو اشتغل");
       if(submitBtn) submitBtn.textContent = "جدّد رغم كده";
       release();
       return;
@@ -4715,7 +4715,7 @@ document.addEventListener("submit", function(ev){
       toast("⚠️ حساب «" + renewSeatAcc.name +
         "» ممتلئ في فترة التجديد (" + renewSeatPeak + " من " +
         renewSeatAcc.seats +
-        ") — لو متأكد إن فيه مكان، اضغط تجديد تاني");
+        ") — اضغط تجديد تاني لو فيه مكان");
       if(submitBtn) submitBtn.textContent = "جدّد رغم كده";
       release();
       return;
@@ -4731,7 +4731,7 @@ document.addEventListener("submit", function(ev){
         renewAccWarn.id + "|" + renewAccWarn.end + "|" + rEnd;
       toast("⚠️ حساب «" + renewAccWarn.name + "» بيخلص يوم " +
         fmtDate(renewAccWarn.end) + "، قبل التجديد ما يخلص يوم " +
-        fmtDate(rEnd) + " — لو متأكد إنه هيتجدّد، اضغط تجديد تاني");
+        fmtDate(rEnd) + " — اضغط تجديد تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "جدّد رغم كده";
       release();
       return;
@@ -4759,8 +4759,8 @@ document.addEventListener("submit", function(ev){
         next2 = String(fd.get("next2")||"");
     var err = $("#pwError");
     function pwErr(m){ if(err) err.innerHTML = '<div class="error-box">'+esc(m)+"</div>"; }
-    if(next.length < 6){ release(); pwErr("الجديدة لازم تكون 6 حروف على الأقل."); return; }
-    if(next.length > 128){ release(); pwErr("الجديدة لازم تكون 128 حرف على الأكثر."); return; }
+    if(next.length < 6){ release(); pwErr("الجديدة 6 حروف على الأقل"); return; }
+    if(next.length > 128){ release(); pwErr("الجديدة 128 حرف على الأكثر"); return; }
     if(!next.trim()){ release(); pwErr("الجديدة مينفعش تكون مسافات بس."); return; }
     if(next !== next2){ release(); pwErr("الكلمتين الجداد مش زي بعض."); return; }
     var oldSalt = vaultRecord.salt, oldWrapped = vaultRecord.wrappedKey,
@@ -4818,7 +4818,7 @@ document.addEventListener("submit", function(ev){
         return persist().then(function(){ release(); },
           function(){
             release();
-            toast("معرفتش ألغي تغيير كلمة المرور، الجديدة هي الشغالة دلوقتي");
+            toast("ما اتلغاش التغيير، الجديدة شغالة");
           });
       }
       /* نجاح التغيير يقفل النموذج ويمسح خاناته قبل الرسم،
@@ -4828,8 +4828,8 @@ document.addEventListener("submit", function(ev){
       if(typeof syncStop === "function" && typeof syncStart === "function"){
         try{ syncStop(); syncStart(); }catch(e){}
       }
-      toast("اتغيّرت كلمة المرور ✅ المزامنة هتشتغل بيها، " +
-        "خلّي الموحدة في Firebase زيها واعمل نسخة احتياطية جديدة");
+      toast("اتغيّرت كلمة المرور ✅ " +
+        "خلّي الموحدة زيها واعمل نسخة احتياطية");
     }).catch(function(e){
       release();
       if(e && e.message === "pw-cancelled"){
@@ -4851,7 +4851,7 @@ document.addEventListener("submit", function(ev){
         vaultRecord.iterations = oldIter;
         if(state && state.settings)
           state.settings.syncPassword = oldSyncPw;
-        pwErr("معرفتش أحفظ كلمة المرور الجديدة، القديمة لسه شغالة. حاول تاني.");
+        pwErr("ما اتحفظتش كلمة المرور الجديدة، القديمة شغالة");
       }
     });
     return;
@@ -4898,7 +4898,7 @@ document.addEventListener("submit", function(ev){
     if(sDate > todayStr() && form.dataset.futureConfirmed !== sDate){
       form.dataset.futureConfirmed = sDate;
       toast("⚠️ تاريخ البيع " + fmtDate(sDate) +
-        " لسه مجاش (في المستقبل) — لو متأكد اضغط تسجيل تاني");
+        " التاريخ لسه مجاش، اضغط تسجيل تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "سجّل رغم كده";
       release();
       return;
@@ -4928,7 +4928,7 @@ document.addEventListener("submit", function(ev){
     if(!(subAddPay > 0)){ release(); toast("اكتب المبلغ المدفوع"); return; }
     var subOwedBefore = Math.max(0, num(psub.price) - num(psub.paid));
     if(subOwedBefore <= 0.005){
-      release(); toast("الاشتراك ده مدفوع بالكامل، مفيش باقي"); return;
+      release(); toast("الاشتراك ده مدفوع بالكامل"); return;
     }
     /* نفس تحذيرات تسجيل دفع البيع: 7 أرقام أول ضغطة تحذّر
        والتانية تسجّل، والزيادة عن الباقي ما تتسجلش */
@@ -5054,7 +5054,7 @@ document.addEventListener("submit", function(ev){
     if(eDate > todayStr() && form.dataset.futureConfirmed !== eDate){
       form.dataset.futureConfirmed = eDate;
       toast("⚠️ تاريخ المصروف " + fmtDate(eDate) +
-        " لسه مجاش (في المستقبل) — لو متأكد اضغط حفظ تاني");
+        " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
       release();
       return;

@@ -119,7 +119,7 @@
       openModal("مش هينفع نحذف الباقة",
         "<p>باقة «" + esc(plan.name || "باقة") + "» مستخدمة في " + used.length +
         " اشتراك شغال على " + esc(plat.name || "المنصة") + ". " +
-        "غيّر باقتهم أو ألغيهم الأول، وبعدها اقدر أحذفها.</p>" +
+        "غيّر باقتهم أو ألغيهم الأول.</p>" +
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
@@ -135,7 +135,7 @@
         " طلب تجديد معلّق مدفوع على مدة باقة «" +
         esc(plan.name || "باقة") + "» على " +
         esc(plat.name || "المنصة") +
-        "، وحذفها هيخلي الطلب غير صالح. احسم الطلب الأول، وبعدها اقدر أحذفها.</p>" +
+        "، احسم الطلب الأول وبعدها احذفها.</p>" +
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
@@ -146,7 +146,7 @@
         if(!found2){ toast("الباقة دي مش موجودة"); render(); return; }
         plat = found2.plat; plan = found2.plan;
         if(planUsedBy(plat, plan).length){
-          toast("الباقة بقت مستخدمة في اشتراك شغال — ما اتحذفتش");
+          toast("الباقة مستخدمة في اشتراك شغال، ما اتحذفتش");
           render(); return;
         }
         /* إعادة فحص وقت التنفيذ: طلب معلّق وصل ونافذة
@@ -156,7 +156,7 @@
             ? pendingRenewalsBlockingPlan(plat, plan) : [];
         if(pendingPlan2.length){
           toast("فيه " + pendingPlan2.length +
-            " طلب تجديد معلّق مدفوع على مدة الباقة دي — ما اتحذفتش");
+            " فيه طلب تجديد معلّق على الباقة دي، ما اتحذفتش");
           render(); return;
         }
         /* لقطة قبل الحذف والتثبيت: لو الحفظ فشل الباقة
@@ -230,7 +230,7 @@
       openModal("مش هينفع نحذف المنصة",
         "<p>منصة «" + esc(plat.name || "منصة") + "» عليها " +
         used.length + " اشتراك شغال. " +
-        "ألغيهم أو انقلهم لمنصة تانية الأول، وبعدها اقدر أحذفها.</p>" +
+        "انقلهم أو ألغيهم الأول.</p>" +
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
@@ -248,7 +248,7 @@
       openModal("مش هينفع نحذف المنصة",
         "<p>منصة «" + esc(plat.name || "منصة") + "» عليها " +
         platAccounts.length + " حساب رئيسي. " +
-        "انقلهم لمنصة تانية أو احذفهم الأول، وبعدها اقدر أحذفها.</p>" +
+        "انقلهم أو احذفهم الأول.</p>" +
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
@@ -260,7 +260,7 @@
         "<p>فيه " + pendingPlat.length +
         " طلب تجديد معلّق مدفوع على منصة «" +
         esc(plat.name || "منصة") +
-        "» بمدة مختلفة عن مدة اشتراكه، وحذفها هيخلي الطلب غير صالح. احسم الطلب الأول، وبعدها اقدر أحذفها.</p>" +
+        "» بمدة مختلفة، احسم الطلب الأول وبعدها احذفها.</p>" +
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
@@ -271,7 +271,7 @@
         var plat2 = findPlatformRec(id);
         if(!plat2){ toast("المنصة دي مش موجودة"); render(); return; }
         if(platformActiveSubs(plat2).length){
-          toast("المنصة بقى عليها اشتراك شغال — ما اتحذفتش");
+          toast("المنصة عليها اشتراك شغال، ما اتحذفتش");
           render(); return;
         }
         if((state.accounts || []).some(function(a){
@@ -281,7 +281,7 @@
                 samePlatformName(a.platformName || "",
                   plat2.name || ""));
            })){
-          toast("المنصة بقى عليها حساب رئيسي — ما اتحذفتش");
+          toast("المنصة عليها حساب رئيسي، ما اتحذفتش");
           render(); return;
         }
         var pendingPlat2 =
@@ -289,7 +289,7 @@
             ? pendingRenewalsBlockingPlatform(plat2) : [];
         if(pendingPlat2.length){
           toast("فيه " + pendingPlat2.length +
-            " طلب تجديد معلّق مدفوع على المنصة دي — ما اتحذفتش");
+            " فيه طلب تجديد معلّق على المنصة دي، ما اتحذفتش");
           render(); return;
         }
         /* فترات قديمة تكلفتها من الباقة تتثبت قبل الحذف */
@@ -424,7 +424,7 @@
     if(date > todayStr() && form.dataset.futureConfirmed !== date){
       form.dataset.futureConfirmed = date;
       toast("⚠️ تاريخ البيع " + fmtDate(date) +
-        " لسه مجاش (في المستقبل) — لو متأكد اضغط حفظ تاني");
+        " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       return;
     }
     /* منع إرسال مزدوج زي باقي النماذج: بعد كل التحقق

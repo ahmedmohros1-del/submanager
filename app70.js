@@ -1486,7 +1486,7 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
       portalS.lastInputFingerprint = "";
       portalS.lastCheckAt = 0;
       portalS.conflictUntil = Date.now() + 30000;
-      portalS.statusText = "المتابعة واقفة: تعارض مع جهاز تاني — هتتحقق تاني لوحدها";
+      portalS.statusText = "المتابعة واقفة: تعارض مع جهاز تاني";
     }
     portalS.busy = false;
     var rerun = rerunIfAsked();
@@ -1671,8 +1671,8 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
       portalS.publishBackoffUntil = Date.now() + Math.min(60000,
         5000 * Math.pow(2, portalS.publishFailCount - 1));
       portalS.statusText = authRefused
-        ? "المتابعة واقفة: حدّث قواعد Firebase عشان تشتغل"
-        : "المتابعة واقفة — شوف النت، هتحاول تاني لوحدها";
+        ? "المتابعة واقفة: حدّث قواعد Firebase"
+        : "المتابعة واقفة، شوف النت";
     }
     var noPoll = typeof syncEnabled !== "function" ||
       !syncEnabled();
@@ -2851,7 +2851,7 @@ function portalRenewalInvalidReason(cust, sub, terms){
   if(sub.customerId !== cust.id) return "الاشتراك بقى لعميل تاني";
   if(String(sub.status || "") === "cancelled")
     return "الاشتراك ملغي";
-  if(!terms) return "باقة المدة دي مش موجودة أو سعرها صفر";
+  if(!terms) return "باقة المدة دي مش مسعّرة";
   return "";
 }
 /* طلبات تجديد عميل اتحذف وهو عنده طلب معلّق مدفوع: لقطة
@@ -3211,9 +3211,9 @@ function portalRenewalsCardHtml(){
         '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
         "للتجديد دلوقتي: " +
         esc(entry.undecryptable
-          ? "مش قادرين نقرا تفاصيله، غالباً باسورد العميل اتغير بعد ما بعت الطلب"
+          ? "مش قادرين نقرا تفاصيله"
           : portalRenewalInvalidReason(cust, sub, terms)) +
-        " — صلّح السبب وهيبان كطلب عادي، أو ارفضه</div>" +
+        " — صلّح السبب أو ارفضه</div>" +
         '<div class="actions renewal-actions">' +
           '<button class="btn btn-sm btn-danger" type="button" ' +
             'data-action="renewal-reject" data-id="' + esc(entry.id) +
@@ -3255,12 +3255,12 @@ function portalRenewalsCardHtml(){
             esc(money(current))) : "") +
       (terms.credit > 0 && current < terms.price
         ? row("خصم الرصيد", current === 0
-            ? "تجديد من غير دفع: رصيد العميل غطّى السعر"
+            ? "رصيد العميل غطّى السعر"
             : "بعد خصم رصيد دفع زيادة " +
               esc(money(terms.credit))) : "") +
       (entry.requestedEnd && entry.requestedEnd !== String(sub.end || "")
         ? '<div class="meta renewal-row">' +
-          "⚠️ الانتهاء اتغير من وقت الطلب: كان " +
+          "⚠️ الانتهاء اتغير: كان " +
           esc(fmtDate(entry.requestedEnd)) + " وبقى " +
           esc(fmtDate(sub.end || "")) + "</div>" : "") +
       (entry.payMethod ? row("دفع من", esc(entry.payMethod)) : "") +
@@ -3310,7 +3310,7 @@ function portalConfirmRenewal(id){
     portalRenewalRemove(id);
     var donePw = state.settings && state.settings.syncPassword;
     if(donePw) portalRenewalDelete(donePw, id);
-    toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+    toast("الطلب ده اتعالج خلاص");
     return Promise.resolve(false);
   }
   /* حساب رئيسي موقوف/ممتلئ/بيخلص قبل نهاية التجديد: أول
@@ -3349,7 +3349,7 @@ function portalConfirmRenewal(id){
     return result;
   }
   if(!password){
-    toast("المزامنة مش مفعلة، فمعرفتش أوصل لطلب التجديد — فعّل المزامنة من الإعدادات وحاول تاني");
+    toast("فعّل المزامنة من الإعدادات وحاول تاني");
     return Promise.resolve(done(false));
   }
   var check;
@@ -3361,7 +3361,7 @@ function portalConfirmRenewal(id){
     if(state !== confirmState) return false;
     if(r && r.status === 404){
       portalRenewalRemove(id);
-      toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+      toast("الطلب ده اتعالج خلاص");
       return false;
     }
     if(!r || !r.ok) throw new Error("renewal-check");
@@ -3370,7 +3370,7 @@ function portalConfirmRenewal(id){
       portalFsDecode(f.iv) + "\n" + portalFsDecode(f.data);
     if(remoteKey !== entry.key){
       portalS.lastRenewalAt = 0;
-      toast("الطلب اتغير من وقت ما فتحته — راجع بياناته واضغط تاني");
+      toast("الطلب اتغير، راجعه واضغط تاني");
       return portalProcessRenewals(password)
         .then(function(){ return false; });
     }
@@ -3378,7 +3378,7 @@ function portalConfirmRenewal(id){
        تاني/سباق): ما نجددش تاني */
     if(portalRenewalDoneStored()[id] || portalRenewalDecided(id)){
       portalRenewalRemove(id);
-      toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+      toast("الطلب ده اتعالج خلاص");
       return false;
     }
     var cust = (state.customers || []).filter(function(c){
@@ -3396,7 +3396,7 @@ function portalConfirmRenewal(id){
          يتمسحش فوراً، يفضل لمهلة الاحتفاظ يمكن يتصلح
          ويبان تاني، ويتشال من القائمة الحالية بس */
       portalRenewalRemove(id);
-      toast("الطلب ده ما عادش صالح دلوقتي — باين في التجديدات بسبب المشكلة لحد ما تتصلح");
+      toast("الطلب ده مش صالح دلوقتي، شوف سببه في التجديدات");
       return false;
     }
     var newEnd = typeof renewalEndForMonths === "function"
@@ -3435,7 +3435,7 @@ function portalConfirmRenewal(id){
         });
       });
   }).catch(function(){
-    toast("التجديد ما كملش — شوف النت وحاول تاني، الطلب لسه موجود");
+    toast("التجديد ما كملش، الطلب لسه موجود");
     return false;
   }).then(done, function(){ return done(false); });
 }
@@ -3456,7 +3456,7 @@ function portalRejectRenewal(id){
     portalRenewalRemove(id);
     var donePw = state.settings && state.settings.syncPassword;
     if(donePw) portalRenewalDelete(donePw, id);
-    toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+    toast("الطلب ده اتعالج خلاص");
     return Promise.resolve(false);
   }
   portalRenewalActing[id] = true;
@@ -3468,7 +3468,7 @@ function portalRejectRenewal(id){
     return result;
   }
   if(!password){
-    toast("المزامنة مش مفعلة، فمعرفتش أوصل لطلب التجديد — فعّل المزامنة من الإعدادات وحاول تاني");
+    toast("فعّل المزامنة من الإعدادات وحاول تاني");
     return Promise.resolve(done(false));
   }
   var rejectState = state;
@@ -3484,7 +3484,7 @@ function portalRejectRenewal(id){
        وهو اتجدد فعلاً */
     if(r && r.status === 404){
       portalRenewalRemove(id);
-      toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+      toast("الطلب ده اتعالج خلاص");
       return false;
     }
     if(!r || !r.ok) throw new Error("renewal-check");
@@ -3496,13 +3496,13 @@ function portalRejectRenewal(id){
        من طلب كان مفكوكاً ومتحققاً منه */
     if(entry.key && remoteKey !== entry.key){
       portalS.lastRenewalAt = 0;
-      toast("الطلب اتغير من وقت ما فتحته — راجع بياناته واضغط تاني");
+      toast("الطلب اتغير، راجعه واضغط تاني");
       return portalProcessRenewals(password)
         .then(function(){ return false; });
     }
     if(portalRenewalDoneStored()[id] || portalRenewalDecided(id)){
       portalRenewalRemove(id);
-      toast("الطلب ده اتعالج خلاص — مش هيتنفذ تاني");
+      toast("الطلب ده اتعالج خلاص");
       return false;
     }
   var cust = (state.customers || []).filter(function(c){
@@ -3531,7 +3531,7 @@ function portalRejectRenewal(id){
     });
   });
   }).catch(function(){
-    toast("الرفض ما كملش — شوف النت وحاول تاني، الطلب لسه موجود");
+    toast("الرفض ما كملش، الطلب لسه موجود");
     return false;
   }).then(done, function(){ return done(false); });
 }
@@ -3646,7 +3646,7 @@ function portalPasswordLineHtml(c){
       custPhoneNorm.length < 8 || custPhoneNorm.length > 15)
     ? '<span class="meta" style="display:block;margin-top:4px;' +
       'color:var(--red);font-weight:700">' +
-      '⚠️ من غير رقم واتساب مش هيقدر يدخل My Subscriptions</span>'
+      '⚠️ من غير رقم مش هيقدر يدخل</span>'
     : "";
   if(portalPasswordEditingId === c.id){
     return '<span class="meta" style="display:flex;align-items:center;gap:8px;' +
@@ -3794,7 +3794,7 @@ document.addEventListener("click", function(ev){
     };
     if(turningOn) apply();
     else openConfirm("إيقاف",
-      "المنشور هيتمسح والعملاء مش هيشوفوا اشتراكاتهم. متأكد؟",
+      "العملاء مش هيشوفوا اشتراكاتهم. متأكد؟",
       "إيقاف", apply);
   }
 });
@@ -3830,7 +3830,7 @@ document.addEventListener("submit", function(ev){
       !(v.charAt(0) === "0" && v.length !== 11);
   }
   if(!instaN && !walletN)
-    payWarn.push("الرقمين فاضيين، كده العملاء مش هيقدروا يطلبوا تجديد");
+    payWarn.push("الرقمين فاضيين، العملاء مش هيطلبوا تجديد");
   if(walletN && !payPhoneOk(walletN))
     payWarn.push("رقم المحفظة «" + walletN +
       "» شكله مش رقم موبايل مظبوط");

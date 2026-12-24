@@ -29,7 +29,7 @@ var syncS = {
   running:false, busy:false, rerun:false, rerunFull:false,
   dirty:false, editSeq:0, stateGen:0,
   applying:false, pendingChoice:null, devices:[],
-  status:"off", statusText:"المزامنة مش مفعّلة — اضغط «فعّل المزامنة» تحت",
+  status:"off", statusText:"المزامنة مش مفعّلة",
   lastSyncAt:0, salt:"", keyCache:{}, pollCount:0,
   failCount:0, nextPollAt:0, onlineBound:false,
   deviceIdCache:"", lastHeartAt:0, lastListAt:0,
@@ -1355,7 +1355,7 @@ function syncPushMerged(password, merged, precondition){
   var plain = JSON.stringify(merged);
   if(plain.length > SYNC_PAYLOAD_WARN)
     syncSetStatus("warn",
-      "البيانات قربت من آخر حجم للمزامنة — اعمل نسخة احتياطية");
+      "البيانات قربت من آخر حجم للمزامنة");
   /* فحص حجم صريح قبل التشفير: الـblob المشفر base64 لبيانات
      UTF-8 + وسم GCM، فحجمه معروف من النص الصريح قبل ما
      نشفّر حاجة هتترفض أصلاً. الفحص اللي بعد التشفير فضل
@@ -1457,7 +1457,7 @@ function syncCycleFull(password, attempt, poll, meta, guard){
         syncS.pendingChoice = { payload:remotePayload,
           updateTime:remote.updateTime };
         syncSetStatus("choice",
-          "فيه بيانات على جهاز تاني — اختار تبدأ بإيه تحت");
+          "فيه بيانات على جهاز تاني، اختار تحت");
         if(typeof render === "function") render();
         return null;
       }
@@ -1513,7 +1513,7 @@ function syncCycleFull(password, attempt, poll, meta, guard){
           _meta:{ tomb:{}, settingsU:0 } },
         updateTime:remote.updateTime, decryptFailed:true };
       syncSetStatus("choice",
-        "البيانات المتزامنة مش بتتفك بكلمة الدخول — لو بيانات الموبايل ده هي الصح اضغط «بيانات الموبايل ده»");
+        "البيانات المتزامنة مش بتتفك بكلمة الدخول");
       if(typeof render === "function") render();
       return null;
     });
@@ -1655,14 +1655,14 @@ function syncNow(opts){
     syncS.nextPollAt = Date.now() + syncBackoffDelayMs(syncS.failCount);
     if(msg === "sync-wrong-password")
       syncSetStatus("error",
-        "المزامنة وقفت: كلمة الدخول لازم تبقى الموحدة — غيّر كلمة مرور الدخول ليها من الإعدادات");
+        "المزامنة وقفت: كلمة الدخول مش الموحدة");
     else if(msg === "sync-decrypt-failed")
       syncSetStatus("error",
-        "المزامنة وقفت: كلمة الدخول لازم تبقى الموحدة — غيّر كلمة مرور الدخول ليها من الإعدادات");
+        "المزامنة وقفت: كلمة الدخول مش الموحدة");
     else if(msg === "sync-too-big")
-      syncSetStatus("error", "المزامنة وقفت: البيانات أكبر من آخر حجم ليها — اعمل نسخة احتياطية الأول");
+      syncSetStatus("error", "المزامنة وقفت: البيانات كبيرة، اعمل نسخة احتياطية");
     else
-      syncSetStatus("error", "المزامنة وقفت — شوف النت، هتحاول تاني لوحدها");
+      syncSetStatus("error", "المزامنة وقفت، شوف النت");
     function finishErr(){
       syncS.busy = false;
       /* طلب جه أثناء الدورة (فتح قفل مثلاً) بيتنفذ حتى لو
@@ -1757,7 +1757,7 @@ function syncFirstJoin(choice){
     /* الرفع فشل بعد تطبيق الاختيار: dirty عشان الفحص
        الجاي يعيد الدمج والرفع بدل «متزامن» كاذبة */
     syncS.dirty = true;
-    syncSetStatus("error", "المزامنة وقفت — شوف النت واضغط «مزامنة دلوقتي»");
+    syncSetStatus("error", "المزامنة وقفت، شوف النت");
     return false;
   });
 }
@@ -1848,7 +1848,7 @@ function syncStart(){
   syncEnsureMeta();
   if(!syncEnabled()){
     syncSetStatus("off", state.settings.syncManualOff
-      ? "المزامنة موقوفة — فعّلها من الزرار تحت" : "المزامنة مش مفعّلة — اضغط «فعّل المزامنة» تحت");
+      ? "المزامنة موقوفة" : "المزامنة مش مفعّلة");
     /* المزامنة موقوفة يدوياً والفتح ده أول فرصة من ساعة ما
        التطبيق اتقفل: تعديل أوفلاين قبل القفل (حذف عميل،
        تغيير كلمة مرور) أو حالة مستوردة متابعتها موقوفة لازم
@@ -1912,7 +1912,7 @@ function syncEnable(password, deviceName){
     String(deviceName || "").trim().slice(0, 60) || syncAutoDeviceName();
   if(!state.settings.syncPassword){
     syncSetStatus("off",
-      "المزامنة وقفت: كلمة الدخول لازم تبقى الموحدة — غيّر كلمة مرور الدخول ليها من الإعدادات");
+      "المزامنة وقفت: كلمة الدخول مش الموحدة");
     return Promise.resolve(false);
   }
   syncS.token = ""; syncS.refresh = ""; syncS.keyCache = {};
@@ -1927,7 +1927,7 @@ function syncEnable(password, deviceName){
     state.settings.syncPassword = prevPw;
     state.settings.syncDeviceName = prevName;
     syncSetStatus("error",
-      "المزامنة ما اتفعّلتش — التخزين مليان، فضّي مساحة وحاول تاني");
+      "المزامنة ما اتفعّلتش، التخزين مليان");
     if(typeof render === "function") render();
     return false;
   });
@@ -1940,7 +1940,7 @@ function syncDisable(){
   var prevOff2 = state.settings.syncManualOff;
   state.settings.syncManualOff = true;
   syncStop();
-  syncSetStatus("off", "المزامنة موقوفة — فعّلها من الزرار تحت");
+  syncSetStatus("off", "المزامنة موقوفة");
   return persist().then(function(){
     if(typeof render === "function") render();
     return true;
@@ -1949,7 +1949,7 @@ function syncDisable(){
        وإلا القفل والفتح يرجّعها من غير ما يعرف */
     state.settings.syncManualOff = prevOff2;
     syncSetStatus("error",
-      "المزامنة ما وقفتش — التخزين مليان، فضّي مساحة وحاول تاني");
+      "المزامنة ما وقفتش، التخزين مليان");
     if(!prevOff2) syncStart();
     if(typeof render === "function") render();
     return false;
@@ -2026,7 +2026,7 @@ function syncCardHtml(){
       '<button class="btn btn-primary" type="button" data-action="sync-firstjoin" data-choice="local">بيانات الموبايل ده</button>' +
       "</div>";
   } else if(syncS.pendingChoice){
-    html += '<p class="meta">⚠️ الدمج ممكن يكرر عميل.</p>' +
+    html += '<p class="meta">⚠️ الدمج ممكن يكرر عميل</p>' +
       '<div class="settings-actions">' +
       '<button class="btn btn-primary" type="button" data-action="sync-firstjoin" data-choice="merge">ادمج الاتنين</button>' +
       '<button class="btn" type="button" data-action="sync-firstjoin" data-choice="remote">البيانات المتزامنة</button>' +

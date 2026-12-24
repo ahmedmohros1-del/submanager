@@ -225,7 +225,7 @@ function bigAmountWarnings(pairs){
   (pairs || []).forEach(function(p){
     if(p && isBigAmount(p[1]))
       out.push(p[0] + " " + money(p[1]) +
-        " مبلغ كبير (7 أرقام أو أكتر)، راجعه لو فيه صفر زيادة");
+        " مبلغ كبير، راجعه");
   });
   return out;
 }
@@ -2197,8 +2197,8 @@ function showAuth(){
     '<div class="auth-wrap"><div class="auth-card">'+
       "<h1>🔐 Social Deals</h1>"+ msg +
       (vaultLoadError
-        ? '<div class="error-box">معرفتش أقرا بياناتك المحفوظة على الجهاز ده. ' +
-          'بياناتك زي ما هي ومتعملش كلمة سر جديدة. جرّب تاني، ولو فضلت كده ' +
+        ? '<div class="error-box">معرفتش أقرا بياناتك المحفوظة ' +
+          'بياناتك زي ما هي، جرّب تاني ' +
           'استورد نسخة احتياطية سليمة.</div>' +
           '<button class="btn btn-primary btn-big" type="button" data-action="retry-init">حاول تاني</button>' +
           '<button class="btn btn-block" type="button" data-action="import-backup" style="margin-top:14px">استيراد نسخة احتياطية</button>'
@@ -2217,7 +2217,7 @@ function showAuth(){
         '<div class="field"><label for="setupPw2">اكتبها تاني</label>'+
         '<input id="setupPw2" name="password2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
         '<div id="authError"></div>'+
-        '<div class="warn-box">⚠️ نسيت كلمة المرور؟ البيانات مش هترجع.</div>'+
+        '<div class="warn-box">⚠️ نسيت كلمة المرور؟ البيانات مش هترجع</div>'+
         '<button class="btn btn-primary btn-big" type="submit">ابدأ</button>'+
       "</form>"+
       '<button class="btn btn-block" type="button" data-action="import-backup" style="margin-top:14px">عندي نسخة احتياطية</button>'+
@@ -3046,9 +3046,9 @@ function exportTestAlarm(){
     "DTSTART:" + utcStamp(start),
     "DTEND:" + utcStamp(end),
     "SUMMARY:" + icsEscape("تجربة إنذار Social Deals 🔔"),
-    "DESCRIPTION:" + icsEscape("لو التنبيه ده وصلك، يبقى الإنذار شغال تمام."),
+    "DESCRIPTION:" + icsEscape("الإنذار شغال تمام"),
     "BEGIN:VALARM","ACTION:DISPLAY",
-    "DESCRIPTION:" + icsEscape("تجربة إنذار Social Deals 🔔 — الإنذار شغال!"),
+    "DESCRIPTION:" + icsEscape("الإنذار شغال 🔔"),
     "TRIGGER:-PT1M","END:VALARM","END:VEVENT","END:VCALENDAR"];
   downloadFile(lines.map(foldIcsLine).join("\r\n") + "\r\n",
     "socialdeals-test-alarm.ics", "text/calendar;charset=utf-8");
@@ -3058,7 +3058,7 @@ function exportTestAlarm(){
   catch(e){ timeText = pad(alarmAt.getHours()) + ":" + pad(alarmAt.getMinutes()); }
   openModal("🔔 تجربة إنذار بعد ساعة",
     '<div class="ok-box">التنبيه هيجيلك الساعة <strong>'+esc(timeText)+"</strong>.</div>"+
-    "<p>استورد الملف في تقويم جوجل: افتح calendar.google.com ← ⚙️ الإعدادات ← "+
+    "<p>استورد الملف في تقويم جوجل ← ⚙️ الإعدادات ← "+
     "استيراد وتصدير ← استيراد ← اختر الملف.</p>"+
     '<div class="warn-box">⚠️ من غير الاستيراد، مفيش تنبيه.</div>'+
     '<button class="btn btn-primary btn-big" type="button" data-action="close-modal">تمام</button>');

@@ -1399,7 +1399,7 @@ function decisionNoticesHtml(data){
     if(platform && plan) platform += " — " + plan;
     var text = n.s === "pw" ? "تم تغيير الباسورد" :
       n.s === "pwno"
-        ? "طلب تغيير الباسورد ما اتنفذش، حاول تاني" :
+        ? "طلب التغيير ما اتنفذش، حاول تاني" :
       n.s === "ok"
       ? "✅ طلبك اتجدد" + (platform ? " — " + platform : "") +
         (n.end ? "، هيخلص يوم " + fmtDate(n.end) : "")
@@ -1776,7 +1776,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
     return html + renewDatesHtml(sub, null, currency) +
       '<div class="notice" ' +
       'style="display:block;margin:11px 0 0">' +
-      'كلّم الإدارة عشان تعرف سعر التجديد.</div>' +
+      'كلّم الإدارة لمعرفة السعر</div>' +
       '<div class="renew-actions">' +
       '<button type="button" class="btn btn-ghost" ' +
       'data-renew-close="1">رجوع</button></div></div>';
@@ -1917,7 +1917,7 @@ function openRenew(index){
     return true;
   /* نسخة محفوظة قديمة للعرض بس: مفيش تجديد يبدأ منها */
   if(showingCachedData){
-    showError("دي نسخة محفوظة للعرض بس، التجديد بعد ما النت يرجع.");
+    showError("للعرض بس، التجديد بعد ما النت يرجع");
     return false;
   }
   var shownData = displayedData || lastData;
@@ -2117,8 +2117,8 @@ function applyRenewChanged(state, check, data, session){
      !check.options.length || !check.pay){
     if(renewState === state) closeRenew();
     if(lastData && mine) render(lastData);
-    if(mine) showError("بيانات الاشتراك اتغيرت قبل الإرسال، " +
-      "راجعها. لو دفعت خلاص كلّم الإدارة.");
+    if(mine) showError("بيانات الاشتراك اتغيرت، " +
+      "راجعها. كلّم الإدارة");
     return;
   }
   state.sub = check.sub;
@@ -2135,17 +2135,17 @@ function applyRenewChanged(state, check, data, session){
   if(renewState === state && mine){
     renderRenewStep();
     showRenewMsg("البيانات اتغيرت قبل الإرسال، راجع " +
-      "التفاصيل والسعر. لو دفعت خلاص كلّم الإدارة.");
+      "التفاصيل والسعر");
   }else if(mine){
-    showError("البيانات اتغيرت قبل الإرسال، راجعها. " +
-      "لو دفعت خلاص كلّم الإدارة.");
+    showError("البيانات اتغيرت، راجعها " +
+      "كلّم الإدارة");
   }
 }
 function submitRenew(){
   if(renewBusy || !renewState || renewState.sent || !currentLogin)
     return Promise.resolve(false);
   if(showingCachedData){
-    showRenewMsg("دي نسخة محفوظة للعرض بس، التجديد بعد ما النت يرجع.");
+    showRenewMsg("للعرض بس، التجديد بعد ما النت يرجع");
     return Promise.resolve(false);
   }
   var state = renewState, session = currentLogin;
@@ -2164,7 +2164,7 @@ function submitRenew(){
     return Promise.resolve(false);
   }
   if(payFrom && !cleanPayerPhone(payFrom.payer)){
-    showRenewMsg("اكتب رقم الموبايل اللي دفعت منه صح (11 رقم يبدأ بـ01).");
+    showRenewMsg("اكتب رقم الموبايل اللي دفعت منه (11 رقم)");
     var payerField = document.getElementById("renew-payer");
     if(payerField && payerField.focus) payerField.focus();
     return Promise.resolve(false);
@@ -2224,7 +2224,7 @@ function submitRenew(){
         /* العلامة ما اتحفظتش (مساحة مليانة): اللوحة تفضل
            مفتوحة بالتنبيه بدل قفل صامت وإرسال مكرر بعدين */
         showRenewMsg("طلبك وصل، بس مساحة الجهاز مليانة " +
-          "فما اتحفظتش علامته — ما تبعتش الطلب تاني.");
+          "ما تبعتش الطلب تاني");
         return true;
       }
       if(renewState === state) closeRenew(false, false, false);
@@ -2236,7 +2236,7 @@ function submitRenew(){
       if(currentLogin === session && renewState === state){
         var btn = document.getElementById("renew-send");
         if(btn) btn.disabled = false;
-        showRenewMsg("طلب التجديد ما اتبعتش، حاول تاني. لو فضل كده كلّم الإدارة.");
+        showRenewMsg("طلب التجديد ما اتبعتش، حاول تاني");
       }
       return false;
     });
@@ -2271,15 +2271,15 @@ function submitRenew(){
     return { unreachable:true };
   }).then(function(fresh){
     if(fresh.malformed)
-      return abortRenew("البيانات مش مظبوطة دلوقتي، حاول تاني بعد شوية.");
+      return abortRenew("البيانات مش مظبوطة، حاول تاني");
     if(fresh.missing)
       return abortRenew("بياناتك اتغيرت، اقفل وادخل تاني. " +
-        "لو دفعت خلاص كلّم الإدارة.");
+        "كلّم الإدارة");
     if(fresh.unreachable) return sendNow(session.password);
     var data = fresh.result.data;
     if(session.cid && data.cid && data.cid !== session.cid)
       return abortRenew("بياناتك اتغيرت، اقفل وادخل تاني. " +
-        "لو دفعت خلاص كلّم الإدارة.");
+        "كلّم الإدارة");
     if(fresh.promoted){
       session.password = fresh.password;
       session.docId = fresh.result.docId;
@@ -2337,7 +2337,7 @@ elResult.addEventListener("click", function(ev){
             setTimeout(function(){ hint.textContent = "نسخ"; }, 1500);
         }
       }else{
-        showRenewMsg("ما اتنسخش، انسخ الرقم يدوي.");
+        showRenewMsg("ما اتنسخش، انسخه يدوي");
       }
     });
     return;
@@ -2940,7 +2940,7 @@ function offlineNoteHtml(){
     ? " (" + fmtDateValue(new Date(showingCachedAt)) + ")" : "";
   return '<div class="decision-notice" role="status"><span>' +
     '⚠️ النت واقع، دي آخر نسخة محفوظة' + esc(when) +
-    ' للعرض بس. التجديد وتغيير الباسورد بعد ما النت يرجع.' +
+    ' للعرض بس، التجديد بعد ما النت يرجع' +
     '</span></div>';
 }
 function isNetworkError(e){
@@ -3185,7 +3185,7 @@ function doLookup(phone, password, _remember, fromSaved,
   if(!digitsOnly(phoneStr) && !knownPhoneIntl)
     return invalid("ادخل رقم الواتساب.");
   if(!knownPhoneIntl && !phoneCandidates(phoneStr).length)
-    return invalid("رقم الواتساب مش مظبوط، راجعه وحاول تاني.");
+    return invalid("رقم الواتساب مش مظبوط");
   if(!validPassword(password))
     return invalid(Array.from(password).length > 64
       ? "كلمة المرور أطول من 64 حرف"
@@ -3254,7 +3254,7 @@ function doLookup(phone, password, _remember, fromSaved,
       elPhone.value = phoneStr;
       elPassword.value = "";
       showError(knownCid ? "كلمة المرور اتغيرت، ادخل الجديدة."
-                         : "ادخل كلمة المرور تاني عشان نأكد الدخول.");
+                         : "ادخل كلمة المرور تاني");
       return false;
     }
     /* مستند تالف الشكل ما يتعرضش كأنه عميل من غير اشتراكات،
@@ -3266,7 +3266,7 @@ function doLookup(phone, password, _remember, fromSaved,
         elActions.style.display = "none";
         elForm.style.display = "";
       }
-      showError("البيانات مش مظبوطة دلوقتي، حاول تاني بعد شوية.");
+      showError("البيانات مش مظبوطة، حاول تاني");
       return false;
     }
     if(!data){
@@ -3282,7 +3282,7 @@ function doLookup(phone, password, _remember, fromSaved,
         elPassword.value = "";
         showError("كلمة المرور اتغيرت، ادخل الجديدة.");
       }else{
-        showError("الرقم أو كلمة المرور غلط، راجعهم وحاول تاني.");
+        showError("الرقم أو كلمة المرور غلط");
       }
       return false;
     }
@@ -3334,13 +3334,13 @@ function doLookup(phone, password, _remember, fromSaved,
         pendingPasswordTs:pendingPasswordTs })
       .then(function(shown){
         if(shown || seq !== lookupSeq) return shown;
-        showError("مشكلة اتصال، اتأكد من النت وحاول تاني.");
+        showError("مشكلة اتصال، حاول تاني");
         return false;
       });
     }
     showError(e && e.message === "not-enabled"
-      ? "المتابعة مش مفعّلة دلوقتي، كلّم الإدارة."
-      : "مشكلة اتصال، اتأكد من النت وحاول تاني.");
+      ? "المتابعة مش مفعّلة، كلّم الإدارة"
+      : "مشكلة اتصال، حاول تاني");
     return false;
   });
 }
@@ -3357,11 +3357,11 @@ if(elForgot && elForgot.addEventListener)
        بوضوح وبديلها بدل الصمت أو رسالة عامة مضللة */
     var raw = adminContactRaw();
     if(raw.instapay || raw.wallet)
-      showError("رقم واتساب الإدارة مش متاح هنا، المتاح " +
-        "عنوان دفع بس. كلّم الإدارة من وسيلة التواصل اللي " +
-        "تعرفها واطلب كلمة المرور.");
+      showError("رقم واتساب الإدارة مش متاح هنا " +
+        "عنوان دفع بس " +
+        "واطلب كلمة المرور");
     else
-      showError("كلّم الإدارة على واتساب واطلب كلمة المرور.");
+      showError("كلّم الإدارة على واتساب");
   });
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
@@ -3395,7 +3395,7 @@ elLogout.addEventListener("click", function(){
 elChange.addEventListener("click", function(){
   if(!currentLogin || lookupBusy || pwBusy) return;
   if(showingCachedData){
-    showError("دي نسخة محفوظة للعرض بس، تغيير الباسورد بعد ما النت يرجع.");
+    showError("للعرض بس، تغيير الباسورد بعد ما النت يرجع");
     return;
   }
   if(elPwForm.style.display === "none"){
@@ -3420,7 +3420,7 @@ elPwForm.addEventListener("submit", function(ev){
   ev.preventDefault();
   if(pwBusy || lookupBusy || !currentLogin) return;
   if(showingCachedData){
-    showPwMsg("دي نسخة محفوظة للعرض بس، تغيير الباسورد بعد ما النت يرجع.", true);
+    showPwMsg("للعرض بس، تغيير الباسورد بعد ما النت يرجع", true);
     return;
   }
   var session = currentLogin;
@@ -3446,12 +3446,12 @@ elPwForm.addEventListener("submit", function(ev){
     return;
   }
   if(next === session.password){
-    showPwMsg("الجديدة زي الحالية، اكتب واحدة مختلفة.", true);
+    showPwMsg("الجديدة زي الحالية", true);
     try{ elPwNew.focus(); }catch(e){}
     return;
   }
   if(confirm !== next){
-    showPwMsg("التأكيد مش زي الجديدة، راجعه وحاول تاني.", true);
+    showPwMsg("التأكيد مش زي الجديدة", true);
     try{ elPwConfirm.focus(); }catch(e){}
     return;
   }
@@ -3488,7 +3488,7 @@ elPwForm.addEventListener("submit", function(ev){
     if(currentLogin !== session) return;
     /* فشل إرسال (قواعد لسه ما اتنشرتش أو شبكة): الدخول
        والمعلّق القديم زي ما هما */
-    showPwMsg("طلب التغيير ما اتبعتش، حاول تاني. لو فضل كده كلّم الإدارة.", true);
+    showPwMsg("طلب التغيير ما اتبعتش، حاول تاني", true);
   });
 });
 /* وهو مفتوح: تحديث دوري كل 8 ثواني ورجوع فوري زي تطبيق

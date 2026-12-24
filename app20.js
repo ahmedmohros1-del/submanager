@@ -33,7 +33,7 @@
           /* سطر الإجمالي المستحق بيفضل زي ما هو، بس بنوضّح إن المدفوع صفر */
           var due = document.querySelector('#rnDue');
           if(due && due.textContent.indexOf("لسه مسجل صفر") < 0){
-            due.textContent += " — لسه مسجل صفر، اكتب اللي اتدفع فعلاً.";
+            due.textContent += " — اكتب اللي اتدفع فعلاً.";
           }
         }
       }catch(e){}
