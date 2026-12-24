@@ -235,6 +235,46 @@
   .renewal-actions{margin-top:7px;gap:6px}
   .renewal-actions .btn-sm{min-height:36px;padding:5px 11px}
   .renewal-wa{min-height:34px;padding:4px 10px;font-size:12px}
+
+  /* راحة التصميم (أحمد 2026-12-24): اتجاه 1 + حتت آمنة من 3.
+     خط أساسي 15.5 وتدرج ثابت، أزرار 44 على الأقل، انحناء
+     كروت موحد 16، واتساب أغمق للتباين. نفس الترتيب والألوان. */
+  body{font-size:15.5px}
+  .meta{font-size:13.5px}
+  .field input[type="text"],.field input[type="email"],.field input[type="number"],
+  .field input[type="date"],.field input[type="tel"],.field select,.field textarea,
+  .check-label,.btn,.btn-big,.empty,.icon-btn{font-size:15.5px}
+  .btn-sm{min-height:44px;padding:8px 14px;font-size:13.5px;border-radius:12px}
+  .auth-card,.empty{border-radius:16px}
+  .title-line{font-size:16.5px}
+  .badge{font-size:13px}
+  .search{font-size:15.5px;min-height:48px}
+  .section-head h2{font-size:16.5px}
+  .count-box .num{font-size:24px}
+  .btn-wa{background:#0f7a3d;border-color:#0f7a3d}
+  .modal{border-radius:16px 16px 0 0}
+  @media (min-width:640px){.modal{border-radius:16px}}
+  #toast{font-size:14.5px}
+  /* المالية: أزرار وأرقام ترجع لمقاس مريح زي باقي التطبيق */
+  .finance-view .card{border-radius:16px}
+  .finance-view .title-line{font-size:15.5px}
+  .finance-view .count-box{border-radius:16px}
+  .finance-view .count-box .num{font-size:20px}
+  .finance-view .count-box .lbl{font-size:13px}
+  .finance-view .section-head h2{font-size:15.5px}
+  .finance-view .btn-sm{min-height:44px;padding:8px 14px}
+  .finance-view .period-mode-btn{min-height:44px;font-size:13.5px}
+  .finance-view .search{min-height:48px}
+  /* التجديدات: أزرار 44 ومسافة آمنة بين التأكيد والرفض */
+  .renewal-head{min-height:44px}
+  .renewal-actions{gap:10px}
+  .renewal-actions .btn-sm{min-height:44px;padding:8px 14px}
+  .renewal-wa{min-height:44px;padding:8px 14px;font-size:13.5px}
+  /* الرئيسية: صندوقا الأعداد كارت واحد مقسوم */
+  .counts-home{gap:0;background:var(--surface);border:1px solid var(--line);
+    border-radius:16px;overflow:hidden;box-shadow:0 2px 10px rgba(18,45,36,.05)}
+  .counts-home .count-box{border:0;border-radius:0;box-shadow:none;background:transparent}
+  .counts-home .count-box + .count-box{border-inline-start:1px solid var(--line)}
 </style>
 <style>
 #updateBar{position:fixed;top:0;right:0;left:0;z-index:9999;display:flex;gap:10px;
@@ -245,8 +285,8 @@
    وهو ظاهر بدل ما يغطي الشريط العلوي */
 body.update-bar-on{padding-top:var(--update-bar-h,60px)}
 body.update-bar-on #topbar{top:var(--update-bar-h,60px)}
-#updateBar button{background:#fff;color:#0e7a5f;border:0;border-radius:8px;
-  padding:6px 14px;font-size:14px;font-weight:600;min-height:40px}
+#updateBar button{background:#fff;color:#0e7a5f;border:0;border-radius:12px;
+  padding:6px 14px;font-size:15.5px;font-weight:600;min-height:44px}
 </style>
 </head>
 <body>
@@ -353,7 +393,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.81";
+  return "نسخة التطبيق: 2.82";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن

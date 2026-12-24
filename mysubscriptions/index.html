@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.75 (mysub-000175) -->
+<!-- My Subscriptions 1.76 (mysub-000176) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -209,6 +209,25 @@
     color:var(--brand);border-radius:14px;font-weight:800;
     font-size:14.5px;cursor:pointer;font-family:inherit}
 
+
+  /* راحة التصميم (أحمد 2026-12-24): خط 15.5، انحناء موحد 16،
+     تاريخا الاشتراك سطر واحد، زر التجديد أخضر مليان. */
+  body{font-size:15.5px}
+  .card,.sub-card,.renew-panel{border-radius:16px}
+  .hero p{font-size:14.5px}
+  .field label{font-size:14.5px}
+  .greet-sub,.plan,.renew-plan{font-size:13.5px}
+  .platform{font-size:16.5px}
+  .badge{font-size:13.5px}
+  .dates-line{margin-top:11px;color:var(--muted);font-weight:700;
+    font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+  .dates-line b{color:var(--ink)}
+  .pay{font-size:14.5px;border-radius:12px}
+  .btn-renew{background:var(--brand);color:#fff;border-color:var(--brand);
+    font-size:15.5px;min-height:52px;border-radius:14px}
+  @media (prefers-color-scheme:dark){.btn-renew{color:#05231a}}
+  .renew-title{font-size:16.5px}
+  .decision-ok{min-height:44px}
 </style>
 </head>
 <body>
@@ -2669,10 +2688,8 @@ function render(data, isCached){
       (plan ? '<br><span class="plan">' + esc(plan) + '</span>' : "") +
       '</span>' + statusBadge(sub, endD, today, startD) + '</div>' +
       (pct == null ? "" : '<div class="bar"><i style="width:' + pct + '%"></i></div>') +
-      '<div class="dates">' +
-      '<span class="date"><small>بدأ</small><b>' + esc(fmtDate(sub.start, startD)) + '</b></span>' +
-      '<span class="date"><small>هيخلص</small><b>' + esc(fmtDate(sub.end, endD)) + '</b></span>' +
-      '</div>' +
+      '<div class="dates-line">بدأ <b>' + esc(fmtDate(sub.start, startD)) +
+      '</b> • هيخلص <b>' + esc(fmtDate(sub.end, endD)) + '</b></div>' +
       (remaining > 0
         ? '<div class="pay pay-owed">الباقي: ' + esc(moneyText(remaining)) + ' ' +
           esc(currency) + '</div>'

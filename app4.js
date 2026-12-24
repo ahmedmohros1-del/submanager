@@ -696,7 +696,7 @@ function viewHome(){
     "</div>";
   }
   html +=
-  '<div class="counts">'+
+  '<div class="counts counts-home">'+
     '<button class="count-box" type="button" data-action="nav" data-view="accounts">'+
       '<div class="num">'+state.accounts.length+'</div><div class="lbl">👑 حساباتي</div></button>'+
     '<button class="count-box" type="button" data-action="nav" data-view="customers">'+
