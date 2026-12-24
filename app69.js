@@ -306,6 +306,8 @@ function syncUseLoginPassword(password){
      الجديدة وإلا التفعيل بعدين يشتغل بكلمة قديمة */
   if(state.settings.syncPassword !== password){
     state.settings.syncPassword = password;
+    /* جيل جديد: رد auth قديم شغال ما يرجّعش توكنه */
+    syncS.stateGen++;
     syncS.token = ""; syncS.refresh = ""; syncS.tokenExp = 0;
     syncS.keyCache = {};
   }
@@ -326,8 +328,10 @@ function syncFmtWhen(ms){
   if(!ms) return "لسه";
   var d = new Date(ms);
   function p(n){ return (n < 10 ? "0" : "") + n; }
+  var yr = String(d.getFullYear());
+  while(yr.length < 4) yr = "0" + yr;
   return "\u2066" + p(d.getDate()) + "-" + p(d.getMonth() + 1) +
-    "-" + d.getFullYear() + " " + p(d.getHours()) + ":" +
+    "-" + yr + " " + p(d.getHours()) + ":" +
     p(d.getMinutes()) + "\u2069";
 }
 
@@ -491,7 +495,7 @@ function syncPortalPasswordValid(v){
      ومسافات الطرفين بتتقص، وإلا تغيير العميل لكلمة فيها
      مسافة يتلغي في دمج جهاز أقدم */
   if(typeof v !== "string") return false;
-  var n = v.trim().length;
+  var n = Array.from(v.trim()).length;
   return n >= 10 && n <= 64;
 }
 /* كلمة المرور اللي السجل ده هيوصلها: الصالحة (10-64) زي
@@ -783,12 +787,23 @@ function syncMergePayloads(a, b){
             curRenewed = String(cur.end || "") === decisionEnd;
           if(rRenewed !== curRenewed){
             var other = rRenewed ? cur : r;
+            var renewed = rRenewed ? r : cur;
+            /* فترات التجديد القديمة ما فيهاش end، فتقصير
+               النهاية بعد التجديد كان بيتفهم نسخة قبل
+               التجديد ويرجع لنهايته. النسخة المعدّلة بعد
+               التجديد فتراتها على الأقل قد المجددة (اللي
+               قبل التجديد ناقصها فترة التجديد) وختمها أحدث
+               من وقت القرار، فتتحسم بالختم العادي */
             var otherAfterRenewal =
               String(other.end || "") > decisionEnd ||
               (Array.isArray(other.history) &&
                other.history.some(function(h){
                  return h && String(h.end || "") === decisionEnd;
-               }));
+               })) ||
+              (Array.isArray(other.history) &&
+               Array.isArray(renewed.history) &&
+               other.history.length >= renewed.history.length &&
+               num(other._u) > approvedRenewalEnd[r.id].at);
             if(!otherAfterRenewal) wins = rRenewed;
           }
         }
@@ -938,6 +953,7 @@ function syncApplyPayload(payload, updateTime, guard){
   m.tomb = syncClone((payload._meta && payload._meta.tomb) || {});
   m.settingsU = num(payload._meta && payload._meta.settingsU);
   m.pendingSettingsHash = ""; m.pendingSettingsU = 0;
+  var prevRemoteUpdateTime = m.remoteUpdateTime;
   if(updateTime) m.remoteUpdateTime = updateTime;
   state.settings.syncJoined = true;
   state.settings.syncLastAt = new Date(syncNowMs()).toISOString();
@@ -983,6 +999,13 @@ function syncApplyPayload(payload, updateTime, guard){
     if(typeof render === "function") render();
   }, function(err){
     syncS.applying = false;
+    /* الحفظ فشل (تخزين مليان): المدمج عايش في الذاكرة بس،
+       فعلامة «البعيد اتطبق» ترجع للي قبلها والمزامنة تتعلم
+       متسخة، وإلا الدورة الجاية تقول unchanged وبيانات
+       الجهاز التاني تضيع مع أول rollback */
+    var mm = syncEnsureMeta();
+    mm.remoteUpdateTime = prevRemoteUpdateTime;
+    syncS.dirty = true;
     throw err;
   });
 }
@@ -1158,6 +1181,9 @@ function syncFetch(url, opts){
 function syncAuth(password){
   if(syncS.token && Date.now() < syncS.tokenExp - 60000)
     return Promise.resolve(syncS.token);
+  /* رد auth يرجع بعد قفل/تغيير كلمة مرور ما يكتبش توكنه
+     من جديد، وإلا فتح بكلمة مختلفة يشتغل بتوكن القديمة */
+  var authGen = syncS.stateGen;
   if(syncS.refresh){
     return syncFetch("https://securetoken.googleapis.com/v1/token?key=" +
       SYNC_API_KEY, {
@@ -1167,19 +1193,23 @@ function syncAuth(password){
           encodeURIComponent(syncS.refresh)
       }).then(function(r){
         if(r.ok && r.json && r.json.id_token){
-          syncS.token = r.json.id_token;
-          syncS.refresh = r.json.refresh_token || syncS.refresh;
-          syncS.tokenExp = Date.now() +
-            (num(r.json.expires_in) || 3600) * 1000;
-          return syncS.token;
+          if(syncS.stateGen === authGen){
+            syncS.token = r.json.id_token;
+            syncS.refresh = r.json.refresh_token || syncS.refresh;
+            syncS.tokenExp = Date.now() +
+              (num(r.json.expires_in) || 3600) * 1000;
+          }
+          return r.json.id_token;
         }
-        syncS.token = ""; syncS.refresh = "";
-        return syncSignIn(password);
-      }, function(){ return syncSignIn(password); });
+        if(syncS.stateGen === authGen){
+          syncS.token = ""; syncS.refresh = "";
+        }
+        return syncSignIn(password, authGen);
+      }, function(){ return syncSignIn(password, authGen); });
   }
-  return syncSignIn(password);
+  return syncSignIn(password, authGen);
 }
-function syncSignIn(password){
+function syncSignIn(password, authGen){
   return syncFetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" +
     SYNC_API_KEY, {
       method:"POST",
@@ -1188,10 +1218,13 @@ function syncSignIn(password){
         returnSecureToken:true })
     }).then(function(r){
     if(r.ok && r.json && r.json.idToken){
-      syncS.token = r.json.idToken;
-      syncS.refresh = r.json.refreshToken || "";
-      syncS.tokenExp = Date.now() + (num(r.json.expiresIn) || 3600) * 1000;
-      return syncS.token;
+      if(authGen === undefined || syncS.stateGen === authGen){
+        syncS.token = r.json.idToken;
+        syncS.refresh = r.json.refreshToken || "";
+        syncS.tokenExp = Date.now() +
+          (num(r.json.expiresIn) || 3600) * 1000;
+      }
+      return r.json.idToken;
     }
     var msg = r.json && r.json.error && r.json.error.message || "";
     if(/INVALID/.test(msg))
@@ -1451,13 +1484,22 @@ function syncCycleFull(password, attempt, poll, meta, guard){
           if(syncGuardStale(guard)) return null;
           syncFinishOk(res.updateTime, merged, seqAtBuild, guard);
           syncEnsureMeta().remoteUpdateTime = res.updateTime;
-          return persist().catch(function(){});
+          return persist().catch(function(){
+      /* الختم ما اتحفظش: الدورة الجاية تعيد الدمج والحفظ
+         بدل اختصار unchanged على حالة في الذاكرة بس */
+      syncS.dirty = true;
+      syncEnsureMeta().remoteUpdateTime = "";
+    });
         }, function(err){
           if(syncGuardStale(guard)) return null;
           if(err && err.message === "sync-precondition" && attempt < 3){
             syncS.dirty = true;
             return syncCycle(password, attempt + 1, poll, guard);
           }
+          /* الدمج اتطبق محلياً والرفع فشل: تعليم dirty عشان
+             الفحص الجاي يعيد الرفع بدل «متزامن» على بيانات
+             ما وصلتش الجهاز التاني */
+          syncS.dirty = true;
           throw err;
         });
       });
@@ -1701,12 +1743,20 @@ function syncFirstJoin(choice){
     if(!res || syncGuardStale(guard)) return false;
     syncFinishOk(res.updateTime, merged, null, guard);
     syncEnsureMeta().remoteUpdateTime = res.updateTime;
-    return persist().catch(function(){});
+    return persist().catch(function(){
+      /* الختم ما اتحفظش: الدورة الجاية تعيد الدمج والحفظ
+         بدل اختصار unchanged على حالة في الذاكرة بس */
+      syncS.dirty = true;
+      syncEnsureMeta().remoteUpdateTime = "";
+    });
   }).then(function(){
     if(syncGuardStale(guard)) return false;
     return syncNow();
   }, function(){
     if(syncGuardStale(guard)) return false;
+    /* الرفع فشل بعد تطبيق الاختيار: dirty عشان الفحص
+       الجاي يعيد الدمج والرفع بدل «متزامن» كاذبة */
+    syncS.dirty = true;
     syncSetStatus("error", "المزامنة وقفت — شوف النت واضغط «مزامنة دلوقتي»");
     return false;
   });
@@ -1852,6 +1902,9 @@ function syncStop(){
 function syncEnable(password, deviceName){
   if(!state) return Promise.resolve(false);
   syncEnsureMeta();
+  var prevOff = state.settings.syncManualOff;
+  var prevPw = state.settings.syncPassword;
+  var prevName = state.settings.syncDeviceName;
   state.settings.syncManualOff = false;
   if(password) state.settings.syncPassword = password;
   /* الاسم فاضي = يتحدد تلقائياً من نوع الموبايل */
@@ -1867,6 +1920,16 @@ function syncEnable(password, deviceName){
     syncStop();
     syncStart();
     return true;
+  }, function(){
+    /* التفعيل ما اتحفظش (تخزين مليان): ارجع للي قبلها
+       وقولها، بدل علم في الذاكرة يضيع مع القفل */
+    state.settings.syncManualOff = prevOff;
+    state.settings.syncPassword = prevPw;
+    state.settings.syncDeviceName = prevName;
+    syncSetStatus("error",
+      "المزامنة ما اتفعّلتش — التخزين مليان، فضّي مساحة وحاول تاني");
+    if(typeof render === "function") render();
+    return false;
   });
 }
 function syncDisable(){
@@ -1874,12 +1937,22 @@ function syncDisable(){
   syncEnsureMeta();
   /* إيقاف يدوي بيتحترم عند الدخول الجاي: العلم ده بس، وكلمة
      المرور والانضمام بيفضلوا عشان التفعيل تاني يكمل من مكانه */
+  var prevOff2 = state.settings.syncManualOff;
   state.settings.syncManualOff = true;
   syncStop();
   syncSetStatus("off", "المزامنة موقوفة — فعّلها من الزرار تحت");
   return persist().then(function(){
     if(typeof render === "function") render();
     return true;
+  }, function(){
+    /* الإيقاف ما اتحفظش: ارجع شغّال زي ما كان وقولها،
+       وإلا القفل والفتح يرجّعها من غير ما يعرف */
+    state.settings.syncManualOff = prevOff2;
+    syncSetStatus("error",
+      "المزامنة ما وقفتش — التخزين مليان، فضّي مساحة وحاول تاني");
+    if(!prevOff2) syncStart();
+    if(typeof render === "function") render();
+    return false;
   });
 }
 function syncReturnCheck(){
@@ -1982,11 +2055,24 @@ document.addEventListener("submit", function(ev){
   if(!form || !form.getAttribute ||
      form.getAttribute("data-form") !== "sync-settings") return;
   ev.preventDefault();
+  if(form.dataset.submitting === "1") return;
+  form.dataset.submitting = "1";
+  var syncBtn = form.querySelector('[type="submit"]');
+  if(syncBtn) syncBtn.disabled = true;
+  function syncRelease(){
+    delete form.dataset.submitting;
+    if(syncBtn) syncBtn.disabled = false;
+  }
   var fd = new FormData(form);
-  syncEnable("",
-    String(fd.get("syncDeviceName") || "")).then(function(){
+  var syncP;
+  try{
+    syncP = syncEnable("",
+      String(fd.get("syncDeviceName") || ""));
+  }catch(e){ syncRelease(); throw e; }
+  syncP.then(function(){
+      syncRelease();
       if(typeof render === "function") render();
-    });
+    }, syncRelease);
 });
 document.addEventListener("click", function(ev){
   var el = ev.target && ev.target.closest

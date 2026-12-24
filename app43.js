@@ -11,14 +11,16 @@
         var over = typeof list.overCount === "number"
           ? list.overCount
           : list.filter(function(x){ return x.kind === "over"; }).length;
-        var shown = list.slice(0, 80);
+        var shown = list;
         return '<div class="card alert-card' + (over ? " bad" : "") + '">' +
           '<div class="title-line">⏰ تذكيرات (' + total + ')</div>' +
           shown.map(function(x){
             if(!x.subId)
               return '<div class="alert-line">' + esc(x.text) + '</div>';
             var badge = x.d < 0
-              ? "خلص من " + Math.abs(x.d) + " يوم"
+              ? "خلص من " + (typeof daysCountText === "function"
+                  ? daysCountText(Math.abs(x.d))
+                  : Math.abs(x.d) + " يوم")
               : x.d === 0 ? "هيخلص النهاردة"
               : x.d === 1 ? "فاضل يوم"
               : x.d === 2 ? "فاضل يومين"
@@ -39,10 +41,27 @@
                 'data-action="renew-sub" data-id="' +
                 esc(x.subId) + '">تجديد</button></div>';
           }).join("") +
-          (total > shown.length ? '<p class="meta" style="margin:6px 0 0">وفيه ' + (total - shown.length) + ' كمان.</p>' : "") +
+          (total > shown.length
+            ? '<button class="btn btn-block" type="button" ' +
+              'data-action="show-all" data-id="reminders" ' +
+              'style="margin-top:8px">عرض الكل (' + total +
+              ')</button>'
+            : (total > 80
+              ? '<button class="btn btn-block" type="button" ' +
+                'data-action="reminders-less" ' +
+                'style="margin-top:8px">عرض أقل</button>' : "")) +
           '</div>';
       }catch(e){ return ""; }
 
     }
   };
+  document.addEventListener("click", function(ev){
+    var el = ev.target && ev.target.closest
+      ? ev.target.closest('[data-action="reminders-less"]') : null;
+    if(!el) return;
+    if(typeof listShowAll !== "undefined" && listShowAll)
+      delete listShowAll.reminders;
+    if(typeof render === "function") render();
+    window.scrollTo(0, 0);
+  });
 })();

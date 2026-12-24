@@ -56,13 +56,13 @@
   /* النماذج */
   .field{margin-bottom:14px}
   .field label{display:block;font-weight:700;margin-bottom:6px}
-  .field input[type="text"],.field input[type="text"],.field input[type="number"],
+  .field input[type="text"],.field input[type="email"],.field input[type="number"],
   .field input[type="date"],.field input[type="tel"],.field select,.field textarea{
     width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface2);min-height:48px;font-size:14.5px}
   .field textarea{min-height:64px;resize:vertical}
   .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
 
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
   .check-label{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);
     border-radius:12px;background:var(--surface2);cursor:pointer;min-height:50px;font-weight:700;font-size:14.5px}
   .check-label input{width:22px;height:22px;accent-color:var(--brand)}
@@ -114,7 +114,7 @@
     font-weight:800;line-height:18px;text-align:center}
 
   /* البطاقات */
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(18,45,36,.05);overflow-wrap:anywhere;min-width:0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(18,45,36,.05);overflow-wrap:break-word;overflow-wrap:anywhere;min-width:0}
   /* اسم طويل جداً (منصة أو عميل) ميمدّش الصفحة أفقي */
   .entity-text,.meta,.b,.title-line,.plan-row,.plan-name{overflow-wrap:anywhere;min-width:0}
   .title-line{font-weight:700;font-size:15px;line-height:1.4;word-break:break-word}
@@ -155,10 +155,10 @@
   .alert-line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;
     border-bottom:1px solid var(--line);font-weight:700;flex-wrap:wrap}
   .alert-line:last-child{border-bottom:none}
-  .counts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .counts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
   .count-box{background:var(--surface);border:1px solid var(--line);border-radius:16px;
     padding:14px 16px;text-align:right;width:100%;box-shadow:0 2px 10px rgba(18,45,36,.05)}
-  .count-box .num{font-size:23px;font-weight:800;line-height:1.15;color:var(--ink)}
+  .count-box .num{font-size:23px;font-weight:800;line-height:1.15;color:var(--ink);overflow-wrap:break-word;overflow-wrap:anywhere}
   .count-box .lbl{color:var(--muted);font-weight:700;font-size:13.5px}
 
   /* المالية: كروت أخف وأصغر بطلب أحمد، من غير تغيير باقي الشاشات */
@@ -189,17 +189,18 @@
 
 
   /* نافذة وتنبيه */
-  .modal-back{position:fixed;inset:0;background:rgba(8,18,14,.55);z-index:60;display:flex;
+  .modal-back{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;background:rgba(8,18,14,.55);z-index:10000;display:flex;overscroll-behavior:contain;
     align-items:flex-end;justify-content:center}
   .modal{background:var(--surface);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;
-    border-radius:22px 22px 0 0;padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
+    border-radius:22px 22px 0 0;padding:20px 18px calc(20px + var(--bottom-padding,0px));padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));overscroll-behavior:contain}
   @media (min-width:640px){.modal-back{align-items:center;padding:20px}.modal{border-radius:22px}}
   .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
   .modal-head h2{font-size:16px;min-width:0;overflow-wrap:anywhere}
   .modal p{overflow-wrap:anywhere}
   .icon-btn{background:var(--surface2);border:1px solid var(--line);border-radius:12px;
     min-width:44px;min-height:44px;font-size:14.5px}
-  #toast{position:fixed;z-index:80;bottom:calc(110px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  body.modal-open{overflow:hidden}
+  #toast{position:fixed;z-index:10001;bottom:calc(110px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     inset-inline:16px;margin:0 auto;max-width:480px;background:var(--ink);color:var(--bg);
     border-radius:12px;padding:12px 16px;font-weight:700;font-size:13.5px;text-align:center;box-shadow:var(--shadow);
     overflow-wrap:anywhere;
@@ -228,7 +229,8 @@
   .renewal-head{display:flex;align-items:center;gap:6px;width:100%;
     background:none;border:none;padding:4px 0;margin:0;font:inherit;
     color:inherit;text-align:right;cursor:pointer;min-height:36px}
-  .renewal-arrow{margin-inline-start:auto}
+  .renewal-head strong{min-width:0;overflow-wrap:break-word;overflow-wrap:anywhere}
+  .renewal-arrow{margin-inline-start:auto;flex:none}
   .renewal-row{margin:2px 0 0;line-height:1.35}
   .renewal-actions{margin-top:7px;gap:6px}
   .renewal-actions .btn-sm{min-height:36px;padding:5px 11px}
@@ -241,9 +243,10 @@
 #updateBar.hidden{display:none}
 /* الشريط ثابت فوق، فالمحتوى بيتدفع لتحت بقدر ارتفاعه
    وهو ظاهر بدل ما يغطي الشريط العلوي */
-body.update-bar-on{padding-top:48px}
+body.update-bar-on{padding-top:var(--update-bar-h,60px)}
+body.update-bar-on #topbar{top:var(--update-bar-h,60px)}
 #updateBar button{background:#fff;color:#0e7a5f;border:0;border-radius:8px;
-  padding:6px 12px;font-size:14px;font-weight:600}
+  padding:6px 14px;font-size:14px;font-weight:600;min-height:40px}
 </style>
 </head>
 <body>
@@ -273,7 +276,7 @@ body.update-bar-on{padding-top:48px}
 
 <div id="modalRoot"></div>
 <div id="toast" role="status"></div>
-<input type="file" id="importFile" accept=".json,application/json" class="hidden" />
+<input type="file" id="importFile" accept=".json,application/json,text/*" class="hidden" />
 
 <script defer src="app1.js"></script>
 <script defer src="app4.js"></script>
@@ -326,7 +329,11 @@ function readRunningCache(){
   try{
     if(!window.caches || !caches.keys) return;
     caches.keys().then(function(keys){
-      var names = keys.filter(function(k){ return /^[a-z]+-\d{6}$/.test(k); }).sort();
+      var names = keys.filter(function(k){ return /^[a-z]+-\d{6,}$/.test(k); })
+        .sort(function(a, b){
+          return parseInt(a.slice(a.lastIndexOf("-") + 1), 10) -
+                 parseInt(b.slice(b.lastIndexOf("-") + 1), 10);
+        });
       if(!names.length) return;
       var newest = names[names.length - 1];
       if(window.APP_RUNNING_CACHE === newest) return;
@@ -336,7 +343,9 @@ function readRunningCache(){
   }catch(e){}
 }
 function swStatusText(){
-  var run = (window.APP_VERSION && window.APP_VERSION.cache) || window.APP_RUNNING_CACHE || "—";
+  var runCache = window.APP_VERSION && window.APP_VERSION.cache;
+  var run = (runCache && runCache !== "—" ? runCache :
+             window.APP_RUNNING_CACHE) || "—";
   var latest = (window.APP_LATEST && window.APP_LATEST.cache) || "—";
   if(latest === "—" || run === "—" || run === latest) return "";
   return "⬆️ فيه تحديث أحدث";
@@ -344,7 +353,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.68";
+  return "نسخة التطبيق: 2.80";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -364,13 +373,25 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
     var c = navigator.serviceWorker.controller;
     if(c) c.postMessage({ type:"version" });
   }
+  /* المساحة المحجوزة فوق على قد ارتفاع الشريط الفعلي:
+     النص ممكن يلف سطرين على شاشة ضيقة فيطول الشريط */
+  function fitUpdateBar(){
+    var bar = document.getElementById("updateBar");
+    if(bar && bar.classList && !bar.classList.contains("hidden") &&
+       bar.offsetHeight && document.documentElement &&
+       document.documentElement.style)
+      document.documentElement.style.setProperty(
+        "--update-bar-h", bar.offsetHeight + "px");
+  }
   function showUpdateBar(){
     var bar = document.getElementById("updateBar");
     if(bar && bar.classList && bar.classList.remove) bar.classList.remove("hidden");
     if(document.body && document.body.classList &&
        document.body.classList.add)
       document.body.classList.add("update-bar-on");
+    fitUpdateBar();
   }
+  window.addEventListener("resize", fitUpdateBar);
   /* الكتابة الفعلية بس: خانة نص/بحث/رقم أو textarea،
      مش قائمة منسدلة ولا checkbox/radio/file */
   function isTypingNow(){
@@ -393,6 +414,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
         updateWaitingTyping = true;
         var txt = document.getElementById("updateBarText");
         if(txt) txt.textContent = "هيتحدث لوحده لما تخلص كتابة";
+        fitUpdateBar();
         var btn = document.getElementById("updateBtn");
         if(btn) btn.disabled = true;
       }
@@ -452,7 +474,8 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
   function checkUpdate(){
     if(!swReg) return;
     var now = Date.now();
-    if(now - lastUpdateCheck < 60000) return;
+    var gap = now - lastUpdateCheck;
+    if(gap >= 0 && gap < 60000) return;
     lastUpdateCheck = now;
     try{ swReg.update(); }catch(e){}
   }

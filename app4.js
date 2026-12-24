@@ -1,6 +1,7 @@
 /* ---------- الشاشات ---------- */
 var VIEW_TITLES = { home:"الرئيسية", accounts:"حساباتي", customers:"عملائي", renewals:"التجديدات", finance:"المالية", settings:"الإعدادات" };
 var _lastRenderView = null;
+var _settingsDrafts = null;
 function render(){
   if(!state) return;
   /* رسم جاي من المزامنة وانت بتكتب ما يقطعش الكتابة: أي
@@ -10,6 +11,7 @@ function render(){
      والملفات بره: حالتها من البيانات المرسومة نفسها.
      وتغيير الشاشة ما ينقلش قيمة لخانة بنفس الاسم هناك */
   var typing = null, keptFields = null, keptPwOpen = false;
+  var focusBtn = null;
   try{
     var act = document.activeElement;
     var viewEl = $("#view");
@@ -27,12 +29,25 @@ function render(){
        تفضل، واللي ما اتلمسش ياخد قيمة الرسم الجديد عشان
        تحديث جهاز تاني يبان. التمييز بقيمة الخانة الافتراضية
        المرسومة (defaultValue/defaultChecked) */
-    if(_lastRenderView === currentView &&
-       currentView === "settings" && viewEl &&
+    /* زرار مركّز (طي/فترة/عرض الكل) ما يضيعش تركيزه مع
+       إعادة الرسم، الكيبورد يكمل من نفس مكانه */
+    if(act && act.getAttribute && viewEl && viewEl.contains &&
+       viewEl.contains(act) && act.getAttribute("data-action"))
+      focusBtn = { action:act.getAttribute("data-action"),
+        id:act.getAttribute("data-id"),
+        period:act.getAttribute("data-period"),
+        platform:act.getAttribute("data-platform"),
+        choice:act.getAttribute("data-choice"),
+        view:act.getAttribute("data-view") };
+    if(_lastRenderView === "settings" && viewEl &&
        viewEl.querySelectorAll){
       keptFields = [];
       $all("input[id], textarea[id], select[id]", viewEl)
         .forEach(function(el){
+          /* خانات كلمة المرور ما تتخزنش مسودة أبداً: ما ترجعش
+             بعد قفل أو استيراد أو تنقل بين الشاشات */
+          if(el.id === "curPw" || el.id === "newPw" ||
+             el.id === "newPw2") return;
           var t = String(el.type || "").toLowerCase();
           if(["file","button","submit","hidden"].indexOf(t) >= 0)
             return;
@@ -50,6 +65,14 @@ function render(){
         });
       var pwForm = document.getElementById("changePwForm");
       keptPwOpen = !!(pwForm && pwForm.style.display !== "none");
+      /* مسودة إعدادات ما اتحفظتش وداس تبويب بالغلط: تفضل
+         محفوظة وترجع لما يرجع للإعدادات، ما تضيعش بصمت */
+      if(currentView !== "settings"){
+        _settingsDrafts = keptFields.length ? keptFields : null;
+        keptFields = null; keptPwOpen = false;
+      }
+    }else if(currentView === "settings" && _settingsDrafts){
+      keptFields = _settingsDrafts; _settingsDrafts = null;
     }
   }catch(e){}
   _lastRenderView = currentView;
@@ -81,6 +104,20 @@ function render(){
   if(keptPwOpen){
     var pwForm2 = document.getElementById("changePwForm");
     if(pwForm2) pwForm2.style.display = "";
+  }
+  if(focusBtn && !typing){
+    var btns = $all("#view [data-action]");
+    for(var bi = 0; bi < btns.length; bi++){
+      if(btns[bi].getAttribute("data-action") === focusBtn.action &&
+         btns[bi].getAttribute("data-id") === focusBtn.id &&
+         btns[bi].getAttribute("data-period") === focusBtn.period &&
+         btns[bi].getAttribute("data-platform") === focusBtn.platform &&
+         btns[bi].getAttribute("data-choice") === focusBtn.choice &&
+         btns[bi].getAttribute("data-view") === focusBtn.view){
+        try{ btns[bi].focus(); }catch(e){}
+        break;
+      }
+    }
   }
   if(typing){
     var el = document.getElementById(typing.id);
@@ -163,7 +200,7 @@ function bindSearch(){
   }));
   var r = $("#renewSearch");
   if(r) r.addEventListener("input", debounced("renewSearch", function(v){
-    renewSearch = v;
+    renewSearch = v; resetListShowAll(["renewalsPending"]);
   }));
   var x = $("#expSearch");
   if(x) x.addEventListener("input", debounced("expSearch", function(v){
@@ -210,6 +247,10 @@ function refreshKeepFocus(id){
   var selStart = old ? old.selectionStart : null;
   var selEnd = old ? old.selectionEnd : null;
   render();
+  /* نافذة اتفتحت والمؤقّت شغال: النتائج تتحدث بس، التركيز
+     ما يتسرقش لخانة البحث ورا النافذة */
+  var modalRoot = document.getElementById("modalRoot");
+  if(modalRoot && modalRoot.innerHTML) return;
   var el = document.getElementById(id);
   if(el){
     el.focus();
@@ -258,7 +299,9 @@ function _searchPrep(query){
     /(^|[^\d])(\d{1,2})[-\/_](\d{1,2})[-\/_](\d{4})(?!\d)|(^|[^\d])(\d{4})[-\/_](\d{1,2})[-\/_](\d{1,2})(?!\d)/g,
     function(m, pre1, d1, m1, y1, pre2, y2, m2, d2){
       var d = +(d1 || d2), mo = +(m1 || m2), y = +(y1 || y2);
-      if(d < 1 || d > 31 || mo < 1 || mo > 12) return m;
+      var dim = [31, (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28,
+        31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+      if(d < 1 || mo < 1 || mo > 12 || d > dim) return m;
       function p2(n){ return (n < 10 ? "0" : "") + n; }
       dates.push({ dmy:p2(d) + " " + p2(mo) + " " + y,
         ymd:y + " " + p2(mo) + " " + p2(d),
@@ -433,7 +476,15 @@ function searchMatch(haystack, query){
       }
     }
   }catch(e){}
-  return matchRest(q);
+  if(matchRest(q)) return true;
+  /* الاسم بمسافة ومن غيرها واحد: بحث بكلمة واحدة ملزقة
+     يلاقي الاسم المكتوب كلمتين والعكس */
+  if(q.length >= 4 && !/\d/.test(q)){
+    var joinedQ = q.replace(/\s+/g, "");
+    if(h.replace(/\s+/g, "").indexOf(joinedQ) >= 0)
+      return true;
+  }
+  return false;
 }
 
 /* رقم واتساب شكله ناقص أو زايد رقم؟ القياس على الرقم قبل
@@ -451,7 +502,8 @@ var PHONE_SUBSCRIBER_LEN = { "20":[10], "966":[9], "971":[9],
   "218":[9], "213":[9], "216":[8], "212":[9], "249":[9],
   "222":[8], "252":[7,8,9], "253":[8], "269":[7] };
 function customerPhoneSuspicious(raw){
-  var text = String(raw == null ? "" : raw).trim();
+  var text = String(raw == null ? "" : raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "");
   if(!text) return false;
   var digits = phoneDigitsOnly(text);
   if(!digits) return true;
@@ -505,7 +557,7 @@ var EXPIRY_SOON_DAYS = 5;
 var _arCollator = null;
 try{
   if(typeof Intl !== "undefined" && Intl.Collator)
-    _arCollator = new Intl.Collator("ar");
+    _arCollator = new Intl.Collator("ar", { numeric:true });
 }catch(e){}
 function _arCompare(a, b){
   return _arCollator ? _arCollator.compare(a, b)
@@ -523,7 +575,8 @@ function subsExpiringSoon(){
     if(String(s.status || "") === "cancelled") return;
     if(!_validYmd(s.end) && !parseDate(s.end)) return;
     /* اشتراك لسه مبدأش مش «هيخلص قريب» حتى لو مدته قصيرة */
-    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today)
+    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today &&
+       diffDays(s.start, s.end) >= 0)
       return;
     var d;
     if(_validYmd(s.end)){
@@ -701,7 +754,9 @@ function viewAccounts(){
        («موقوف»/«شغال» و20-12-2026 و«هيخلص» و«باقي») */
     return searchMatch(accountPlatformName(a)+" "+a.name+" "+
       (a.email||"")+" "+(a.notes||"")+" "+
-      (a.status === "paused" ? "موقوف" : "شغال")+" "+
+      (a.status === "paused" ? "موقوف"
+        : (validDateValue(a.end) && a.end < accToday
+          ? "منتهي" : "شغال"))+" "+
       fmtDate(a.end)+" "+(a.end||"")+" هيخلص "+daysText(a.end),
       accSearch);
   }) : state.accounts.slice())
@@ -794,12 +849,17 @@ function subLine(customer, s){
   return '<div class="sub-line"><div class="entity-head">'+platformTile(platName,true)+
     /* شارة واحدة بس: daysBadge بتقول «باقي كذا يوم»، وشارة
        «فاضل» التانية كانت تكرار لنفس الرقم */
-    '<div class="entity-text"><div class="sub-title">'+esc(platName)+" "+daysBadge(s.end, s.start)+
+    '<div class="entity-text"><div class="sub-title">'+esc(platName)+" "+(cancelled ? "" : daysBadge(s.end, s.start))+
       (cancelled ? ' <span class="badge badge-gray">ملغي</span>' : "")+"</div>"+
     '<div class="meta">هيخلص <strong>'+esc(fmtDate(s.end))+"</strong>"+
       (acc ? " • "+esc(acc.name) : "")+
-      ' • <span class="money">'+esc(money(s.price))+"</span> • "+
-      (paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
+      /* سعر الفترة، مش الإجمالي اللي فيه دين قديم مرحّل؛
+         والباقي باين لوحده لما يفرق عن سعر الفترة */
+      ' • <span class="money">'+esc(money(subPeriodPrice(s)))+"</span> • "+
+      (subOwed > 0 && num(s.price) !== subPeriodPrice(s)
+        ? '<span class="badge badge-red">الباقي ' +
+          esc(money(subOwed)) + '</span> • ' : "")+
+      (cancelled ? "" : paid ? '<span class="badge badge-green">دفع ✅</span>' : '<span class="badge badge-red">لسه مدفعش</span>')+
       (excessPaid > 0.005 ? ' <span class="badge badge-amber">دفع زيادة ' +
         esc(money(excessPaid)) + '</span>' : "")+
     "</div></div></div>"+
@@ -1081,8 +1141,89 @@ function planRowsHtml(){
     return '<div style="margin-bottom:14px">' + head + rows +
       '<div class="entity-head" style="padding:8px 0"><div class="entity-text"></div>' +
       '<button class="btn btn-sm" type="button" data-action="add-plan" data-platform="' +
-      esc(pl.id) + '">＋ باقة</button></div></div>';
+      esc(pl.id) + '">＋ باقة</button>' +
+      '<button class="btn btn-sm" type="button" data-action="rename-platform" data-id="' +
+      esc(pl.id) + '">تعديل الاسم</button>' +
+      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-platform" data-id="' +
+      esc(pl.id) + '">حذف المنصة</button></div></div>';
   }).join("");
+}
+/* إعادة تسمية منصة بنفس الاسم الجديد في كل حتة: المنصة
+   نفسها واشتراكاتها وحساباتها (المربوطة بمعرّف واللي من
+   غير معرّف واسمها مكتوب زي القديم)، ولقطات فتراتها في
+   المالية، والبيع اليدوي اللي خدمته بتبدأ باسمها القديم
+   أو مرادفها. تغيير حالة الحروف بس (Netflix ← netflix)
+   بيتنفذ زي ما اتكتب، مش بيضيع في التطبيع. بترجع الاسم
+   القديم لو اتغير فعلاً، وفاضية لو مفيش تغيير */
+function renamePlatformRecord(platRec, typedPlatform){
+  var typed = String(typedPlatform || "").trim();
+  if(!platRec || !typed) return "";
+  var newName = normalizeText(platRec.name) === normalizeText(typed)
+    ? typed : canonicalPlatformName(typed);
+  if(platRec.name === newName) return "";
+  var oldPlatName = platRec.name;
+  platRec.name = newName;
+  state.subscriptions.forEach(function(s){
+    var onPlatform = s.platformId === platRec.id ||
+      (!s.platformId && samePlatformName(s.platformName || "",
+        oldPlatName));
+    if(!onPlatform) return;
+    s.platformName = platRec.name;
+    (s.history || []).forEach(function(h){
+      if(h && h.platformName &&
+         samePlatformName(h.platformName, oldPlatName))
+        h.platformName = platRec.name;
+    });
+  });
+  state.accounts.forEach(function(a){
+    if(a.platformId === platRec.id ||
+       (!a.platformId && samePlatformName(a.platformName || "",
+         oldPlatName)))
+      a.platformName = platRec.name;
+  });
+  var oldPlatNorm = normalizeText(oldPlatName);
+  var salePrefixes = [oldPlatNorm];
+  PLATFORM_ALIASES.forEach(function(pair){
+    if(platformNameMatchesAlias(oldPlatNorm, pair)){
+      if(salePrefixes.indexOf(pair[0]) < 0)
+        salePrefixes.push(pair[0]);
+      if(salePrefixes.indexOf(pair[1]) < 0)
+        salePrefixes.push(pair[1]);
+    }
+  });
+  var otherPlatNorms = (state.platforms || [])
+    .filter(function(p){ return p.id !== platRec.id; })
+    .map(function(p){ return normalizeText(p.name || ""); })
+    .filter(Boolean);
+  (state.sales || []).forEach(function(x){
+    var svc = normalizeText(x.service || "");
+    if(!svc) return;
+    var matched = "";
+    salePrefixes.forEach(function(pre){
+      if(pre && (svc === pre ||
+         svc.indexOf(pre + " ") === 0) &&
+         pre.length > matched.length) matched = pre;
+    });
+    if(!matched) return;
+    if(otherPlatNorms.some(function(pre){
+         return pre.length > matched.length &&
+           (svc === pre || svc.indexOf(pre + " ") === 0);
+       })) return;
+    if(svc === matched){ x.service = platRec.name; return; }
+    var rest = svc.slice(matched.length + 1);
+    if(matched === oldPlatNorm){
+      var restWords = String(x.service || "").trim()
+        .split(/\s+/).slice(matched.split(" ").length);
+      x.service = platRec.name + " " +
+        (restWords.length ? restWords.join(" ") : rest);
+      return;
+    }
+    (platRec.plans || []).forEach(function(pn){
+      if(pn && pn.name && rest === normalizeText(pn.name))
+        x.service = platRec.name + " " + pn.name;
+    });
+  });
+  return oldPlatName;
 }
 function planForm(platformId, planId){
   var plat = platformId ? findPlatform(platformId) : null;
@@ -1142,12 +1283,18 @@ function settingsHead(icon, title, sub){
 }
 /* خانات تغيير كلمة المرور مخفية ورا زرار (طلب أحمد): الضغط
    يظهرها، وضغطة تانية أو إلغاء يخفيها ويمسح اللي اتكتب فيها */
+/* عدّاد إلغاء تغيير كلمة المرور: قفل النموذج (إلغاء)
+   أثناء اشتقاق PBKDF2 بيزوّده، والتغيير الشغال بيقارن
+   نسخته قبل تبديل سجل الخزنة وقبل رسالة النجاح، فالإلغاء
+   يلغي فعلاً ما يبانش ملغي والتغيير يكمل من وراه */
+var changePwGen = 0;
 function toggleChangePasswordForm(force){
   var form = document.getElementById("changePwForm");
   if(!form) return;
   var open = force != null ? !!force : form.style.display === "none";
   form.style.display = open ? "" : "none";
   if(!open){
+    changePwGen++;
     ["curPw","newPw","newPw2"].forEach(function(id){
       var inp = document.getElementById(id);
       if(inp) inp.value = "";
@@ -1184,11 +1331,11 @@ function viewSettings(){
     '<button class="btn btn-block" type="button" data-action="toggle-change-password">تغيير كلمة المرور</button>'+
     '<form data-form="change-password" id="changePwForm" style="display:none;margin-top:12px">'+
       '<div class="field"><label for="curPw">كلمة المرور الحالية</label>'+
-      '<input id="curPw" name="current" type="text" autocomplete="current-password" required></div>'+
+      '<input id="curPw" name="current" type="text" dir="ltr" autocomplete="current-password" required></div>'+
       '<div class="field"><label for="newPw">الجديدة</label>'+
-      '<input id="newPw" name="next" type="text" autocomplete="new-password" required minlength="6"></div>'+
+      '<input id="newPw" name="next" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
       '<div class="field"><label for="newPw2">تأكيد الجديدة</label>'+
-      '<input id="newPw2" name="next2" type="text" autocomplete="new-password" required></div>'+
+      '<input id="newPw2" name="next2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
       '<div id="pwError"></div>'+
       '<button class="btn btn-primary btn-block" type="submit">غيّر كلمة المرور</button>'+
       '<button class="btn btn-block" type="button" data-action="cancel-change-password" style="margin-top:8px">إلغاء</button>'+
@@ -1308,7 +1455,13 @@ function accountOptionsFor(platformName, selectedId, excludeSubId){
         (a.id === selectedId && !typed)) &&
       (a.status !== "paused" || a.id === selectedId) &&
       (!expired || a.id === selectedId);
-  }).sort(function(a,b){ return a.end<b.end?-1:1; });
+  }).sort(function(a,b){
+    var ea = validDateValue(a.end), eb = validDateValue(b.end);
+    if(!ea && !eb) return 0;
+    if(!ea) return 1;
+    if(!eb) return -1;
+    return ea < eb ? -1 : (ea > eb ? 1 : 0);
+  });
   /* الإشغال مرة واحدة لكل الحسابات المعروضة، مش لف على كل
      الاشتراكات لكل حساب */
   var occMap = Object.create(null);
@@ -1516,6 +1669,81 @@ function planOptionsFor(platformName, selectedId, selectedName){
       esc(selectedName || "باقة") + " (محذوفة — محفوظة زي ما هي)</option>";
   return html;
 }
+/* طلبات التجديد المعلّقة المدفوعة اللي لسه باينة في
+   «التجديدات»: تعديلات وحذف وتصفير سعر ممكن يبوّظوها
+   بصمت، فالحارس والتنبيهات بيعدّوها من مكان واحد */
+function pendingRenewalEntries(){
+  return (typeof portalRenewalsList !== "undefined" &&
+    Array.isArray(portalRenewalsList))
+    ? portalRenewalsList.filter(function(e){ return !!e; }) : [];
+}
+function pendingRenewalsForSub(sid){
+  return pendingRenewalEntries().filter(function(e){
+    return e.sid === sid; });
+}
+function pendingRenewalsForCustomer(customerId){
+  return pendingRenewalEntries().filter(function(e){
+    return e.customerId === customerId; });
+}
+function pendingRenewalSub(entry){
+  return (state.subscriptions || []).filter(function(x){
+    return x.id === entry.sid; })[0] || null;
+}
+function pendingRenewalSubDurMonths(sub){
+  if(typeof portalSubDurMonths === "function")
+    return portalSubDurMonths(sub);
+  if(!sub || sub.durUnit === "days") return 0;
+  var m = num(sub.durValue);
+  return m >= 1 && Math.floor(m) === m ? m : 0;
+}
+function pendingRenewalOnPlatform(sub, plat){
+  return !!sub && !!plat &&
+    (sub.platformId === plat.id ||
+     (!sub.platformId &&
+      samePlatformName(sub.platformName || "", plat.name || "")));
+}
+/* طلب معلّق هيبقى غير صالح لو باقته اتحذفت أو سعرها
+   اتصفّر: مدته هي مدة الباقة واشتراكه على منصتها ومدته
+   الحالية مختلفة، فمفيش سعر فترة يرجع له وقت التأكيد.
+   طلب بنفس مدة اشتراكه آمن (سعر فترته بيكفيه) فما
+   بيتحسبش، وباقة تانية مسعّرة بنفس المدة على المنصة
+   بتكفي الطلب فما بيتحسبش برضه. الطلب اللي اشتراكه
+   اتحذف/اتلغى أو بقى لعميل تاني غير صالح أصلاً */
+function pendingRenewalsBlockingPlan(plat, plan){
+  if(!plat || !plan || plan.durUnit === "days") return [];
+  var months = num(plan.durValue);
+  if(!(months >= 1) || Math.floor(months) !== months) return [];
+  var otherPriced = (plat.plans || []).some(function(pn){
+    return pn && pn.id !== plan.id && pn.durUnit !== "days" &&
+      num(pn.durValue) === months &&
+      Math.round(num(pn.price) * 100) / 100 > 0;
+  });
+  if(otherPriced) return [];
+  return pendingRenewalEntries().filter(function(entry){
+    if(num(entry.months) !== months) return false;
+    var sub = pendingRenewalSub(entry);
+    return !!sub && sub.customerId === entry.customerId &&
+      String(sub.status || "") !== "cancelled" &&
+      pendingRenewalOnPlatform(sub, plat) &&
+      pendingRenewalSubDurMonths(sub) !== months;
+  });
+}
+/* نفس المنطق لحذف المنصة كلها: طلب على منصة الاشتراك
+   ومدته مختلفة عن مدة اشتراكه هيبقى من غير باقة يتأكد
+   عليها، وطلب نفس المدة سعر فترته بيكفيه */
+function pendingRenewalsBlockingPlatform(plat){
+  if(!plat) return [];
+  return pendingRenewalEntries().filter(function(entry){
+    var months = num(entry.months);
+    if(!(months >= 1) || Math.floor(months) !== months)
+      return false;
+    var sub = pendingRenewalSub(entry);
+    return !!sub && sub.customerId === entry.customerId &&
+      String(sub.status || "") !== "cancelled" &&
+      pendingRenewalOnPlatform(sub, plat) &&
+      pendingRenewalSubDurMonths(sub) !== months;
+  });
+}
 function subForm(sub, presetCustomerId){
   var isEdit = !!sub;
   /* تعديل اشتراك قائم عميله اتحذف ومفيش عملاء أصلاً يفتح برضه،
@@ -1582,9 +1810,12 @@ function subForm(sub, presetCustomerId){
       '<button type="button" data-action="dur" data-months="6">6 شهور</button>'+
       '<button type="button" data-action="dur" data-months="12">سنة</button>'+
     "</div></div>"+
-    '<div class="field"><label for="sbPrice">السعر ('+esc((state.settings.currency)||"جنيه")+')</label>'+
+    '<div class="field"><label for="sbPrice">' +
+    (sub && num(sub.price) !== subPeriodPrice(sub)
+      ? "السعر (الفترة + الباقي القديم)" : "السعر") +
+    ' ('+esc((state.settings.currency)||"جنيه")+')</label>'+
     '<input id="sbPrice" name="price" type="text" inputmode="decimal" required value="'+esc(price)+'"></div>'+
-    '<div class="field"><label class="check-label"><input type="checkbox" name="paid"'+(paid?" checked":"")+"> دفع ✅</label></div>"+
+    '<div class="field"><label class="check-label"><input type="checkbox" id="sbPaid" name="paid"'+(paid?" checked":"")+"> دفع ✅</label></div>"+
     '<div id="seatWarn"></div>'+
     '<button class="btn btn-primary btn-big" type="submit" id="subSubmitBtn">'+(isEdit?"حفظ":"ضيف الاشتراك")+"</button>"+
   "</form>");
@@ -1615,12 +1846,43 @@ function subForm(sub, presetCustomerId){
           "مفيش عميل بالاسم أو الرقم ده</p>";
         return;
       }
-      custResults.innerHTML = matches.slice(0, 8).map(function(c){
+      /* عميلين بنفس الاسم ونفس الرقم: الزرارين كانوا زي
+         بعض بالظبط. المكرر بس بيزيد عليه اشتراكاته وباقيه
+         وباسورده (ظاهر لأحمد أصلاً) عشان يفرّق بينهم */
+      var dupKeys = Object.create(null), dupInfo = Object.create(null);
+      matches.forEach(function(c){
+        var k = c.name + "|" + (c.phone || "");
+        dupKeys[k] = (dupKeys[k] || 0) + 1;
+      });
+      var shownMatches = matches.slice(0, 8);
+      if(shownMatches.some(function(c){
+           return dupKeys[c.name + "|" + (c.phone || "")] > 1; })){
+        var wantIds = Object.create(null);
+        shownMatches.forEach(function(c){ wantIds[c.id] = true; });
+        (state.subscriptions || []).forEach(function(s){
+          if(!wantIds[s.customerId]) return;
+          var info = dupInfo[s.customerId] ||
+            (dupInfo[s.customerId] = { subs:0, owed:0 });
+          info.subs++;
+          if(String(s.status || "") !== "cancelled")
+            info.owed += Math.max(0, num(s.price) - num(s.paid));
+        });
+      }
+      custResults.innerHTML = shownMatches.map(function(c){
+        var isDup = dupKeys[c.name + "|" + (c.phone || "")] > 1;
+        var info = dupInfo[c.id] || { subs:0, owed:0 };
         return '<button class="btn btn-block" type="button" ' +
           'data-customer-pick="' + esc(c.id) + '" ' +
           'style="margin-top:6px;text-align:right">' + esc(c.name) +
           (c.phone ? ' <span class="meta" dir="ltr">' +
-            esc(c.phone) + "</span>" : "") + "</button>";
+            esc(c.phone) + "</span>" : "") +
+          (isDup ? ' <span class="meta">اشتراكات ' + info.subs +
+            (info.owed > 0.005
+              ? " • الباقي " + esc(money(info.owed)) : "") +
+            (c.portalPassword
+              ? ' • <span dir="ltr">' + esc(c.portalPassword) +
+                "</span>" : "") + "</span>" : "") +
+          "</button>";
       }).join("") + (matches.length > 8
         ? '<p class="meta" style="margin-top:6px">فيه ' +
           matches.length + " نتيجة — اكتب أكتر عشان تضيّقها</p>"
@@ -1635,6 +1897,18 @@ function subForm(sub, presetCustomerId){
           });
         });
     };
+    custSearchIn.addEventListener("keydown", function(ev){
+      if(ev.key !== "Enter" && ev.keyCode !== 13) return;
+      /* Enter أثناء النتائج معروضة يختار أول نتيجة، مش
+         يبعت النموذج ويطلع «اختار العميل» */
+      var first = custResults.querySelector("[data-customer-pick]");
+      if(first){
+        if(ev.preventDefault) ev.preventDefault();
+        first.click();
+      }else if(!custIdIn.value){
+        if(ev.preventDefault) ev.preventDefault();
+      }
+    });
     custSearchIn.addEventListener("input", function(){
       var q = custSearchIn.value.trim();
       if(q === selectedCustLabel){ renderCustResults(); return; }
@@ -1655,7 +1929,40 @@ function subForm(sub, presetCustomerId){
     });
   }
   var platIn = $("#sbPlatform"), accSel = $("#sbAccount"),
-      planSel = $("#sbPlan"), priceIn2 = $("#sbPrice");
+      planSel = $("#sbPlan"), priceIn2 = $("#sbPrice"),
+      paidIn = $("#sbPaid");
+  /* اشتراك مدفوع بالكامل علامته متعلّمة من نفسها: لو
+     السعر اترفع فوق المدفوع فعلاً العلامة تتشال لوحدها،
+     وإلا الحفظ يطلع باقي والعلامة بتقول دفع. ولو أحمد
+     علّمها بنفسه بعدها ده تسديد للفرق زي المدفوع جزئياً،
+     ورفع السعر تاني بعد تعليمته يشيلها من جديد. رجوع
+     السعر لحد المدفوع بيرجّع العلامة اللي اتشالت لوحدها
+     بس، مش اللي شالها بإيده */
+  var paidWasFull = !!(sub && num(sub.price) > 0 &&
+    num(sub.paid) >= num(sub.price));
+  var paidAutoOff = false;
+  var paidCheckedPrice = sub ? num(sub.price) : 0;
+  function syncPaidMark(){
+    if(!paidIn || !paidWasFull || !priceIn2) return;
+    var p = num(priceIn2.value);
+    if(p > num(sub.paid) + 0.005 &&
+       p > paidCheckedPrice + 0.005 && paidIn.checked){
+      paidIn.checked = false;
+      paidAutoOff = true;
+      if(paidIn.form && paidIn.form.dataset)
+        paidIn.form.dataset.paidRechecked = "";
+    }else if(p <= num(sub.paid) + 0.005 && paidAutoOff){
+      paidIn.checked = true;
+      paidAutoOff = false;
+    }
+  }
+  if(paidIn) paidIn.addEventListener("change", function(){
+    paidAutoOff = false;
+    paidCheckedPrice = priceIn2 ? num(priceIn2.value) : 0;
+    if(paidIn.form && paidIn.form.dataset)
+      paidIn.form.dataset.paidRechecked =
+        paidIn.checked ? "1" : "";
+  });
   platIn.addEventListener("input", function(){
     var keep = accSel.value;
     accSel.innerHTML = accountOptionsFor(platIn.value, keep, sub?sub.id:null);
@@ -1696,6 +2003,7 @@ function subForm(sub, presetCustomerId){
       priceManual = String(priceIn2.value).trim() !== "" &&
         String(priceIn2.value) !== planPriceAuto;
       if(!String(priceIn2.value).trim()) priceManual = false;
+      syncPaidMark();
     });
   }
   if(planSel) planSel.addEventListener("change", function(){
@@ -1718,6 +2026,7 @@ function subForm(sub, presetCustomerId){
     if(priceIn2 && !priceManual){
       priceIn2.value = num(pn.price) > 0 ? pn.price : "";
       planPriceAuto = String(priceIn2.value);
+      syncPaidMark();
     }
   });
   accSel.addEventListener("change", function(){ checkSeatWarn(sub?sub.id:null); });
@@ -1788,6 +2097,8 @@ function validateRenewPaid(raw, totalDue){
   /* نفس حارس باقي خانات الفلوس: «1_500» و«abc150» و«150 جنيه»
      ما تتقراش أول رقم وتتسجل بصمت، والأرقام العريضة تتقبل
      زي باقي الخانات بالظبط */
+  if(typeof moneyTooBig === "function" && moneyTooBig(text))
+    return { ok:false, error:"المدفوع كبير قوي، راجعه" };
   if(typeof moneyTextOk === "function" && !moneyTextOk(text))
     return { ok:false, error:"المدفوع لازم يكون رقم" };
   var paid = num(text);
@@ -1944,7 +2255,11 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
   /* تاريخ الفترة بداية فترتها (نهاية الاشتراك لو التجديد
      مبكر)، وتاريخ القبض النهاردة في payLog: المالية
      استحقاقية، ففترة الشهر الجاي ما تظهرش في مالية النهاردة */
-  rs.history.push({ type:"تجديد", date:renewBase, price:rPrice,
+  /* نهاية الفترة تتسجل معاها: دمج المزامنة بيعرف منها إن
+     النسخة دي عدّت التجديد فعلاً، فتقصير النهاية بعده ما
+     يرجعش لنهاية التجديد لما يقابل نسخة قديمة */
+  rs.history.push({ type:"تجديد", date:renewBase, end:rEnd,
+    price:rPrice,
     cost:num(rs.cost),
     platformName: subPlatformName(rs),
     accountId: renewAcc ? renewAcc.id : (rs.accountId || null),
@@ -2057,6 +2372,7 @@ function renewForm(sub){
 var backupSavePending = false;
 var backupExportBusy = false;
 var backupPrevAt = "";
+var backupExportGen = 0;
 function clearBackupStored(){
   backupPrevAt = "";
   try{
@@ -2064,7 +2380,14 @@ function clearBackupStored(){
     localStorage.removeItem("socialdeals-backup-result");
   }catch(e){}
 }
-window.__sdFileSaved = function(status){
+window.__sdFileSaved = function(status, kind){
+  /* رد حفظ تقويم (ICS) ما يلمسش تاريخ النسخة الاحتياطية */
+  if(kind === "ics"){
+    if(status === "saved") toast("نزل الملف ✅");
+    else if(status === "cancelled") toast("ما اتحفظش الملف");
+    else if(status === "failed") toast("تعذّر حفظ الملف");
+    return;
+  }
   /* قفل يدوي ألغى التصدير: رد أندرويد المتأخر ما يكملوش،
      ونتيجة الإلغاء المحفوظة ترجّع تاريخ آخر نسخة عند الدخول */
   if(window.__sdBackupCancelled){
@@ -2144,8 +2467,18 @@ function applyBackupResultOnEnter(){
   toast(result === "cancelled"
     ? "ما اتحفظتش النسخة" : "تعذّر حفظ النسخة");
 }
-function exportBackup(){
+function exportBackup(confirmedBig){
   if(!state || !state.settings) return;
+  /* نسخة أكبر من حد الاستيراد (64MB) مش هتتستورد تاني:
+     يتعرف قبل ما يعتمد عليها */
+  if(!confirmedBig && vaultRecord &&
+     String(vaultRecord.data || "").length > 60 * 1024 * 1024){
+    openConfirm("النسخة كبيرة قوي",
+      "حجم بياناتك كبير والنسخة ممكن ما تتستوردش تاني. " +
+      "كمّل التصدير برضه؟", "كمّل",
+      function(){ exportBackup(true); });
+    return;
+  }
   /* ضغطة تانية أثناء الحفظ كانت بتكتب تاريخ النهاردة فوق
      تاريخ النسخة اللي قبلها، فالإلغاء بعدها يرجّع النهاردة
      والتذكير يقف على نسخة مش موجودة: تصدير واحد بس لحد ما
@@ -2155,6 +2488,7 @@ function exportBackup(){
     return;
   }
   backupExportBusy = true;
+  var exportGen = ++backupExportGen;
   window.__sdBackupCancelled = false;
   var exportState = state;
   backupPrevAt = state.settings.lastBackupAt || "";
@@ -2186,7 +2520,15 @@ function exportBackup(){
       "socialdeals-backup-" + todayStr() + ".json", "application/json");
     if(androidSave){
       /* الحارس يفضل مقفول لحد ما أندرويد يرد في __sdFileSaved
-         بحفظ أو إلغاء أو فشل */
+         بحفظ أو إلغاء أو فشل. ولو الرد ما وصلش خالص (جسر
+         الحفظ وقع قبل ما ينده) مؤقّت أمان بيعتبره فشل
+         ويرجّع تاريخ آخر نسخة بدل ما التصدير يعلّق للأبد
+         والتاريخ يفضل مختوم على نسخة مش موجودة */
+      setTimeout(function(){
+        if(exportGen === backupExportGen && backupSavePending &&
+           !window.__sdBackupCancelled)
+          window.__sdFileSaved("failed");
+      }, 5 * 60 * 1000);
       toast("اختار مكان الحفظ");
     }else{
       backupExportBusy = false;
@@ -2200,8 +2542,13 @@ function exportBackup(){
        عند الدخول، وما تتمسحش هنا */
     if(window.__sdBackupCancelled || state !== exportState)
       return;
-    if(state && state.settings)
+    if(state && state.settings){
       state.settings.lastBackupAt = backupPrevAt;
+      /* التاريخ المختوم اتكتب على الجهاز قبل ما التنزيل
+         يوقع: الرجوع لازم يتكتب هو كمان، وإلا القرص يفضل
+         شايل النهاردة على نسخة ما نزلتش */
+      persist().catch(function(){});
+    }
     clearBackupStored();
     toast("معرفتش أعمل النسخة، حاول تاني");
   });
@@ -2223,18 +2570,32 @@ function parseBackupFile(text){
      (parsed.type && parsed.type !== "encrypted-backup") ||
      (parsed.version != null && parsed.version !== 1))
     return { ok:false, error:"الملف ده مش نسخة احتياطية" };
-  var v = parsed.vault ? parsed.vault : parsed;
-  if(!validateVaultRecord(v))
+  var raw = parsed.vault ? parsed.vault : parsed;
+  if(!validateVaultRecord(raw))
     return { ok:false, error:"الملف ده مش نسخة احتياطية سليمة" };
+  /* الحقول المعروفة بس: حقل غريب ضخم في ملف تالف ما
+     يدخلش سجل الخزنة ويتقل كل حفظ بعد الاستيراد */
+  var v = {};
+  ["v","kdf","iterations","salt","wrappedKey","iv","data"].forEach(
+    function(k){
+      if(raw[k] !== undefined) v[k] = raw[k];
+    });
+  /* تاريخا إنشاء/تحديث الخزنة نص قصير بس: قيمة ضخمة أو
+     مش نص من ملف تالف ما تدخلش السجل وتتخزن مع كل حفظ */
+  ["createdAt","updatedAt"].forEach(function(k){
+    if(typeof raw[k] === "string" && raw[k].length <= 40)
+      v[k] = raw[k];
+  });
   return { ok:true, vault:v, exportedAt:String(parsed.exportedAt || "") };
 }
 var pendingImport = null, importBusy = false, importSafetyTimer = null;
+var importReading = false;
 function endImportPick(){
   if(importSafetyTimer){ clearTimeout(importSafetyTimer); importSafetyTimer = null; }
   setImporting(false);
 }
 function startImport(){
-  if(importBusy || pendingImport){
+  if(importBusy || pendingImport || importReading){
     toast("فيه استيراد شغال");
     return;
   }
@@ -2257,7 +2618,7 @@ function openImportPassword(){
   openModal("كلمة مرور النسخة",
     '<form data-form="import-password">' +
       '<div class="field"><label for="importPw">كلمة مرور النسخة</label>' +
-      '<input id="importPw" name="password" type="text" ' +
+      '<input id="importPw" name="password" type="text" dir="ltr" ' +
         'autocomplete="current-password" required></div>' +
       '<div id="importError"></div>' +
       '<button class="btn btn-primary btn-big" type="submit">اتأكد واستورد</button>' +
@@ -2269,28 +2630,52 @@ $("#importFile").addEventListener("change", function(){
   var file = this.files && this.files[0];
   endImportPick();
   if(!file) return;
+  /* ملف أول لسه بيقرا: اختيار تاني ما يبدّلش التأكيد */
+  if(importReading){ toast("فيه استيراد شغال"); return; }
   if(file.size > 64 * 1024 * 1024){
     toast("الملف ده مش نسخة احتياطية");
     return;
   }
+  importReading = true;
   var reader = new FileReader();
   reader.onload = function(){
-    var checked = parseBackupFile(reader.result);
+    importReading = false;
+    /* نسخة اتحفظت UTF-16 من محرر ويندوز تتقرا زي ما هي */
+    var text = "";
+    try{
+      var bytes = new Uint8Array(reader.result);
+      var enc = "utf-8";
+      if(bytes.length > 1 && bytes[0] === 0xFF && bytes[1] === 0xFE)
+        enc = "utf-16le";
+      else if(bytes.length > 1 && bytes[0] === 0xFE &&
+              bytes[1] === 0xFF) enc = "utf-16be";
+      text = new TextDecoder(enc).decode(bytes);
+    }catch(e){ text = ""; }
+    var checked = parseBackupFile(text);
     if(!checked.ok){ toast(checked.error); return; }
-    var when = checked.exportedAt && parseDate(checked.exportedAt.slice(0, 10))
-      ? " تاريخها " + fmtDate(checked.exportedAt.slice(0, 10)) + "."
-      : "";
+    /* تاريخ التصدير بالتوقيت المحلي، مش تاريخ UTC */
+    var expDate = checked.exportedAt
+      ? new Date(checked.exportedAt) : null;
+    var when = expDate && isFinite(expDate.getTime())
+      ? " تاريخها " + fmtDate(dateStr(expDate)) + "." : "";
     openConfirm("استيراد نسخة احتياطية",
       "بيانات الجهاز هتتبدل بالنسخة دي." +
-        when + " ولو المزامنة مفعّلة، هتختار بعدها تبدأ بإيه. متأكد؟",
+        when + " الدخول بعدها هيكون بكلمة مرور النسخة دي." +
+        " ولو المزامنة مفعّلة، هتختار بعدها تبدأ بإيه. متأكد؟",
       "كمّل",
       function(){
         pendingImport = { vault:checked.vault };
         openImportPassword();
       });
   };
-  reader.onerror = function(){ toast("معرفتش أقرا الملف، حاول تاني"); };
-  reader.readAsText(file);
+  reader.onerror = function(){
+    importReading = false;
+    toast("معرفتش أقرا الملف، حاول تاني");
+  };
+  /* إلغاء القراءة من النظام: من غير onabort العلم يفضل
+     مرفوع والاستيراد يبان شغال للأبد */
+  reader.onabort = reader.onerror;
+  reader.readAsArrayBuffer(file);
 });
 
 /* ---------- الضغطات ---------- */
@@ -2441,8 +2826,19 @@ document.addEventListener("click", function(ev){
               !live.some(function(x){ return x.id === e.id; }); });
         return live.concat(orphans);
       };
-      var cSubs = [], cPending = [];
+      var cSubs = [], cPending = [], cCredit = 0;
       if(c){
+        /* رصيد دفع زيادة هيضيع مع الحذف: يبان في التأكيد
+           زي الدين، مش يختفي بصمت */
+        cCredit = state.subscriptions.reduce(function(sum, x){
+          return x.customerId === c.id &&
+            String(x.status || "") !== "cancelled"
+            ? sum + Math.max(0, num(x.paid) - num(x.price)) : sum;
+        }, 0) + (state.sales || []).reduce(function(sum, x){
+          return String(x.status || "") !== "cancelled" &&
+            saleBelongsToCustomer(x, c)
+            ? sum + Math.max(0, num(x.paid) - num(x.amount)) : sum;
+        }, 0);
         cPending = custPendingRenewals(c.id);
         var cGuard = custDeleteGuard(c);
         cSubs = cGuard.subs;
@@ -2455,6 +2851,10 @@ document.addEventListener("click", function(ev){
         "العميل «"+c.name+"» هيتمسح" +
           (cSubs.length ? " واشتراكاته هتتمسح معاه" +
             " وسجل مالية اشتراكاته هيتمسح ومش هيبان في المالية بعد كده" : "") +
+          (cCredit > 0.005
+            ? ". عنده رصيد دفع زيادة " + money(cCredit) +
+              " هيضيع مع الحذف"
+            : "") +
           (cPending.length
             ? ". عنده " + cPending.length +
               " طلب تجديد معلّق مدفوع — هيبان في «التجديدات»" +
@@ -2544,15 +2944,25 @@ document.addEventListener("click", function(ev){
       if(cs && cs.status !== "cancelled"){
         var ccust = findCustomer(cs.customerId);
         var cremain = Math.max(0, num(cs.price) - num(cs.paid));
+        var cpend = pendingRenewalsForSub(cs.id).length;
         openConfirm("إلغاء الاشتراك",
           "اشتراك "+(ccust?ccust.name:"")+" في "+subPlatformName(cs)+
           " هيتلغي"+
-          (cremain > 0 ? "، والباقي "+money(cremain)+" مش هيتحسب عليه." : ".")+" متأكد؟",
+          (cremain > 0 ? "، والباقي "+money(cremain)+" مش هيتحسب عليه." : ".")+
+          (cpend ? " عنده " + cpend +
+            " طلب تجديد معلّق مدفوع — هيبان في «التجديدات» كطلب غير صالح لحد ما ترفضه." : "")+
+          " متأكد؟",
           "الغي الاشتراك",
           function(){
             var cs2 = findSub(id);
             if(!cs2 || cs2.status === "cancelled"){
               toast("الاشتراك ده مش موجود أو ملغي أصلاً");
+              render(); return;
+            }
+            if(pendingRenewalsForSub(id).length !== cpend){
+              toast("الاشتراك عنده " +
+                pendingRenewalsForSub(id).length +
+                " طلب تجديد معلّق مدفوع دلوقتي — راجعه والغيه تاني لو متأكد");
               render(); return;
             }
             if(Math.max(0, num(cs2.price) - num(cs2.paid)) !== cremain){
@@ -2577,7 +2987,7 @@ document.addEventListener("click", function(ev){
     case "finance-period": {
       financePeriod = el.getAttribute("data-period") || "month";
       resetListShowAll(["sales", "expenses"]);
-      render();
+      render(); window.scrollTo(0, 0);
       break;
     }
     case "manual-sales": {
@@ -2642,13 +3052,27 @@ document.addEventListener("click", function(ev){
       var s2 = findSub(id);
       if(s2){
         var cust = findCustomer(s2.customerId);
+        var dpend = pendingRenewalsForSub(s2.id).length;
+        var dfin = num(s2.paid) > 0.005 ||
+          (s2.history || []).some(function(h){
+            return num(h && h.paid) > 0.005; });
         openConfirm("حذف الاشتراك",
-          "اشتراك "+(cust?cust.name:"")+" في "+subPlatformName(s2)+" هيتمسح. متأكد؟",
+          "اشتراك "+(cust?cust.name:"")+" في "+subPlatformName(s2)+" هيتمسح"+
+          (dfin ? " وسجل ماليته هيتمسح ومش هيبان في المالية بعد كده" : "")+
+          (dpend ? ". عنده " + dpend +
+            " طلب تجديد معلّق مدفوع — هيبان في «التجديدات» كطلب غير صالح لحد ما ترفضه" : "")+
+          ". متأكد؟",
           "احذف",
           function(){
             var s3 = findSub(id);
             if(!s3){ toast("الاشتراك ده مش موجود"); render(); return; }
             var cust3 = findCustomer(s3.customerId);
+            if(pendingRenewalsForSub(id).length !== dpend){
+              toast("الاشتراك عنده " +
+                pendingRenewalsForSub(id).length +
+                " طلب تجديد معلّق مدفوع دلوقتي — راجعه واحذفه تاني لو متأكد");
+              render(); return;
+            }
             if((cust3 ? cust3.name : "") !== (cust ? cust.name : "") ||
                subPlatformName(s3) !== subPlatformName(s2) ||
                num(s3.price) !== num(s2.price) ||
@@ -2708,9 +3132,15 @@ document.addEventListener("submit", function(ev){
       return typeof lockGeneration !== "undefined" &&
         lockGeneration !== importLockGen;
     }
-    decryptVaultRecord(importVault, String(fd.get("password") || ""))
-    .then(function(opened){
+    function importUserCancelled(){
+      return !pendingImport || pendingImport.vault !== importVault;
+    }
+    function finishImport(opened){
       if(importLocked()) throw new Error("import-cancelled");
+      /* «إلغاء» أثناء فك التشفير يلغي فعلاً، مش يبان إنه
+         اتلغى والاستيراد يكمل ويبدّل البيانات */
+      if(importUserCancelled())
+        throw new Error("import-user-cancelled");
       if(importBusy) throw new Error("import-busy");
       /* نسخة متداخلة بعمق عبثي: JSON.parse يقبلها وstringify
          يوقع RangeError بعد تبديل الحالة، فتترفض قبل أي تبديل */
@@ -2755,6 +3185,8 @@ document.addEventListener("submit", function(ev){
       var snapshot = JSON.stringify(state);
       var job = persistChain.then(function(){
         if(importLocked()) throw new Error("import-cancelled");
+        if(importUserCancelled())
+          throw new Error("import-user-cancelled");
         var iv = crypto.getRandomValues(new Uint8Array(12));
         return crypto.subtle.encrypt({ name:"AES-GCM", iv:iv },
           opened.key, new TextEncoder().encode(snapshot))
@@ -2766,7 +3198,26 @@ document.addEventListener("submit", function(ev){
           next.iv = b64encode(iv.buffer);
           next.data = b64encode(cipher);
           next.updatedAt = new Date().toISOString();
+          if(importUserCancelled())
+            throw new Error("import-user-cancelled");
           return idbPut(VAULT_KEY, next).then(function(){
+            /* «إلغاء» وصل والكتابة شغالة وخلصت: الكتابة
+               تتراجع للسجل اللي قبلها (أو تتمسح لو مفيش
+               سجل قبلها) قبل ما الاستيراد يعلن نفسه، فما
+               يبانش ملغي والبيانات اتبدلت على الجهاز.
+               القفل اليدوي سلوكه زي ما هو: المكتوب يفضل
+               مقفولاً بكلمة مرور النسخة */
+            if(importUserCancelled() && !importLocked()){
+              var rollback = prev.vaultRecord
+                ? idbPut(VAULT_KEY, prev.vaultRecord)
+                : (typeof idbDelete === "function"
+                    ? idbDelete(VAULT_KEY) : Promise.resolve());
+              return rollback.then(function(){
+                throw new Error("import-user-cancelled");
+              }, function(){
+                throw new Error("import-write-failed");
+              });
+            }
             vaultRecord = next;
           });
         });
@@ -2775,6 +3226,7 @@ document.addEventListener("submit", function(ev){
       return job.then(function(){
         pendingImport = null;
         importBusy = false;
+        _settingsDrafts = null;
         clearBackupStored();
         release();
         /* اتقفل أثناء الكتابة والنسخة اتكتبت على الجهاز:
@@ -2794,6 +3246,17 @@ document.addEventListener("submit", function(ev){
         toast("تمام ✅");
       }, function(err){
         vaultGeneration++;
+        if(err && err.message === "import-user-cancelled" &&
+           !importLocked()){
+          /* إلغاء المستخدم قبل الكتابة: البيانات الحالية
+             ترجع زي ما هي والتطبيق يفضل مفتوح */
+          state = prev.state; dataKey = prev.dataKey;
+          vaultRecord = prev.vaultRecord;
+          lastPersistedJson = prev.lastPersistedJson;
+          vaultLoaded = prev.vaultLoaded;
+          vaultLoadError = prev.vaultLoadError;
+          throw err;
+        }
         if(importLocked() ||
            (err && err.message === "import-cancelled")){
           /* الكتابة ما حصلتش: سجل الجهاز هو القديم، والحالة
@@ -2812,9 +3275,31 @@ document.addEventListener("submit", function(ev){
         vaultLoadError = prev.vaultLoadError;
         throw new Error("import-write-failed");
       });
+    }
+    decryptVaultRecord(importVault, String(fd.get("password") || ""))
+    .then(function(opened){
+      /* نسخة قديمة بدورات PBKDF2 قليلة: تترفع للمستوى
+         الحالي مع الاستيراد، ما تفضلش ضعيفة للأبد */
+      if(num(importVault.iterations || PBKDF2_ITER) < PBKDF2_ITER &&
+         typeof wrapDataKey === "function")
+        return wrapDataKey(String(fd.get("password") || ""),
+          opened.key).then(function(w){
+          importVault = Object.assign({}, importVault,
+            { salt:w.salt, wrappedKey:w.wrappedKey,
+              iterations:PBKDF2_ITER });
+          if(pendingImport) pendingImport.vault = importVault;
+          return finishImport(opened);
+        });
+      return finishImport(opened);
     }).catch(function(err){
       importBusy = false;
       release();
+      if(err && err.message === "import-user-cancelled"){
+        pendingImport = null;
+        closeModal(true); render();
+        toast("اتلغى الاستيراد، بياناتك زي ما هي");
+        return;
+      }
       if(err && err.message === "import-cancelled"){
         pendingImport = null;
         closeModal(true); showAuth();
@@ -2835,6 +3320,7 @@ document.addEventListener("submit", function(ev){
     }
     var pw = String(fd.get("password")||""), pw2 = String(fd.get("password2")||"");
     if(pw.length < 6){ release(); authError("كلمة المرور لازم تكون 6 حروف على الأقل."); return; }
+    if(pw.length > 128){ release(); authError("كلمة المرور لازم تكون 128 حرف على الأكثر."); return; }
     if(!pw.trim()){ release(); authError("كلمة المرور مينفعش تكون مسافات بس."); return; }
     if(pw !== pw2){ release(); authError("الكلمتين مش زي بعض."); return; }
     setupVault(pw).then(function(){
@@ -2892,7 +3378,8 @@ document.addEventListener("submit", function(ev){
     var accPrevCost = id ? findAccount(id) : null;
     var renewalCost = accPrevCost ? num(accPrevCost.renewalCost) : 0;
     var renewalCostSet = accPrevCost ? !!accPrevCost.renewalCostSet : false;
-    if(!platTyped || !accName || !validDateStr(accEnd)){
+    if(!platTyped || !accName || !validDateStr(accEnd) ||
+        !normalizeText(platTyped) || !normalizeText(accName)){
       release(); toast("اكتب المنصة واسم الحساب وتاريخ انتهائه"); return;
     }
     /* نهاية عبثية بعيدة (سنة مكتوبة غلط) زي سقف التجديد:
@@ -2984,6 +3471,34 @@ document.addEventListener("submit", function(ev){
         }
       }
     }
+    /* غلطة حرف في منصة حساب قائم كانت تنقله لمنصة جديدة
+       وتفك اشتراكاته بتنبيه بعد التنفيذ بس: أول ضغطة تحذّر
+       بعدد اللي هيتفك، والتانية تحفظ */
+    if(id){
+      var accMove = findAccount(id);
+      var accMoveName = accMove ? accountPlatformName(accMove) : "";
+      if(accMove && accMoveName &&
+         !samePlatformName(accMoveName, platTyped)){
+        var accMoveUnlink = state.subscriptions.filter(function(x){
+          return x.accountId === id &&
+            !samePlatformName(subPlatformName(x), platTyped);
+        }).length;
+        var accMoveNew = !(state.platforms || []).some(function(p){
+          return samePlatformName(p.name, platTyped); });
+        if(!warnBeforeSave(form,
+            "acc-plat|" + id + "|" + accMoveName + "|" + platTyped +
+              "|" + accMoveUnlink,
+            "الحساب هيتنقل من «" + accMoveName + "» لـ«" + platTyped +
+              "»" + (accMoveNew ? " (منصة جديدة هتتعمل)" : "") +
+              (accMoveUnlink
+                ? " و" + accMoveUnlink +
+                  " اشتراك هيتفك من الحساب عشان منصته مختلفة"
+                : ""),
+            "حفظ", "احفظ")){
+          release(); return;
+        }
+      }
+    }
     /* تعديل حساب على منصة مكررة بالاسم ما ينقلوش للأولى بصمت */
     var accExisting = id ? findAccount(id) : null;
     var accPlatExisting = accExisting
@@ -3061,11 +3576,14 @@ document.addEventListener("submit", function(ev){
     var durDef = STANDARD_PLANS.filter(function(d){
       return d.months === planMonths; })[0];
     var planName = durDef ? durDef.name : "";
-    if(!typedPlatform){
+    if(!typedPlatform || !normalizeText(typedPlatform)){
       release(); toast("اكتب اسم المنصة"); return;
     }
     if(planPrice < 0){
       release(); toast("السعر مينفعش يكون سالب"); return;
+    }
+    if(moneyTooBig(fd.get("price"))){
+      release(); toast("سعر الباقة كبير قوي، راجعه"); return;
     }
     if(!moneyTextOk(fd.get("price"))){
       release(); toast("اكتب سعر الباقة برقم"); return;
@@ -3153,79 +3671,76 @@ document.addEventListener("submit", function(ev){
       toast("فيه باقة اسمها «" + planName + "» بمدة مختلفة في المنصة دي");
       return;
     }
-    if(platRec && normalizeText(platRec.name) !== normalizeText(typedPlatform)){
-      var oldPlatName = platRec.name;
-      platRec.name = canonicalPlatformName(typedPlatform);
-      state.subscriptions.forEach(function(s){
-        if(s.platformId !== platRec.id) return;
-        s.platformName = platRec.name;
-        /* إعادة تسمية نفس المنصة تمشي على لقطات فتراتها في
-           المالية، إنما فترة من منصة تانية قبل نقل الاشتراك
-           تفضل على اسم منصتها وقتها */
-        (s.history || []).forEach(function(h){
-          if(h && h.platformName &&
-             samePlatformName(h.platformName, oldPlatName))
-            h.platformName = platRec.name;
+    /* تغيير مدة باقة عليها اشتراك شغال أو طلب تجديد معلّق:
+       اسم الباقة بيتمشى على الاشتراكات وطلب التجديد بمدته
+       القديمة ما يلاقيش باقته فيبقى غير صالح. يقف زي حذف
+       الباقة، وتعديل السعر بس بنفس المدة يعدي عادي */
+    if(planIdAttr && editingPlanRec && !keepDur && durDef &&
+       (editingPlanRec.durUnit === "days" ||
+        num(editingPlanRec.durValue) !== planMonths)){
+      var oldPlanNameGuard = editingPlanRec.name || "";
+      var durUsed = (state.subscriptions || []).some(function(s){
+        if(String(s.status || "") === "cancelled") return false;
+        if(validDateStr(s.end) && s.end < todayStr()) return false;
+        if(s.planId) return s.planId === planIdAttr &&
+          (!s.platformId || !dupPlanPlat ||
+           s.platformId === dupPlanPlat.id);
+        var samePlatGuard = s.platformId && dupPlanPlat
+          ? s.platformId === dupPlanPlat.id
+          : samePlatformName(s.platformName || "",
+              dupPlanPlat ? dupPlanPlat.name : typedPlatform);
+        return samePlatGuard &&
+          normalizeText(s.planName || "") ===
+            normalizeText(oldPlanNameGuard);
+      });
+      var durPending = !durUsed &&
+        typeof portalRenewalsList !== "undefined" &&
+        Array.isArray(portalRenewalsList) &&
+        portalRenewalsList.some(function(entry){
+          if(num(entry.months) !==
+             (editingPlanRec.durUnit === "days"
+               ? -1 : num(editingPlanRec.durValue))) return false;
+          var psub = (state.subscriptions || []).filter(
+            function(x){ return x.id === entry.sid; })[0];
+          if(!psub) return false;
+          return dupPlanPlat
+            ? (psub.platformId === dupPlanPlat.id ||
+               (!psub.platformId && samePlatformName(
+                 psub.platformName || "", dupPlanPlat.name)))
+            : false;
         });
-      });
-      state.accounts.forEach(function(a){
-        if(a.platformId === platRec.id) a.platformName = platRec.name;
-      });
-      /* إعادة تسمية المنصة تمشي على البيع اليدوي اللي خدمته
-         بتبدأ باسمها القديم أو مرادفها، وإلا ربحها يتقسم
-         سطرين في المالية: سطر بالاسم القديم وسطر بالجديد،
-         زي ما إعادة تسمية الباقة بتمشي على البيع بالظبط.
-         الاسم القديم نفسه لاحقته أياً كانت تفضل زي ما هي،
-         والمرادف لاحقته اسم باقة من باقات المنصة بس، عشان
-         مرادف قصير («apple» من Apple TV) ما يسرقش بيع منصة
-         تانية («Apple Music شهر»)، وخدمة بتبدأ باسم منصة
-         تانية أطول تفضل على منصتها */
-      var oldPlatNorm = normalizeText(oldPlatName);
-      var salePrefixes = [oldPlatNorm];
-      PLATFORM_ALIASES.forEach(function(pair){
-        if(platformNameMatchesAlias(oldPlatNorm, pair)){
-          if(salePrefixes.indexOf(pair[0]) < 0)
-            salePrefixes.push(pair[0]);
-          if(salePrefixes.indexOf(pair[1]) < 0)
-            salePrefixes.push(pair[1]);
-        }
-      });
-      var otherPlatNorms = (state.platforms || [])
-        .filter(function(p){ return p.id !== platRec.id; })
-        .map(function(p){ return normalizeText(p.name || ""); })
-        .filter(Boolean);
-      (state.sales || []).forEach(function(x){
-        var svc = normalizeText(x.service || "");
-        if(!svc) return;
-        var matched = "";
-        salePrefixes.forEach(function(pre){
-          if(pre && (svc === pre ||
-             svc.indexOf(pre + " ") === 0) &&
-             pre.length > matched.length) matched = pre;
-        });
-        if(!matched) return;
-        if(otherPlatNorms.some(function(pre){
-             return pre.length > matched.length &&
-               (svc === pre || svc.indexOf(pre + " ") === 0);
-           })) return;
-        if(svc === matched){ x.service = platRec.name; return; }
-        var rest = svc.slice(matched.length + 1);
-        if(matched === oldPlatNorm){
-          /* لاحقة اسم الباقة بصيغتها المكتوبة أصلاً لو الخدمة
-             مفصولة بمسافات، والمطبّعة لو ملزوقة بعلامة
-             («Netflix-شهر») عشان اللاحقة ما تضيعش */
-          var restWords = String(x.service || "").trim()
-            .split(/\s+/).slice(matched.split(" ").length);
-          x.service = platRec.name + " " +
-            (restWords.length ? restWords.join(" ") : rest);
-          return;
-        }
-        (platRec.plans || []).forEach(function(pn){
-          if(pn && pn.name && rest === normalizeText(pn.name))
-            x.service = platRec.name + " " + pn.name;
-        });
-      });
+      if(durUsed || durPending){
+        release();
+        toast(durUsed
+          ? "الباقة دي عليها اشتراك شغال، مدتها ما تتغيرش — عدّل سعرها بس أو غيّر باقة الاشتراك الأول"
+          : "فيه طلب تجديد معلّق على مدة الباقة دي، مدتها ما تتغيرش لحد ما الطلب يتحسم — عدّل سعرها بس");
+        return;
+      }
     }
+    /* تصفير سعر باقة عليها طلب تجديد معلّق مدفوع بمدتها
+       واشتراكه مدته مختلفة: الطلب يبقى غير صالح بصمت،
+       فيقف زي تغيير مدتها بالظبط لحد ما الطلب يتحسم.
+       طلب نفس مدة اشتراكه سعر فترته بيكفيه فالتصفير
+       يعدي، وتعديل السعر لرقم غير الصفر يعدي زي ما كان */
+    var zeroTargetPlan = editingPlanRec || sameDurPlan;
+    if(zeroTargetPlan && dupPlanPlat &&
+       Math.round(planPrice * 100) / 100 === 0 &&
+       Math.round(num(zeroTargetPlan.price) * 100) / 100 > 0 &&
+       (keepDur || (durDef &&
+         zeroTargetPlan.durUnit !== "days" &&
+         num(zeroTargetPlan.durValue) === planMonths))){
+      var zeroPending = pendingRenewalsBlockingPlan(
+        dupPlanPlat, zeroTargetPlan);
+      if(zeroPending.length){
+        release();
+        toast("فيه " + zeroPending.length +
+          " طلب تجديد معلّق مدفوع على مدة الباقة دي، سعرها ما يتصفرش لحد ما الطلب يتحسم — عدّل سعرها لرقم غير الصفر أو استنى حسم الطلب");
+        return;
+      }
+    }
+    var oldPlatName = "";
+    if(platRec && platRec.name !== typedPlatform)
+      oldPlatName = renamePlatformRecord(platRec, typedPlatform);
     if(!platRec) platRec = ensurePlatform(typedPlatform);
     var planRec = null;
     if(planIdAttr)
@@ -3260,7 +3775,17 @@ document.addEventListener("submit", function(ev){
     /* ختم تعديل الباقة نفسها: تصفير أو تعديل مقصود يكسب
        في دمج المزامنة، ونسخة قديمة بصفر ما تمسحش السعر.
        وإعادة إضافة مدة اتحذفت قبل كده تمسح شاهد حذفها */
-    planRec._pu = Date.now();
+    var planStamp = typeof syncNowMs === "function"
+      ? syncNowMs() : Date.now();
+    if(num(planRec._pu) >= planStamp)
+      planStamp = num(planRec._pu) + 1;
+    if(platRec.deletedPlans){
+      var delStamp = Math.max(
+        num(platRec.deletedPlans[planRec.id]),
+        num(platRec.deletedPlans["dur:" + planDurKey(planRec)]));
+      if(delStamp >= planStamp) planStamp = delStamp + 1;
+    }
+    planRec._pu = planStamp;
     if(platRec.deletedPlans){
       delete platRec.deletedPlans[planRec.id];
       delete platRec.deletedPlans["dur:" + planDurKey(planRec)];
@@ -3318,7 +3843,8 @@ document.addEventListener("submit", function(ev){
       name: String(fd.get("name")||"").trim(),
       phone: String(fd.get("phone")||"").trim()
     };
-    if(!cdata.name){ release(); toast("اكتب اسم العميل"); return; }
+    if(!cdata.name.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").trim()){
+      release(); toast("اكتب اسم العميل"); return; }
     /* رقم التليفون مكتوب جوه الاسم (لصق الاسم والرقم مع بعض):
        الاسم حاجة والرقم حاجة، فالرقم يروح لخانة الواتساب والاسم
        يفضل نضيف. الاسم اللي فيه رقم صغير («محمد 2») ما يتلمسش،
@@ -3447,7 +3973,7 @@ document.addEventListener("submit", function(ev){
     {
       var dupC = state.customers.some(function(c){
         return c.id !== id &&
-          normalizeText(c.name) === normalizeText(cdata.name);
+          nameMatchKey(c.name) === nameMatchKey(cdata.name);
       });
       if(dupC){
         release();
@@ -3512,14 +4038,53 @@ document.addEventListener("submit", function(ev){
         }
       }
     }
+    /* عميل عنده طلب تجديد معلّق مدفوع وتعديل رقمه: الطلب
+       مربوط برقمه الحالي، وتغيير الرقم ممكن يخفيه من
+       «التجديدات» لحد ما الرقم يرجع. أول ضغطة تنبّه
+       والتانية تحفظ، وتغيير الرقم بعد التنبيه ينبّه من
+       جديد. نفس الرقم بصيغة تانية مش تغيير فما ينبّهش */
+    if(id){
+      var pendPhoneCust = findCustomer(id);
+      var pendPhoneEntries = pendPhoneCust
+        ? pendingRenewalsForCustomer(id) : [];
+      var origPhoneVal = form.dataset.origPhone !== undefined
+        ? form.dataset.origPhone
+        : (pendPhoneCust ? pendPhoneCust.phone : "");
+      if(pendPhoneEntries.length && pendPhoneCust &&
+         cdata.phone !== origPhoneVal &&
+         normalizePhone(cdata.phone) !==
+           normalizePhone(pendPhoneCust.phone)){
+        var pendPhoneKey = id + "|" +
+          normalizePhone(pendPhoneCust.phone) + "|" +
+          normalizePhone(cdata.phone) + "|" +
+          pendPhoneEntries.map(function(e){
+            return e.id; }).join(",");
+        if(form.dataset.pendingPhoneConfirmed !== pendPhoneKey){
+          form.dataset.pendingPhoneConfirmed = pendPhoneKey;
+          release();
+          toast("⚠️ العميل عنده " + pendPhoneEntries.length +
+            " طلب تجديد معلّق مدفوع مربوط برقمه الحالي، وتغيير الرقم ممكن يخفي الطلب من «التجديدات» — لو متأكد اضغط حفظ تاني");
+          if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
+          return;
+        }
+      }
+    }
     /* عميل جديد من غير رقم واتساب: الرقم لازم، ولو أحمد ضغط
        «تخطي» يتعمل عادي من غير رقم. من غير تخطي الحفظ يقف
        والنموذج يفضل زي ما هو تحت التنبيه. تعديل عميل قائم
        ما يتلمسش. */
-    if(!id && !cdata.phone && form.dataset.skipPhone !== "1"){
+    /* مسح رقم عميل قائم: نفس وقفة التخطي، وإلا المسح
+       بالغلط يقطع دخوله ويخفي طلباته المعلقة بصمت */
+    var clearingPhone = id && !cdata.phone &&
+      form.dataset.origPhone;
+    if((!id && !cdata.phone || clearingPhone) &&
+       form.dataset.skipPhone !== "1"){
       release();
       openModal("رقم الواتساب",
-        "<p>اكتب رقم الواتساب، أو تخطي ويتعمل العميل من غير رقم.</p>" +
+        "<p>" + (clearingPhone
+          ? "مسحت رقم الواتساب — من غير رقم العميل مش هيقدر يدخل My Subscriptions. تخطي ويتحفظ من غير رقم، أو رجوع واكتبه."
+          : "اكتب رقم الواتساب، أو تخطي ويتعمل العميل من غير رقم.") +
+        "</p>" +
         '<div class="actions">' +
           '<button class="btn btn-primary" type="button" ' +
             'data-action="skip-customer-phone">تخطي</button>' +
@@ -3614,12 +4179,16 @@ document.addEventListener("submit", function(ev){
     var price = num(fd.get("price"));
     var isPaid = !!fd.get("paid");
     var start = String(fd.get("start")||""), end = String(fd.get("end")||"");
-    if(!subPlatTyped || !validDateStr(start) || !validDateStr(end)){
+    if(!subPlatTyped || !normalizeText(subPlatTyped) ||
+        !validDateStr(start) || !validDateStr(end)){
       release(); toast("اكتب المنصة والتواريخ"); return;
     }
     if(end < start){ release(); toast("تاريخ الانتهاء قبل البداية، راجعه"); return; }
     if(end === start){ release(); toast("تاريخ الانتهاء زي البداية، خلّيه بعدها بيوم على الأقل"); return; }
     if(price < 0){ release(); toast("السعر مينفعش يكون سالب"); return; }
+    if(moneyTooBig(fd.get("price"))){
+      release(); toast("سعر الاشتراك كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("price"))){
       release(); toast("اكتب سعر الاشتراك برقم"); return;
     }
@@ -3636,6 +4205,71 @@ document.addEventListener("submit", function(ev){
     if(subWarn.length && !warnBeforeSave(form,
         "sub|" + price, subWarn.join("، "), "حفظ", "احفظ")){
       release(); return;
+    }
+    /* اشتراك عنده طلب تجديد معلّق مدفوع وتعديله بيغيّر
+       منصته أو بينقله لعميل تاني: الطلب ممكن يبقى غير
+       صالح أو يتسعّر بباقة المنصة الجديدة. أول ضغطة
+       تنبّه والتانية تحفظ، وأي تغيير بعد التنبيه ينبّه
+       من جديد. تعديلات تانية على نفس الاشتراك تعدي
+       عادي من غير تنبيه */
+    if(existingSub){
+      var pendSubEntries = pendingRenewalsForSub(existingSub.id);
+      var pendPlatChanged = !samePlatformName(
+        subPlatformName(existingSub), subPlatTyped);
+      var pendCustChanged = !!customer &&
+        existingSub.customerId !== customer.id;
+      if(pendSubEntries.length &&
+         (pendPlatChanged || pendCustChanged)){
+        var pendSubKey = existingSub.id + "|" +
+          existingSub.customerId + "|" +
+          (customer ? customer.id : "") + "|" +
+          subPlatformName(existingSub) + "|" + subPlatTyped +
+          "|" + pendSubEntries.map(function(e){
+            return e.id; }).join(",");
+        if(form.dataset.pendingSubConfirmed !== pendSubKey){
+          form.dataset.pendingSubConfirmed = pendSubKey;
+          release();
+          toast("⚠️ الاشتراك عنده " + pendSubEntries.length +
+            " طلب تجديد معلّق مدفوع، و" +
+            (pendCustChanged && pendPlatChanged
+              ? "نقله لعميل تاني وتغيير منصته هيأثروا على الطلب المعلّق وممكن يبقى غير صالح"
+              : pendCustChanged
+                ? "نقله لعميل تاني هيخلي الطلب المعلّق غير صالح (الاشتراك بقى لعميل تاني)"
+                : "تغيير منصته هيأثر على الطلب المعلّق وممكن يبقى غير صالح أو يتسعّر بباقة المنصة الجديدة") +
+            " — لو متأكد اضغط حفظ تاني");
+          if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
+          return;
+        }
+      }
+    }
+    /* تعديل بداية/نهاية اشتراك اتجدد بيكسر ترتيب فتراته:
+       بداية بعد فترة تجديد تنقل الإنشاء لشهر بعدها، ونهاية
+       قبل تاريخ آخر فترة تخلي المالية تعرض تجديداً بعد
+       الانتهاء. أول ضغطة تحذّر والتانية تحفظ */
+    if(existingSub && (start !== existingSub.start ||
+        end !== existingSub.end)){
+      var periodDates = (existingSub.history || [])
+        .filter(function(h){
+          return String(h.type || "").trim() !== "دفع" &&
+            validDateStr(h.date); })
+        .map(function(h){ return h.date; }).sort();
+      var laterPeriods = periodDates.slice(1);
+      var dateWarn = [];
+      if(laterPeriods.length && start > laterPeriods[0])
+        dateWarn.push("البداية " + fmtDate(start) +
+          " بعد فترة تجديد بتاريخ " + fmtDate(laterPeriods[0]));
+      if(periodDates.length &&
+         end < periodDates[periodDates.length - 1])
+        dateWarn.push("النهاية " + fmtDate(end) +
+          " قبل تاريخ آخر فترة " +
+          fmtDate(periodDates[periodDates.length - 1]));
+      if(dateWarn.length && !warnBeforeSave(form,
+          "sub-dates|" + existingSub.id + "|" + start + "|" + end,
+          dateWarn.join("، ") +
+            "، فترتيب الفترات والمالية هيتلخبطوا",
+          "حفظ", "احفظ")){
+        release(); return;
+      }
     }
     var accId = String(fd.get("accountId")||"");
     var acc2 = accId ? findAccount(accId) : null;
@@ -3847,9 +4481,16 @@ document.addEventListener("submit", function(ev){
            الحالة تفضل ملغي زي ما هي لحد ما يضيف اشتراك جديد */
         /* المدفوع هو اللي اتدفع فعلاً: تعديل السعر ما بيكتبش
            مدفوع جديد من الهوا ولا بيمسح المسجل. علامة «دفع»
-           بتسدّد الكل بس لو اتعلّمت دلوقتي على اشتراك ماكانش
-           مدفوع بالكامل */
-        s.paid = (isPaid && !wasPaidFull) ? price : oldPaid;
+           بتسدّد الكل لو اتعلّمت دلوقتي على اشتراك ماكانش
+           مدفوع بالكامل، أو لو السعر اترفع فوق المدفوع
+           والعلامة اتشالت لوحدها وأحمد علّمها بنفسه بعدها
+           (paidRechecked من النموذج). العلامة اللي فضلت
+           متعلّمة من نفسها ما بتخترعش دفع، والتسديد ما
+           بينقصش مدفوع مسجل أبداً */
+        s.paid = (isPaid && (!wasPaidFull ||
+          (form.dataset.paidRechecked === "1" &&
+           price > oldPaid)))
+          ? Math.max(oldPaid, price) : oldPaid;
         if(s.history && s.history.length){
           var last = null;
           for(var hi=s.history.length-1; hi>=0; hi--)
@@ -3944,7 +4585,10 @@ document.addEventListener("submit", function(ev){
         start: start, end: end, price: price,
         cost: plan ? num(plan.cost) : 0,
         paid: isPaid ? price : 0, status: "active",
-        anchorDay: parseDate(start) ? parseDate(start).getDate() : null,
+        /* يوم التثبيت بنفس استنتاج subAnchorDay: يوم البداية
+           بس لو النهاية مقصوصة لآخر شهر أقصر، غير كده يوم
+           النهاية اليدوية نفسها، وإلا التجديد يقصّر الفترة */
+        anchorDay: subAnchorDay({ start:start, end:end }) || null,
         accountId: acc2 ? acc2.id : null, ref: "", notes: "",
         createdAt: new Date().toISOString(),
         history: [{ type:"إنشاء", date:start, price:price,
@@ -3994,6 +4638,9 @@ document.addEventListener("submit", function(ev){
       Math.max(0, rPrice + prevOwedCheck - prevCreditCheck));
     if(!paidCheck.ok){ release(); toast(paidCheck.error); return; }
     var rPaidAmount = paidCheck.paid;
+    if(moneyTooBig(fd.get("price"))){
+      release(); toast("سعر التجديد كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("price"))){
       release(); toast("اكتب سعر التجديد برقم"); return;
     }
@@ -4078,11 +4725,23 @@ document.addEventListener("submit", function(ev){
     var err = $("#pwError");
     function pwErr(m){ if(err) err.innerHTML = '<div class="error-box">'+esc(m)+"</div>"; }
     if(next.length < 6){ release(); pwErr("الجديدة لازم تكون 6 حروف على الأقل."); return; }
+    if(next.length > 128){ release(); pwErr("الجديدة لازم تكون 128 حرف على الأكثر."); return; }
     if(!next.trim()){ release(); pwErr("الجديدة مينفعش تكون مسافات بس."); return; }
     if(next !== next2){ release(); pwErr("الكلمتين الجداد مش زي بعض."); return; }
     var oldSalt = vaultRecord.salt, oldWrapped = vaultRecord.wrappedKey,
         oldIter = vaultRecord.iterations,
         oldSyncPw = state.settings ? state.settings.syncPassword : "";
+    /* قفل يدوي أثناء تغيير كلمة المرور بيلغيه: العدّاد بيتقارن
+       قبل تبديل سجل الخزنة وقبل رسالة النجاح، فما يحصلش نجاح
+       وهمي وكلمة المرور على الجهاز لسه القديمة */
+    var pwLockGen = (typeof lockGeneration !== "undefined")
+      ? lockGeneration : 0;
+    function pwLocked(){
+      return typeof lockGeneration !== "undefined" &&
+        lockGeneration !== pwLockGen;
+    }
+    var pwGen = changePwGen;
+    function pwCancelled(){ return changePwGen !== pwGen; }
     deriveKek(current, b64decode(vaultRecord.salt), vaultRecord.iterations)
     .then(function(kek){
       return crypto.subtle.unwrapKey("raw", b64decode(vaultRecord.wrappedKey), kek, "AES-KW",
@@ -4091,15 +4750,42 @@ document.addEventListener("submit", function(ev){
       throw new Error("wrong-current");
     }).then(function(w){
       return persistChain.then(function(){
+        if(pwLocked() || !state) throw new Error("pw-locked");
+        if(pwCancelled()) throw new Error("pw-cancelled");
         vaultRecord.salt = w.salt;
         vaultRecord.wrappedKey = w.wrappedKey;
         vaultRecord.iterations = PBKDF2_ITER;
         /* كلمة المزامنة بتتحدث مع كلمة الدخول في نفس الحفظ */
         if(typeof syncUseLoginPassword === "function")
           syncUseLoginPassword(next);
+        /* اتقفل بعد تبديل السجل وقبل الحفظ: persist من غير
+           حالة بيرجع ناجح من غير ما يكتب، فده مش نجاح —
+           السجل يرجع للقديم والتغيير يتلغي */
+        if(pwLocked() || !state){
+          vaultRecord.salt = oldSalt;
+          vaultRecord.wrappedKey = oldWrapped;
+          vaultRecord.iterations = oldIter;
+          throw new Error("pw-locked");
+        }
         return persist();
       });
     }).then(function(){
+      /* اتقفل والحفظ شغال واكتمل على الجهاز: ما فيش رسالة
+         نجاح ولا رسم والتطبيق مقفول */
+      if(pwLocked() || !state){ release(); return; }
+      /* اتلغى بعد تبديل السجل والحفظ ما لحقش يقف: القديمة
+         ترجع وتتحفظ، فالإلغاء يفضل إلغاء مش نجاح صامت */
+      if(pwCancelled()){
+        vaultRecord.salt = oldSalt;
+        vaultRecord.wrappedKey = oldWrapped;
+        vaultRecord.iterations = oldIter;
+        if(state.settings) state.settings.syncPassword = oldSyncPw;
+        return persist().then(function(){ release(); },
+          function(){
+            release();
+            toast("معرفتش ألغي تغيير كلمة المرور، الجديدة هي الشغالة دلوقتي");
+          });
+      }
       /* نجاح التغيير يقفل النموذج ويمسح خاناته قبل الرسم،
          فحفظ الخانات غير المحفوظة ما يرجّعش كلمات المرور */
       toggleChangePasswordForm(false);
@@ -4111,6 +4797,16 @@ document.addEventListener("submit", function(ev){
         "خلّي الموحدة في Firebase زيها واعمل نسخة احتياطية جديدة");
     }).catch(function(e){
       release();
+      if(e && e.message === "pw-cancelled"){
+        /* اتلغى قبل أي كتابة: القديمة لسه شغالة والنموذج
+           مقفول أصلاً، مفيش خطأ يتعرض */
+        return;
+      }
+      if(e && e.message === "pw-locked"){
+        /* اتلغى بالقفل قبل أي كتابة: القديمة لسه شغالة،
+           ومفيش نموذج يتعرض عليه خطأ والتطبيق مقفول */
+        return;
+      }
       if(e && e.message === "wrong-current"){
         pwErr("كلمة المرور الحالية غلط.");
       } else {
@@ -4118,7 +4814,8 @@ document.addEventListener("submit", function(ev){
         vaultRecord.salt = oldSalt;
         vaultRecord.wrappedKey = oldWrapped;
         vaultRecord.iterations = oldIter;
-        if(state.settings) state.settings.syncPassword = oldSyncPw;
+        if(state && state.settings)
+          state.settings.syncPassword = oldSyncPw;
         pwErr("معرفتش أحفظ كلمة المرور الجديدة، القديمة لسه شغالة. حاول تاني.");
       }
     });
@@ -4135,6 +4832,9 @@ document.addEventListener("submit", function(ev){
     var sService = canonicalPlatformName(
       String(fd.get("service") || "").trim());
     if(!sService){ release(); toast("اكتب اسم الخدمة أو الباقة"); return; }
+    if(moneyTooBig(fd.get("amount")) || moneyTooBig(fd.get("paid"))){
+      release(); toast("المبلغ كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("amount")) || !moneyTextOk(fd.get("paid"))){
       release(); toast("اكتب المبلغ والمدفوع بأرقام"); return;
     }
@@ -4184,6 +4884,9 @@ document.addEventListener("submit", function(ev){
       release(); toast("الاشتراك ده ملغي، الباقي مش مستحق"); return;
     }
     var subAddPay = num(fd.get("amount"));
+    if(moneyTooBig(fd.get("amount"))){
+      release(); toast("المبلغ كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("amount"))){
       release(); toast("اكتب المبلغ المدفوع برقم"); return;
     }
@@ -4260,6 +4963,9 @@ document.addEventListener("submit", function(ev){
       release(); toast("البيع ده مدفوع بالكامل، مفيش باقي"); return;
     }
     var addPay = num(fd.get("amount"));
+    if(moneyTooBig(fd.get("amount"))){
+      release(); toast("المبلغ كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("amount"))){
       release(); toast("اكتب المبلغ المدفوع برقم"); return;
     }
@@ -4292,6 +4998,9 @@ document.addEventListener("submit", function(ev){
     if(!validDateStr(eDate)) eDate = todayStr();
     var eTitle = String(fd.get("title") || "").trim();
     if(!eTitle){ release(); toast("اكتب اسم المصروف"); return; }
+    if(moneyTooBig(fd.get("amount"))){
+      release(); toast("مبلغ المصروف كبير قوي، راجعه"); return;
+    }
     if(!moneyTextOk(fd.get("amount"))){
       release(); toast("اكتب مبلغ المصروف برقم"); return;
     }

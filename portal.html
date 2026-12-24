@@ -254,14 +254,22 @@ function moneyValue(v){
   if(!isFinite(n) || n <= 0) return 0;
   return Math.min(1e15, Math.round(n * 100) / 100);
 }
+/* مبلغ بفاصلة آلاف زي money() عند أحمد، عشان العميل
+   يشوف 1,500 مش 1500 في كل حتة فيها مبلغ */
+function moneyText(v){
+  var n = typeof v === "number" ? v : moneyValue(v);
+  if(!isFinite(n)) n = 0;
+  n = Math.round(Math.max(-1e15, Math.min(1e15, n)) * 100) / 100;
+  if(n === 0) n = 0;
+  return n.toLocaleString("en-US", {maximumFractionDigits:2});
+}
 /* مستند تالف الشكل ما يتحسبش دخول ناجح، وما يقفلش بديل
    سليم تحت مرشح رقم تاني، زي My Subscriptions */
 function validCustomerData(data){
-  return !!(data &&
-    typeof data.name === "string" && data.name.trim() &&
-    Array.isArray(data.subs) && data.subs.every(function(x){
-      return x && typeof x === "object" && !Array.isArray(x);
-    }));
+  /* الاسم ما بيظهرش عند العميل (فوق رقم الواتساب) والعرض
+     بيفلتر العناصر التالفة: مستند ناقص الاسم أو فيه عنصر
+     تالف ما يقفلش الدخول كله */
+  return !!(data && Array.isArray(data.subs));
 }
 /* صيغ الرقم المحتملة بالصيغة الدولية: العميل ممكن يكتب المحلي
    01… أو الدولي +20…، والتطبيق بينشر بالصيغة الدولية */
@@ -357,14 +365,15 @@ function toHex(buf){
     out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
   return out;
 }
-/* كلمة المرور 6-64 حرف والمسافات جواها مسموحة. مسافات الطرفين
+/* كلمة المرور 10-64 حرف والمسافات جواها مسموحة. مسافات الطرفين
    بتتشال (لصق من رسالة)، وأي رقم عربي/فارسي/عريض في أي مكان
    فيها بيتحول لإنجليزي زي خانة الكود زمان، عشان كتابتها
    بأرقام عربية توصل لنفس المستند؛ الحروف زي ما هي بالظبط */
 function normalizePassword(raw){
   if(typeof raw === "number" && isFinite(raw)) raw = String(raw);
   if(typeof raw !== "string") return "";
-  return raw.trim()
+  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")
+    .replace(/[\u00A0\u202F\u2009]/g, " ")
     .replace(/[٠-٩]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); })
     .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
     .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); });
@@ -386,6 +395,22 @@ function validNewPassword(pw){
    يبعت طلباً جديداً أو توصله رسالة رفض، فتفعيل متأخر
    بعد أكتر من أسبوع ما يحبسش العميل بره. وقت الطلب
    بيتحفظ معاه وبيفضل زي ما هو مع كل حفظ، ما بيتجددش */
+/* ساعة مصححة من هيدر Date بتاع الخادم: ساعة جهاز العميل
+   لو غلط بسنين ما تمسحش علامة «طلبك وصل» ولا المعلّق */
+var serverClockOffset = 0;
+function portalNowMs(){ return Date.now() + serverClockOffset; }
+function noteServerClock(resp){
+  try{
+    var d = resp && resp.headers && resp.headers.get &&
+      resp.headers.get("date");
+    if(!d) return;
+    var serverMs = Date.parse(d);
+    if(isFinite(serverMs)){
+      var diff = serverMs - Date.now();
+      serverClockOffset = Math.abs(diff) > 2000 ? diff : 0;
+    }
+  }catch(e){}
+}
 function pendingPasswordStamp(ts){
   var n = Number(ts);
   if(!isFinite(n) || n <= 0) return Date.now();
@@ -446,7 +471,9 @@ function randomHex(byteCount){
    غير صاحب الاشتراك اللي عنده الحالي. التفعيل بيتم عنده
    بالمزامنة، فالطلب لوحده ما بيغيّرش الدخول هنا */
 function sendPasswordChange(phoneIntl, currentPassword, newPassword){
-  var now = Date.now();
+  /* ختم بساعة مصححة: ساعة عميل متأخرة ما تخليش الطلب
+     يبان قديم ويخسر في الدمج */
+  var now = portalNowMs();
   var iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   return deriveBits(
@@ -557,14 +584,16 @@ function releaseHistoryLayer(kind){
   if(idx < 0) return;
   if(idx === historyLayers.length - 1){
     historyLayers.pop();
-    historyPopExpected = 1;
+    /* عدّاد مش علم: قفل طبقتين بسرعة بيولّد popstateين،
+       وكل واحدة تتجاهل لوحدها بدل ما التانية تقفل اللي اتفتح */
+    historyPopExpected++;
     try{ window.history.back(); }
-    catch(e){ historyPopExpected = 0; }
+    catch(e){ if(historyPopExpected > 0) historyPopExpected--; }
   }else historyLayers[idx] = "stale";
 }
 function renewPopstate(){
-  if(historyPopExpected){
-    historyPopExpected = 0;
+  if(historyPopExpected > 0){
+    historyPopExpected--;
     return;
   }
   var kind = historyLayers.pop();
@@ -598,9 +627,28 @@ function renewPopstate(){
 function payInfo(data){
   var pay = data && typeof data === "object" ? data.pay : null;
   if(!pay || typeof pay !== "object" || Array.isArray(pay)) return null;
-  var info = { name:textValue(pay.name).trim(),
-    instapay:textValue(pay.instapay).trim(),
-    wallet:textValue(pay.wallet).trim() };
+  /* نشر قديم برقم دفع فيه أقواس/نقط/شرطات: يتنضف هنا
+     قبل العرض والنسخ، وعنوان إنستاباي النصي يفضل زي ما هو */
+  function cleanPay(v){
+    /* أرقام عربية/فارسية/عريضة من نشر قديم تتحول لاتينية
+       قبل فحص الرقم، وإلا تتعرض وتتنسخ زي ما هي */
+    var t = textValue(v)
+      .replace(/[\u202A-\u202E\r\n]/g, "")
+      .replace(/[٠-٩]/g, function(c){
+        return String(c.charCodeAt(0) - 0x0660); })
+      .replace(/[۰-۹]/g, function(c){
+        return String(c.charCodeAt(0) - 0x06F0); })
+      .replace(/[０-９]/g, function(c){
+        return String(c.charCodeAt(0) - 0xFF10); })
+      .trim();
+    if(/^[0-9+()][0-9\s\-().\/]*$/.test(t))
+      t = t.replace(/[\s\-().\/]/g, "");
+    return t;
+  }
+  var info = { name:textValue(pay.name)
+      .replace(/[\u202A-\u202E\r\n]/g, "").trim(),
+    instapay:cleanPay(pay.instapay),
+    wallet:cleanPay(pay.wallet) };
   if(!info.instapay && !info.wallet) return null;
   return info;
 }
@@ -753,18 +801,24 @@ function loadPendingRenewals(){
   /* تنضيف الخريطة كلها عند التحميل زي My Subscriptions:
      منتهي (90 يوم) أو تالف من أي عميل/اشتراك يتمسح،
      وسقف 100 للأحدث بس */
-  var now = Date.now(), kept = [], changed = false;
+  var now = portalNowMs(), kept = [], changed = false;
   Object.keys(map).forEach(function(key){
     var entry = map[key];
     var ts = entry && typeof entry === "object"
       ? Number(entry.ts) : NaN;
     if(!entry || typeof entry !== "object" || Array.isArray(entry) ||
        !isFinite(ts) || ts <= 0 ||
-       now - ts >= 90 * 24 * 3600 * 1000 ||
-       ts - now > 3 * 24 * 3600 * 1000){
+       now - ts >= 90 * 24 * 3600 * 1000){
       delete map[key];
       changed = true;
-    }else kept.push({ key:key, ts:ts });
+    }else{
+      /* وقت في المستقبل (ساعة كانت غلط وقت الحفظ): يتقص
+         لدلوقتي بدل ما العلامة تتمسح والطلب يتكرر */
+      if(ts - now > 3 * 24 * 3600 * 1000){
+        entry.ts = now; ts = now; changed = true;
+      }
+      kept.push({ key:key, ts:ts });
+    }
   });
   if(kept.length > 100){
     kept.sort(function(a, b){ return b.ts - a.ts; });
@@ -809,8 +863,7 @@ function pendingRenewal(sid, end){
   var ts = Number(entry.ts);
   if(String(entry.end || "") !== String(end || "") ||
      !isFinite(ts) || ts <= 0 ||
-     Date.now() - ts >= 90 * 24 * 3600 * 1000 ||
-     ts - Date.now() > 3 * 24 * 3600 * 1000){
+     portalNowMs() - ts >= 90 * 24 * 3600 * 1000){
     delete map[key];
     storePendingRenewals(map);
     return null;
@@ -828,7 +881,7 @@ function savePendingRenewalFor(phoneIntl, sid, end){
   if(!phoneIntl || sid == null) return false;
   var key = phoneIntl + "|" + String(sid);
   var map = loadPendingRenewals();
-  map[key] = { end:String(end || ""), ts:Date.now() };
+  map[key] = { end:String(end || ""), ts:portalNowMs() };
   var keys = Object.keys(map);
   if(keys.length > 100){
     keys.sort(function(a, b){
@@ -894,23 +947,33 @@ function writePendingPasswordMap(map){
       delete map[k];
     });
   }
-  try{
+  function writeOnce(){
     if(Object.keys(map).length)
       localStorage.setItem(PENDING_PW_KEY,
         JSON.stringify({ entries:map }));
     else localStorage.removeItem(PENDING_PW_KEY);
-  }catch(e){}
+  }
+  try{ writeOnce(); return true; }
+  catch(e){
+    /* تخزين مليان: فضّي كاشات وحاول تاني، والمعلّق ما
+       يضيعش بصمت بعد ما الطلب اتبعت فعلاً */
+    try{
+      localStorage.removeItem("mysubscriptions-cached-data");
+      localStorage.removeItem("mysubscriptions-expiry-seen");
+      writeOnce(); return true;
+    }catch(e2){ return false; }
+  }
 }
 function savePendingPasswordStore(phoneIntl, password, ts){
   try{
     var entry = pendingPasswordEntry(phoneIntl,
       { pendingPassword:password, ts:ts });
-    if(!entry) return;
+    if(!entry) return false;
     var map = loadPendingPasswordMap();
     map[entry.phoneIntl] = { pendingPassword:entry.pendingPassword,
       ts:entry.ts };
-    writePendingPasswordMap(map);
-  }catch(e){}
+    return writePendingPasswordMap(map);
+  }catch(e){ return false; }
 }
 function loadPendingPasswordStore(phoneIntl){
   try{
@@ -1154,9 +1217,25 @@ function loadExpirySeen(){
     if(parsed && typeof parsed === "object" && !Array.isArray(parsed))
       map = parsed;
   }catch(e){}
-  expirySeenCache = map;
-  expirySeenBase = snapshotStoredMap(map);
-  return map;
+  /* تنضيف عند التحميل زي باقي الخرائط: قيمة تالفة أو
+     ضخمة ما تفضلش تتكتب كلها مع كل «تمام» */
+  var originalSeen = snapshotStoredMap(map);
+  var seenKeys = Object.keys(map).filter(function(k){
+    return k.length <= 200 &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(map[k] || ""));
+  });
+  if(seenKeys.length > 200){
+    seenKeys.sort(function(a, b){
+      return String(map[b]) < String(map[a]) ? -1 : 1; });
+    seenKeys = seenKeys.slice(0, 200);
+  }
+  var cleanSeen = {};
+  seenKeys.forEach(function(k){ cleanSeen[k] = map[k]; });
+  expirySeenCache = cleanSeen;
+  expirySeenBase = originalSeen;
+  if(JSON.stringify(cleanSeen) !== JSON.stringify(map))
+    storeExpirySeen(cleanSeen);
+  return expirySeenCache;
 }
 function storeExpirySeen(map){
   var merged = writeStoredMap(EXPIRY_SEEN_KEY, map,
@@ -1183,12 +1262,21 @@ if(typeof window !== "undefined" && window.addEventListener){
     }
   });
 }
+/* صياغة عدد الأيام واحدة مع My Subscriptions: يوم واحد/
+   يومين/3-10 أيام/أكتر من 10 يوم */
+function daysCountText(n){
+  n = Math.abs(Math.round(Number(n) || 0));
+  if(n === 1) return "يوم واحد";
+  if(n === 2) return "يومين";
+  if(n >= 3 && n <= 10) return n + " أيام";
+  return n + " يوم";
+}
 function expiryAlertDaysText(days){
   if(days < 0)
-    return "اشتراكك خلص من " + Math.abs(days) + " يوم";
+    return "اشتراكك خلص من " + daysCountText(days);
   if(days === 0) return "اشتراكك هيخلص النهاردة";
   if(days === 1) return "اشتراكك هيخلص بكرة، باقي يوم واحد";
-  return "اشتراكك هيخلص قريب، باقي " + days + " أيام";
+  return "اشتراكك هيخلص قريب، باقي " + daysCountText(days);
 }
 function expiryAlertsHtml(data, subs, today, pay, indexes){
   var cid = textValue(data && data.cid);
@@ -1207,9 +1295,11 @@ function expiryAlertsHtml(data, subs, today, pay, indexes){
     var endD = parseDateStrict(sub.end);
     if(!endD) return;
     var startD = parseDateStrict(sub.start);
-    if(startD && startD > today) return;
+    if(startD && startD > today && startD <= endD) return;
     var days = Math.round((endD - today) / 86400000);
-    if(days > 3) return;
+    /* خلص من أكتر من شهر: ما يرجعش التنبيه كل يوم للأبد،
+       الاشتراك نفسه باين في القائمة وزرار تجديده موجود */
+    if(days > 3 || days < -30) return;
     var sid = renewSid(sub);
     if(sid != null && pendingRenewal(sid, sub.end)) return;
     var key = cid + "|" + (sid == null ? index : sid) +
@@ -1248,6 +1338,8 @@ function expiryAlertsHtml(data, subs, today, pay, indexes){
   sessionExpiryAlerts = sessionExpiryAlerts.filter(function(a){
     return !!liveKeys[a.key];
   });
+  sessionExpiryAlerts.sort(function(a, b){
+    return (a.days - b.days) || (a.index - b.index); });
   return sessionExpiryAlerts.map(function(a){
     return '<div class="decision-notice expiry-alert' +
       (a.days < 0 ? " decision-no" : "") + '" role="status">' +
@@ -1268,7 +1360,8 @@ function dismissExpiryAlert(key){
   sessionExpiryAlerts = sessionExpiryAlerts.filter(function(a){
     return a.key !== key; });
   /* «تمام» هي اللي تعلّم التنبيه اتشاف النهاردة */
-  var nowD = new Date();
+  var nowD = new Date(typeof portalNowMs === "function"
+    ? portalNowMs() : Date.now());
   function p2d(n){ return (n < 10 ? "0" : "") + n; }
   var seenMap = loadExpirySeen();
   seenMap[key] = nowD.getFullYear() + "-" +
@@ -1405,7 +1498,8 @@ function clearDecisionNotices(){
 var PAY_METHODS = ["انستاباي", "تيلدا", "فوري", "محفظة"];
 function cleanPayerPhone(raw){
   if(typeof raw !== "string" && typeof raw !== "number") return "";
-  if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(String(raw))) return "";
+  if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(
+       String(raw).replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, ""))) return "";
   var d = digitsOnly(raw), hadCc = false;
   if(d.indexOf("0020") === 0){ d = d.slice(4); hadCc = true; }
   else if(d.indexOf("20") === 0 && (d.length === 12 || d.length === 13)){
@@ -1462,7 +1556,7 @@ function sendRenewal(phoneIntl, password, sid, months, price, payFrom, end,
     return Promise.reject(new Error("renewal-payinfo"));
   if(cleanPrice === 0){ method = ""; payer = ""; to = ""; }
   months = cleanMonths; price = cleanPrice;
-  var now = Date.now();
+  var now = portalNowMs();
   var iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   return deriveBits(
@@ -1539,8 +1633,9 @@ function copyText(text){
   return Promise.resolve(copyFallback(text));
 }
 function copyFallback(text){
+  var area = null;
   try{
-    var area = document.createElement("textarea");
+    area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
     area.style.position = "fixed";
@@ -1549,9 +1644,13 @@ function copyFallback(text){
     area.select();
     if(area.setSelectionRange) area.setSelectionRange(0, text.length);
     var ok = document.execCommand && document.execCommand("copy");
-    document.body.removeChild(area);
     return !!ok;
   }catch(e){ return false; }
+  finally{
+    /* execCommand أو select رموا: الخانة المؤقتة ما تفضلش
+       ملزوقة في الصفحة */
+    if(area && area.parentNode) area.parentNode.removeChild(area);
+  }
 }
 /* زرار التجديد تحت كل اشتراك مؤهل، أوضح لما يقرب يخلص أو
    خلص، و«طلبك وصل» بدل الزرار طول ما فيه طلب معلّق */
@@ -1595,17 +1694,27 @@ function renewAnchorDay(sub, startD, endD){
   }
   return null;
 }
+/* السنة 4 أرقام على الأقل من غير قص: 999 تبقى 0999
+   و10000 تفضل زي ما هي بدل ما ترجع 0000 */
+function padYear(y){
+  var s = String(y);
+  while(s.length < 4) s = "0" + s;
+  return s;
+}
 function fmtDateValue(d){
   if(!d || isNaN(d)) return "—";
   function p2(n){ return (n < 10 ? "0" : "") + n; }
   /* عزل اتجاه التاريخ عشان ما يتعكسش جوه الكلام العربي */
   return "\u2066" + p2(d.getDate()) + "-" + p2(d.getMonth() + 1) +
-    "-" + d.getFullYear() + "\u2069";
+    "-" + padYear(d.getFullYear()) + "\u2069";
 }
 function renewNewEnd(sub, months){
   months = validMonths(months);
   if(!months) return null;
-  var now = new Date();
+  /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
+     العميل لو غلط بسنين */
+  var now = new Date(typeof portalNowMs === "function"
+    ? portalNowMs() : Date.now());
   var today = new Date(now.getFullYear(), now.getMonth(),
     now.getDate());
   var endD = parseDateStrict(sub && sub.end);
@@ -1620,7 +1729,10 @@ function renewNewEnd(sub, months){
   return addMonthsClamped(base, months, anchor);
 }
 function renewDatesText(sub, months){
-  var now = new Date();
+  /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
+     العميل لو غلط بسنين */
+  var now = new Date(typeof portalNowMs === "function"
+    ? portalNowMs() : Date.now());
   var today = new Date(now.getFullYear(), now.getMonth(),
     now.getDate());
   var endD = parseDateStrict(sub && sub.end);
@@ -1640,7 +1752,7 @@ function renewDatesHtml(sub, option, currency){
   var remaining = moneyValue(sub && sub.remaining);
   if(remaining > 0)
     html += '<div class="renew-owed">عليك باقي من قبل: ' +
-      esc(remaining) + ' ' + esc(currency) + '</div>';
+      esc(moneyText(remaining)) + ' ' + esc(currency) + '</div>';
   return html;
 }
 /* خطوات مرقمة فوق اللوحة: 1 المدة - 2 الدفع */
@@ -1679,7 +1791,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
         '<span>' + esc(monthsLabel(o.m)) + '</span>' +
         '<span class="opt-price">' +
         (o.p === 0 ? 'من غير دفع'
-          : esc(o.p) + ' ' + esc(currency)) +
+          : esc(moneyText(o.p)) + ' ' + esc(currency)) +
         '</span></label>';
     });
     return html + renewDatesHtml(sub, options[selected], currency) +
@@ -1708,7 +1820,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
      المدة مش قفل الخانة */
   html += renewStepsHtml(2) + '<div class="renew-total">' +
     esc(monthsLabel(options[selected].m)) + ' — ' +
-    esc(options[selected].p) + ' ' + esc(currency) + '</div>' +
+    esc(moneyText(options[selected].p)) + ' ' + esc(currency) + '</div>' +
     renewDatesHtml(sub, options[selected], currency) +
     '<div class="pay-head">طرق الدفع لدينا</div>' +
     (pay.name ? '<div class="pay-name">باسم: ' + esc(pay.name) + '</div>' : "");
@@ -1759,6 +1871,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
       (checked ? " sel" : "") + '">' +
       '<input type="radio" name="renew-to" value="' + k + '"' +
       (checked ? " checked" : "") + '>' +
+      '<span>' + esc(o.label) + '</span>' +
       '<span class="opt-price" dir="ltr">' + esc(o.num) +
       '</span></label>';
   });
@@ -2243,7 +2356,11 @@ elResult.addEventListener("click", function(ev){
   if(hit){
     showAllSubs = hit.value === "1";
     lastRenderSig = "";
-    if(renewOpen) closeRenew();
+    /* لوحة التجديد مفتوحة وفيها مكتوب: «عرض الكل» يتأجل
+       لقفلة اللوحة زي التحديث التلقائي، بدل قفلها ومسح
+       رقم الدافع. closeRenew بينفذ الرسم المؤجل */
+    if(renewOpen){ deferredRender = true; return; }
+    if(!showAllSubs) window.scrollTo(0, 0);
     if(lastData) render(lastData);
     return;
   }
@@ -2298,12 +2415,13 @@ function fmtDate(s){
   function p2(n){ return (n < 10 ? "0" : "") + n; }
   /* عزل اتجاه التاريخ عشان ما يتعكسش جوه الكلام العربي */
   return "\u2066" + p2(d.getDate()) + "-" + p2(d.getMonth() + 1) +
-    "-" + d.getFullYear() + "\u2069";
+    "-" + padYear(d.getFullYear()) + "\u2069";
 }
 function daysLeft(end){
   var endD = parseDateStrict(end);
   if(!endD) return null;
-  var now = new Date();
+  var now = new Date(typeof portalNowMs === "function"
+    ? portalNowMs() : Date.now());
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((endD - today) / 86400000);
 }
@@ -2315,15 +2433,15 @@ function statusBadge(sub){
   /* اشتراك لسه ما بدأش: الشارة تقول هيبدأ إمتى بدل
      «باقي كذا يوم» اللي بتتقرأ إنه شغال */
   var startsIn = daysLeft(sub.start);
-  if(startsIn != null && startsIn > 0)
+  if(startsIn != null && startsIn > 0 && d >= 0 && startsIn <= d)
     return '<span class="badge badge-green">' +
-      (startsIn === 1 ? "يبدأ بكرة" : "يبدأ بعد " + startsIn + " يوم") +
+      (startsIn === 1 ? "يبدأ بكرة" : "يبدأ بعد " + daysCountText(startsIn)) +
       '</span>';
-  if(d < 0) return '<span class="badge badge-red">خلص من ' + Math.abs(d) + ' يوم</span>';
+  if(d < 0) return '<span class="badge badge-red">خلص من ' + daysCountText(d) + '</span>';
   if(d === 0) return '<span class="badge badge-amber">هيخلص النهاردة</span>';
   if(d === 1) return '<span class="badge badge-amber">هيخلص بكرة</span>';
-  if(d <= 7) return '<span class="badge badge-amber">باقي ' + d + ' يوم</span>';
-  return '<span class="badge badge-green">باقي ' + d + ' يوم</span>';
+  if(d <= 7) return '<span class="badge badge-amber">باقي ' + daysCountText(d) + '</span>';
+  return '<span class="badge badge-green">باقي ' + daysCountText(d) + '</span>';
 }
 var lastRenderSig = "";
 /* الملغي مستخبي ورا «عرض الكل»، والنسخة المحفوظة باينة
@@ -2335,8 +2453,13 @@ var showingCachedAt = 0;
    وبعده المنتهي (الأحدث الأول)، والملغي آخر حاجة. الفهرس
    الأصلي يفضل مع كل اشتراك عشان زرار التجديد يفتح صاحبه */
 function sortedSubEntries(subs, today){
-  var entries = subs.map(function(sub, i){
-    return { sub:sub, index:i };
+  /* العنصر التالف بيترمي بس فهرس اللي بعده يفضل فهرسه
+     في القائمة الأصلية، عشان زرار التجديد (والتنبيه)
+     يفتح الاشتراك نفسه اللي openRenew بيقراه منها */
+  var entries = [];
+  subs.forEach(function(sub, i){
+    if(sub && typeof sub === "object" && !Array.isArray(sub))
+      entries.push({ sub:sub, index:i });
   });
   function grp(e){
     if(e.sub.status === "cancelled") return 2;
@@ -2372,17 +2495,20 @@ function render(data, isCached){
      وطلبات التجديد المعلقة المحلية */
   try{
     var sig = JSON.stringify(data) + "|" +
-      new Date().toDateString() + "|" +
+      new Date(typeof portalNowMs === "function"
+        ? portalNowMs() : Date.now()).toDateString() + "|" +
       JSON.stringify(loadPendingRenewals()) + "|" +
       (showAllSubs ? "all" : "vis") + "|" +
-      (showingCachedData ? showingCachedAt : 0);
+      (showingCachedData ? showingCachedAt : 0) + "|" +
+      (currentLogin ? currentLogin.phone : "");
     if(sig === lastRenderSig && elResult.innerHTML) return;
     lastRenderSig = sig;
   }catch(e){}
   closeRenew();
   displayedData = data;
   var pay = payInfo(data);
-  var subs = (Array.isArray(data.subs) ? data.subs : []).filter(
+  var rawSubs = Array.isArray(data.subs) ? data.subs : [];
+  var subs = rawSubs.filter(
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
   var currency = textValue(data.currency, "جنيه") || "جنيه";
   var shownRemaining = 0;
@@ -2394,9 +2520,11 @@ function render(data, isCached){
     : digitsOnly(currentLogin && currentLogin.phone);
   var html = '<p class="sub" dir="ltr" style="margin-top:18px">' +
     esc(phone) + '</p>';
-  var todayD = (function(){ var n = new Date();
+  var todayD = (function(){
+    var n = new Date(typeof portalNowMs === "function"
+      ? portalNowMs() : Date.now());
     return new Date(n.getFullYear(), n.getMonth(), n.getDate()); })();
-  var subEntries = sortedSubEntries(subs, todayD);
+  var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
   var cancelledCount = subEntries.filter(function(e){
     return e.sub.status === "cancelled"; }).length;
@@ -2424,16 +2552,17 @@ function render(data, isCached){
       '<p class="meta">بدأ ' + esc(fmtDate(sub.start)) +
       ' • هيخلص ' + esc(fmtDate(sub.end)) + '</p>' +
       (remaining > 0
-        ? '<p class="meta owed">الباقي: ' + esc(remaining) + ' ' +
+        ? '<p class="meta owed">الباقي: ' + esc(moneyText(remaining)) + ' ' +
           esc(currency) + '</p>'
         : '') +
       (moneyValue(sub.credit) > 0
         ? '<p class="meta">رصيد ليك: ' +
-          esc(moneyValue(sub.credit)) + ' ' + esc(currency) + '</p>'
+          esc(moneyText(moneyValue(sub.credit))) + ' ' + esc(currency) + '</p>'
         : '') +
       renewButtonHtml(sub, i, (function(){
         var d = daysLeft(sub.end), startsIn = daysLeft(sub.start);
-        return d != null && d <= 7 && !(startsIn != null && startsIn > 0);
+        return d != null && d <= 7 &&
+          !(startsIn != null && startsIn > 0 && startsIn <= d);
       })(), pay) +
       '</div>';
   }).join("");
@@ -2441,9 +2570,14 @@ function render(data, isCached){
   var totalBalance = moneyValue(data.balance);
   if(totalBalance > shownRemaining + 0.005)
     html += '<p class="meta owed">إجمالي الباقي: ' +
-      esc(totalBalance) + ' ' + esc(currency) + '</p>';
+      esc(moneyText(totalBalance)) + ' ' + esc(currency) + '</p>';
   elResult.innerHTML = html;
   elActions.style.display = "flex";
+  /* نموذج الدخول هيختفي: التركيز ما يقعش على body */
+  try{
+    if(elForm.contains && elForm.contains(document.activeElement) &&
+       elRefresh.focus) elRefresh.focus();
+  }catch(e){}
   /* بعد الدخول النموذج يختفي: العميل شايف اشتراكه بس.
      الخروج بيرجّع النموذج */
   elForm.style.display = "none";
@@ -2461,7 +2595,11 @@ function fetchDoc(id, timeoutMs){
       opts.signal = controller.signal;
     }
   }catch(e){}
+  var settled = false;
   var request = fetch(url, opts).then(function(r){
+    /* رد وصل بعد المهلة: هيدر Date بتاعه قديم بزمن
+       الانتظار، ما يبوّظش تصحيح الساعة */
+    if(!settled) noteServerClock(r);
     if(r.status === 404) return null;
     if(r.status === 403) throw new Error("not-enabled");
     if(!r.ok) throw new Error("fetch-" + r.status);
@@ -2480,14 +2618,17 @@ function fetchDoc(id, timeoutMs){
   if(typeof setTimeout !== "function") return request;
   var timeout = new Promise(function(resolve, reject){
     timer = setTimeout(function(){
+      settled = true;
       try{ if(controller) controller.abort(); }catch(e){}
       reject(new Error("timeout"));
     }, timeoutMs == null ? 15000 : timeoutMs);
   });
   return Promise.race([request, timeout]).then(function(value){
+    settled = true;
     clearTimeout(timer);
     return value;
   }, function(e){
+    settled = true;
     clearTimeout(timer);
     throw e;
   });
@@ -2880,7 +3021,8 @@ function saveAdminContact(data){
 }
 function intlPhoneValue(raw){
   if(typeof raw !== "string" && typeof raw !== "number") return "";
-  if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(String(raw).trim()))
+  if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(
+       String(raw).trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")))
     return "";
   var d = digitsOnly(raw);
   if(d.indexOf("00") === 0) d = d.slice(2);
@@ -2967,12 +3109,18 @@ function showError(text){
   elError.textContent = text;
   elError.style.display = "block";
 }
+var refreshWasFocused = false;
 function resetLookupButtons(){
   lookupBusy = false;
   elSubmit.disabled = false;
   elSubmit.textContent = "دخول";
   elRefresh.disabled = false;
   elChange.disabled = false;
+  /* زرار التحديث عطّل نفسه وهو مركّز: التركيز يرجع له */
+  if(refreshWasFocused && currentLogin && elRefresh.focus){
+    refreshWasFocused = false;
+    try{ elRefresh.focus(); }catch(e){}
+  }
 }
 function hidePwForm(fromPopstate, focusBack){
   if(!fromPopstate) releaseHistoryLayer("pw");
@@ -3222,6 +3370,7 @@ elForm.addEventListener("submit", function(ev){
   doLookup(elPhone.value, elPassword.value);
 });
 elRefresh.addEventListener("click", function(){
+  refreshWasFocused = document.activeElement === elRefresh;
   if(currentLogin && !lookupBusy && !pwBusy)
     doLookup(currentLogin.phone, currentLogin.password, false, true,
       currentLogin.docId, currentLogin.cid, currentLogin.phoneIntl);
@@ -3240,6 +3389,7 @@ elLogout.addEventListener("click", function(){
   elActions.style.display = "none";
   elForm.style.display = "";
   elError.style.display = "none";
+  if(elPhone.focus){ try{ elPhone.focus(); }catch(e){} }
 });
 elChange.addEventListener("click", function(){
   if(!currentLogin || lookupBusy || pwBusy) return;
@@ -3317,14 +3467,17 @@ elPwForm.addEventListener("submit", function(ev){
        يتحفظ لوحده برقمه من غير ما الدخول يرجع لوحده */
     if(currentLogin !== session){
       savePendingPasswordStore(session.phoneIntl, next,
-        Date.now());
+        portalNowMs());
       return;
     }
     /* الجديد يفضل معلّق في الجلسة: التحديث يجرّبه الأول،
        ولو لسه ما اتفعّلش الدخول يفضل على الحالي */
     session.pendingPassword = next;
-    session.pendingPasswordTs = Date.now();
-    clearPendingPasswordStore(session.phoneIntl);
+    session.pendingPasswordTs = portalNowMs();
+    /* مفيش دخول محفوظ هنا: المعلّق يفضل في مخزنه المنفصل،
+       وإلا قفل الصفحة يضيّعه والقديم يقف بعد الموافقة */
+    savePendingPasswordStore(session.phoneIntl, next,
+      session.pendingPasswordTs);
       elPwNew.value = "";
     elPwConfirm.value = "";
     showPwMsg("تم التغيير، في انتظار موافقة المدير", false);
@@ -3360,7 +3513,9 @@ function autoRefresh(){
        elPwForm.contains(ae) &&
        (elPwNew.value || elPwConfirm.value)) return;
   }catch(e){}
-  if(Date.now() - lastAutoRefreshAt < 4000) return;
+  /* ساعة رجعت لورا: الفرق السالب مش خنق، التحديث يشتغل */
+  var refreshGap = Date.now() - lastAutoRefreshAt;
+  if(refreshGap >= 0 && refreshGap < 4000) return;
   var attempt = doLookup(currentLogin.phone, currentLogin.password,
     false, true, currentLogin.docId, currentLogin.cid,
     currentLogin.phoneIntl);

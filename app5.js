@@ -635,11 +635,44 @@ function viewFinance(){
   html += '<div id="expResults">' + expHtml + "</div>";
   return html + "</div>";
 }
-function customerDatalist(){
-  return '<datalist id="custNames">' + state.customers.map(function(c){
-    return '<option value="' + esc(c.name) + '"></option>';
-  }).join("") + "</datalist>";
+/* اقتراحات العملاء بسقف 50 معروضة: 5000 عميل كانوا بيتبنوا
+   كلهم في القائمة مع فتح فورم البيع. الخانة نص حر والقائمة
+   هي وسيلة الاختيار الوحيدة، فالكتابة بتعيد بناء المطابق
+   بس (نفس السقف) وأي عميل لسه بيتلاقى بالكتابة */
+var _custNormCache = Object.create(null), _custNormCacheSize = 0;
+function customerDatalistOptions(query){
+  var q = normalizeText(query || "");
+  var seen = Object.create(null), out = [];
+  var list = state.customers || [];
+  for(var i = 0; i < list.length && out.length < 50; i++){
+    var name = list[i] && list[i].name;
+    if(!name || seen[name]) continue;
+    seen[name] = true;
+    if(q){
+      var norm = _custNormCache[name];
+      if(norm === undefined){
+        if(_custNormCacheSize > 10000){
+          _custNormCache = Object.create(null); _custNormCacheSize = 0;
+        }
+        _custNormCacheSize++;
+        norm = _custNormCache[name] = normalizeText(name);
+      }
+      if(norm.indexOf(q) < 0) continue;
+    }
+    out.push('<option value="' + esc(name) + '"></option>');
+  }
+  return out.join("");
 }
+function customerDatalist(){
+  return '<datalist id="custNames">' +
+    customerDatalistOptions("") + "</datalist>";
+}
+document.addEventListener("input", function(ev){
+  var t = ev.target;
+  if(!t || (t.id !== "saCustomer" && t.id !== "esCustomer")) return;
+  var dl = document.getElementById("custNames");
+  if(dl) dl.innerHTML = customerDatalistOptions(t.value);
+});
 function saleForm(){
   openModal("بيع جديد",
     '<form data-form="sale">' +

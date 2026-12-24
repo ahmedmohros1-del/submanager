@@ -1,6 +1,6 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088265';
+var CACHE = 'socialdeals-088277';
 var BUILD_DATE = '2026-12-22';
 var ASSETS = [
   './',
@@ -68,13 +68,13 @@ self.addEventListener('fetch', function(event){
      النسخة الشغالة هي الأحدث */
   if(/\/version\.json$/.test(url.pathname)) return;
   if(req.mode === 'navigate'){
-    /* stale-while-revalidate: الصفحة من الكاش فوراً (نت بطيء
-       ما يعلّقش الفتح)، والشبكة تحدّث الكاش في الخلفية
-       للفتحة الجاية. وصول التحديثات ما اتكسرش: فحص sw.js
-       من الشبكة وشريط التحديث فوق التطبيق زي ما هما،
-       والتنصيب بيجيب الملفات reload. أوفلاين ومن غير كاش
-       للصفحة نفسها: portal ترجع portal/index ترجع index،
-       مش أي تنقل يفتح index */
+    /* الصفحة من الكاش فوراً (نت بطيء ما يعلّقش الفتح)،
+       والشبكة بس لو الكاش فاضي: تنزيل HTML كل فتحة ورميه
+       كان هدر على الفاضي. وصول التحديثات ما اتكسرش: فحص
+       sw.js من الشبكة وشريط التحديث فوق التطبيق زي ما
+       هما، والتنصيب بيجيب الملفات reload. أوفلاين ومن
+       غير كاش للصفحة نفسها: portal ترجع portal/index
+       ترجع index، مش أي تنقل يفتح index */
     var isPortal = /\/portal\.html$/.test(url.pathname);
     var isIndex = /\/$/.test(url.pathname) ||
       /\/index\.html$/.test(url.pathname);
@@ -90,15 +90,22 @@ self.addEventListener('fetch', function(event){
     /* الشبكة للاحتياط لو الكاش فاضي بس، وردها ما يتكتبش فوق
        كاش النسخة الشغالة: كتابته كانت بتجيب هيكل صفحة جديدة
        يشتغل مع كود قديم قبل ما أحمد يضغط «تحديث». التحديث
-       بييجي كله مرة واحدة بتنصيب SW الجديد */
-    var network = fetch(req);
-    /* التحديث الخلفي يعيش لحد ما يخلص حتى لو الرد جه من
-       الكاش، وفشله ما يوقعش الرد */
-    if(event.waitUntil) event.waitUntil(network.catch(function(){}));
+       بييجي كله مرة واحدة بتنصيب SW الجديد. ورد خطأ HTTP
+       (404/500) ما يتقدّمش على إنه التطبيق: نرجع للكاش
+       لو ظهر، وإلا خطأ صريح بدل صفحة خطأ شغالة كتطبيق */
     event.respondWith(caches.match(pageKey).then(function(hit){
       if(hit) return hit;
-      return network.catch(function(){
-        return caches.match(pageKey);
+      return fetch(req).then(function(res){
+        if(res.ok) return res;
+        return caches.match(pageKey).then(function(cached){
+          if(cached) return cached;
+          throw new Error('http ' + (res.status || 'error'));
+        });
+      }).catch(function(err){
+        return caches.match(pageKey).then(function(cached){
+          if(cached) return cached;
+          throw err;
+        });
       });
     }));
     return;

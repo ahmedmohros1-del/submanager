@@ -123,6 +123,22 @@
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
+    /* طلب تجديد معلّق مدفوع بمدة الباقة واشتراكه مدته
+       مختلفة: حذفها يخليه غير صالح بصمت، فيقف الحذف
+       لحد ما الطلب يتحسم. طلب نفس مدة اشتراكه آمن
+       وسعر فترته بيكفيه فالحذف يعدي زي ما كان */
+    var pendingPlan = typeof pendingRenewalsBlockingPlan === "function"
+      ? pendingRenewalsBlockingPlan(plat, plan) : [];
+    if(pendingPlan.length){
+      openModal("مش هينفع نحذف الباقة",
+        "<p>فيه " + pendingPlan.length +
+        " طلب تجديد معلّق مدفوع على مدة باقة «" +
+        esc(plan.name || "باقة") + "» على " +
+        esc(plat.name || "المنصة") +
+        "، وحذفها هيخلي الطلب غير صالح. احسم الطلب الأول، وبعدها اقدر أحذفها.</p>" +
+        '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
+      return;
+    }
     openConfirm("حذف الباقة",
       "باقة «" + (plan.name || "باقة") + "» هتتشال من " + (plat.name || "المنصة") + ". متأكد؟",
       "احذف", function(){
@@ -131,6 +147,16 @@
         plat = found2.plat; plan = found2.plan;
         if(planUsedBy(plat, plan).length){
           toast("الباقة بقت مستخدمة في اشتراك شغال — ما اتحذفتش");
+          render(); return;
+        }
+        /* إعادة فحص وقت التنفيذ: طلب معلّق وصل ونافذة
+           التأكيد مفتوحة ما يبوّظش بحذف اتوافق عليه قبله */
+        var pendingPlan2 =
+          typeof pendingRenewalsBlockingPlan === "function"
+            ? pendingRenewalsBlockingPlan(plat, plan) : [];
+        if(pendingPlan2.length){
+          toast("فيه " + pendingPlan2.length +
+            " طلب تجديد معلّق مدفوع على مدة الباقة دي — ما اتحذفتش");
           render(); return;
         }
         /* لقطة قبل الحذف والتثبيت: لو الحفظ فشل الباقة
@@ -156,7 +182,14 @@
         if(!plat.deletedPlans ||
            typeof plat.deletedPlans !== "object" ||
            Array.isArray(plat.deletedPlans)) plat.deletedPlans = {};
-        var deletedAt = Date.now();
+        var deletedAt = typeof syncNowMs === "function"
+          ? syncNowMs() : Date.now();
+        if(num(plan._pu) >= deletedAt)
+          deletedAt = num(plan._pu) + 1;
+        var prevDel = Math.max(
+          num(plat.deletedPlans[plan.id]),
+          num(plat.deletedPlans["dur:" + planDurKey(plan)]));
+        if(prevDel >= deletedAt) deletedAt = prevDel + 1;
         plat.deletedPlans[plan.id] = deletedAt;
         plat.deletedPlans["dur:" + planDurKey(plan)] = deletedAt;
         persist().then(function(){
@@ -174,6 +207,115 @@
       });
   }
 
+  /* ---------- حذف منصة وتعديل اسمها ---------- */
+  function findPlatformRec(id){
+    return (state.platforms || []).filter(function(p){
+      return p.id === id; })[0] || null;
+  }
+  function platformActiveSubs(plat){
+    return (state.subscriptions || []).filter(function(s){
+      if(String(s.status || "") === "cancelled") return false;
+      if(typeof validDateStr === "function" &&
+         validDateStr(s.end) && s.end < todayStr()) return false;
+      return s.platformId === plat.id ||
+        (!s.platformId && typeof samePlatformName === "function" &&
+         samePlatformName(s.platformName || "", plat.name || ""));
+    });
+  }
+  function askDeletePlatform(id){
+    var plat = findPlatformRec(id);
+    if(!plat){ toast("المنصة دي مش موجودة"); return; }
+    var used = platformActiveSubs(plat);
+    if(used.length){
+      openModal("مش هينفع نحذف المنصة",
+        "<p>منصة «" + esc(plat.name || "منصة") + "» عليها " +
+        used.length + " اشتراك شغال. " +
+        "ألغيهم أو انقلهم لمنصة تانية الأول، وبعدها اقدر أحذفها.</p>" +
+        '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
+      return;
+    }
+    /* طلب تجديد معلّق مدفوع على المنصة ومدته مختلفة عن
+       مدة اشتراكه: حذف المنصة يخليه غير صالح بصمت،
+       فيقف الحذف لحد ما الطلب يتحسم */
+    /* حسابات رئيسية على المنصة: حذفها كان يسيبها يتيمة
+       وتعيد إنشاء المنصة بباقات صفرية عند تعديلها */
+    var platAccounts = (state.accounts || []).filter(function(a){
+      return a.platformId === plat.id ||
+        (!a.platformId && typeof samePlatformName === "function" &&
+         samePlatformName(a.platformName || "", plat.name || ""));
+    });
+    if(platAccounts.length){
+      openModal("مش هينفع نحذف المنصة",
+        "<p>منصة «" + esc(plat.name || "منصة") + "» عليها " +
+        platAccounts.length + " حساب رئيسي. " +
+        "انقلهم لمنصة تانية أو احذفهم الأول، وبعدها اقدر أحذفها.</p>" +
+        '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
+      return;
+    }
+    var pendingPlat =
+      typeof pendingRenewalsBlockingPlatform === "function"
+        ? pendingRenewalsBlockingPlatform(plat) : [];
+    if(pendingPlat.length){
+      openModal("مش هينفع نحذف المنصة",
+        "<p>فيه " + pendingPlat.length +
+        " طلب تجديد معلّق مدفوع على منصة «" +
+        esc(plat.name || "منصة") +
+        "» بمدة مختلفة عن مدة اشتراكه، وحذفها هيخلي الطلب غير صالح. احسم الطلب الأول، وبعدها اقدر أحذفها.</p>" +
+        '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
+      return;
+    }
+    openConfirm("حذف المنصة",
+      "منصة «" + (plat.name || "منصة") +
+      "» وباقاتها هيتشالوا. متأكد؟",
+      "احذف", function(){
+        var plat2 = findPlatformRec(id);
+        if(!plat2){ toast("المنصة دي مش موجودة"); render(); return; }
+        if(platformActiveSubs(plat2).length){
+          toast("المنصة بقى عليها اشتراك شغال — ما اتحذفتش");
+          render(); return;
+        }
+        if((state.accounts || []).some(function(a){
+             return a.platformId === plat2.id ||
+               (!a.platformId &&
+                typeof samePlatformName === "function" &&
+                samePlatformName(a.platformName || "",
+                  plat2.name || ""));
+           })){
+          toast("المنصة بقى عليها حساب رئيسي — ما اتحذفتش");
+          render(); return;
+        }
+        var pendingPlat2 =
+          typeof pendingRenewalsBlockingPlatform === "function"
+            ? pendingRenewalsBlockingPlatform(plat2) : [];
+        if(pendingPlat2.length){
+          toast("فيه " + pendingPlat2.length +
+            " طلب تجديد معلّق مدفوع على المنصة دي — ما اتحذفتش");
+          render(); return;
+        }
+        /* فترات قديمة تكلفتها من الباقة تتثبت قبل الحذف */
+        (plat2.plans || []).slice().forEach(function(pn){
+          if(typeof stampPlanPeriodCosts === "function")
+            stampPlanPeriodCosts(plat2, pn, pn.name, pn.cost);
+        });
+        state.platforms = (state.platforms || []).filter(
+          function(p){ return p.id !== id; });
+        if(typeof saveAndRender === "function")
+          saveAndRender("اتشالت المنصة ✅");
+        else { persist(); render(); }
+      });
+  }
+  function renamePlatformForm(id){
+    var plat = findPlatformRec(id);
+    if(!plat){ toast("المنصة دي مش موجودة"); return; }
+    openModal("تعديل اسم المنصة",
+      '<form data-form="rename-platform" data-id="' + esc(id) + '">' +
+        '<div class="field"><label for="rpName">اسم المنصة</label>' +
+          '<input id="rpName" name="platform" type="text" required value="' +
+          esc(plat.name || "") + '"></div>' +
+        '<button class="btn btn-primary btn-big" type="submit">حفظ</button>' +
+      "</form>");
+  }
+
   /* ---------- الضغطات ---------- */
   document.addEventListener("click", function(ev){
     var el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
@@ -181,13 +323,55 @@
     var action = el.getAttribute("data-action");
     if(action === "edit-sale") editSaleForm(el.getAttribute("data-id"));
     else if(action === "delete-plan") askDeletePlan(el.getAttribute("data-platform"), el.getAttribute("data-id"));
+    else if(action === "delete-platform") askDeletePlatform(el.getAttribute("data-id"));
+    else if(action === "rename-platform") renamePlatformForm(el.getAttribute("data-id"));
   });
 
   /* ---------- حفظ تعديل البيع ---------- */
   document.addEventListener("submit", function(ev){
     var form = ev.target;
+    if(form && form.getAttribute("data-form") === "rename-platform"){
+      ev.preventDefault();
+      if(form.dataset.submitting === "1") return;
+      var platR = findPlatformRec(form.getAttribute("data-id"));
+      if(!platR){ closeModal(); toast("المنصة دي مش موجودة"); return; }
+      var typedR = String(new FormData(form).get("platform") || "")
+        .trim();
+      if(!typedR || (typeof normalizeText === "function" &&
+          !normalizeText(typedR))){
+        toast("اكتب اسم المنصة"); return;
+      }
+      if(typeof normalizeText === "function" &&
+         normalizeText(platR.name) !== normalizeText(typedR) &&
+         (state.platforms || []).some(function(p){
+           return p.id !== platR.id &&
+             typeof samePlatformName === "function" &&
+             samePlatformName(p.name, typedR);
+         })){
+        toast("فيه منصة اسمها «" + typedR +
+          "» موجودة أصلاً، اختار اسم تاني");
+        return;
+      }
+      /* منع إرسال مزدوج زي باقي النماذج: يتحط بعد التحقق
+         عشان رسالة خطأ ما تقفلش المحاولة اللي بعدها */
+      form.dataset.submitting = "1";
+      var renameBtn = form.querySelector('[type="submit"]');
+      if(renameBtn) renameBtn.disabled = true;
+      function renameRelease(){
+        delete form.dataset.submitting;
+        if(renameBtn) renameBtn.disabled = false;
+      }
+      if(typeof renamePlatformRecord === "function")
+        renamePlatformRecord(platR, typedR);
+      else platR.name = typedR;
+      if(typeof saveAndRender === "function")
+        saveAndRender("اتحفظ ✅").then(renameRelease, renameRelease);
+      else { persist(); closeModal(true); render(); renameRelease(); }
+      return;
+    }
     if(!form || form.getAttribute("data-form") !== "edit-sale") return;
     ev.preventDefault();
+    if(form.dataset.submitting === "1") return;
     var id = form.getAttribute("data-id");
     var sale = findSale(id);
     if(!sale){ closeModal(); toast("البيع ده مش موجود"); return; }
@@ -202,6 +386,11 @@
     if(typeof validDateStr === "function" && !validDateStr(date)) date = todayStr();
     if(!date) date = todayStr();
     if(!service){ toast("اكتب اسم الخدمة أو الباقة"); return; }
+    if(typeof moneyTooBig === "function" &&
+       (moneyTooBig(fd.get("amount")) ||
+        moneyTooBig(fd.get("paid")))){
+      toast("المبلغ كبير قوي، راجعه"); return;
+    }
     if(typeof moneyTextOk === "function" &&
        (!moneyTextOk(fd.get("amount")) ||
         !moneyTextOk(fd.get("paid")))){
@@ -238,6 +427,14 @@
         " لسه مجاش (في المستقبل) — لو متأكد اضغط حفظ تاني");
       return;
     }
+    /* منع إرسال مزدوج زي باقي النماذج: بعد كل التحقق
+       والتحذيرات، قبل أي تعديل أو حفظ */
+    form.dataset.submitting = "1";
+    var editBtn = form.querySelector('[type="submit"]');
+    if(editBtn) editBtn.disabled = true;
+    var editModalAtSave = null;
+    try{ var mrEdit = document.getElementById("modalRoot");
+      editModalAtSave = mrEdit ? mrEdit.firstChild : null; }catch(e){}
     /* لقطة قبل أي تعديل: لو الحفظ فشل البيع وسجل دفعاته
        يرجعوا زي ما كانوا، وإلا أي حفظ بعد كده كان هيثبّت
        تعديل اتقال إنه فشل */
@@ -294,11 +491,22 @@
     sale.amount = amount;
     sale.paid = paid;
     sale.date = date;
+    /* نفس تطبيع باقي الحفظات (تقريب خانتين وسقف مبلغ)
+       قبل الكتابة، مش persist الخام على طول */
+    if(typeof normalizeState === "function") normalizeState();
     persist().then(function(){
-      closeModal(true);
+      delete form.dataset.submitting;
+      if(editBtn) editBtn.disabled = false;
+      /* نافذة اتفتحت أثناء الحفظ ما تتقفلش باكتماله */
+      var mrEditNow = null;
+      try{ mrEditNow = document.getElementById("modalRoot"); }catch(e){}
+      if(editModalAtSave && mrEditNow &&
+         mrEditNow.firstChild === editModalAtSave) closeModal(true);
       render();
       toast("اتعدّل البيع ✅");
     }, function(){
+      delete form.dataset.submitting;
+      if(editBtn) editBtn.disabled = false;
       Object.keys(sale).forEach(function(k){
         if(!(k in saleBefore)) delete sale[k];
       });

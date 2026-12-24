@@ -66,7 +66,9 @@ function portalPasswordValid(v){
 function portalNormalizePassword(raw){
   if(typeof raw === "number" && isFinite(raw)) raw = String(raw);
   if(typeof raw !== "string") return "";
-  return raw.trim().replace(/[٠-٩۰-۹０-９]/g, function(d){
+  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")
+    .replace(/[\u00A0\u202F\u2009]/g, " ")
+    .replace(/[٠-٩۰-۹０-９]/g, function(d){
     var sets = ["٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹", "０１２３４５６７８９"];
     for(var i = 0; i < sets.length; i++){
       var at = sets[i].indexOf(d);
@@ -80,11 +82,15 @@ function portalNormalizePassword(raw){
    (حروف و@) يفضل زي ما هو بشرطاته، التطبيع للأرقام بس */
 function portalNormalizePayNumber(raw){
   var text = String(raw == null ? "" : raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, "")
     .replace(/[٠-٩۰-۹０-９]/g, function(d){
       return portalNormalizePassword(d);
     });
-  if(/^[0-9+][0-9\s\-()]*$/.test(text))
-    text = text.replace(/[\s\-()]/g, "");
+  /* القوس في الأول والنقط والشرطة المائلة صيغ رقم معروفة:
+     (0122) 0765169 و0122.076.5169 يتنضفوا زي الشرطة،
+     وعنوان إنستاباي النصي (@ وحروف) يفضل زي ما هو */
+  if(/^[0-9+()][0-9\s\-().\/]*$/.test(text))
+    text = text.replace(/[\s\-().\/]/g, "");
   return text;
 }
 /* طرق دفع التجديد اللي العميل يشوفها في تطبيقه: قيم ابتدائية
@@ -111,7 +117,8 @@ function portalPaySettings(){
     var n = portalNormalizePayNumber(v);
     return n.length <= 32 ? n : "";
   }
-  return { name:portalText(state.settings.payName, 100),
+  return { name:portalText(String(state.settings.payName)
+      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, ""), 100),
     instapay:payNumber(state.settings.payInstapay),
     wallet:payNumber(state.settings.payWallet) };
 }
@@ -549,7 +556,7 @@ function portalCustomerKey(c){
    اشتراكات العميل وفهارس المنصات/الباقات ممكن تيجي جاهزة
    من النشر الجماعي، بدل لف على كل الاشتراكات لكل عميل */
 function portalText(v, max){
-  return String(v == null ? "" : v).slice(0, max);
+  return Array.from(String(v == null ? "" : v)).slice(0, max).join("");
 }
 function portalRemaining(x){
   if(!x || x.status === "cancelled") return 0;
@@ -849,7 +856,7 @@ function portalDesiredDocs(){
     if(!r || r.status !== "rejected" || !r.customerId ||
        liveCustIds[r.customerId]) return;
     if(!(num(r.decidedAt) > 0) ||
-       Date.now() - num(r.decidedAt) > PORTAL_KEEP_MS) return;
+       portalNowTrusted() - num(r.decidedAt) > PORTAL_KEEP_MS) return;
     var gPhone = normalizePhone(r.phone);
     if(!gPhone || gPhone.length < 8 || gPhone.length > 15) return;
     if(!portalPasswordValid(r.password)) return;
@@ -1193,6 +1200,8 @@ function portalInputFingerprint(){
       renewalLog:state.renewalLog || [],
       pwNoticeLog:state.pwNoticeLog || [],
       currency:(state.settings && state.settings.currency) || "",
+      countryCode:(state.settings &&
+        state.settings.countryCode) || "",
       pay:portalPaySettings()
     }));
   }catch(e){ return ""; }
@@ -1291,9 +1300,13 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
        نشرها قبل كدا معروفة ببصمتها في الخزنة: حذف عميل أو
        تغيير كلمة المرور محلياً يمسحها عادي، لكن لو بصمتها اتغيرت
        بره فده تعديل جهاز تاني والنشر يقف بدل ما يغطي عليه.
-       النشر بعد مزامنة ناجحة (freshSync) حالته حديثة، فبيعمل
-       مصالحة كاملة زي قبل كدا، وإيقاف المتابعة صراحة بيمسح
-       الكل باختيار أحمد */
+       وحتى النشر بعد مزامنة ناجحة (freshSync) لقطته من لحظة
+       المزامنة: عميل نشره جهاز تاني بعد اللقطة وقبل النشر
+       مستنده مش معروف هنا، فما يتمسحش ولا يتغطى عليه لحد
+       المزامنة الجاية ما تجيبه. اللي يتمسح هو المعروف عند
+       الجهاز ده (حذف عميل معروف أو كلمة مرور قديمة لنفس
+       عميل مطلوب وعدّت حارس السباق تحت)، وإيقاف المتابعة
+       صراحة بيمسح الكل باختيار أحمد */
     var baseline = Object.keys(known).length === 0 &&
       !portalS.lastCheckAt;
     /* سباق نشر جهازين: مستند زيادة لنفس العميل (باسورد
@@ -1317,6 +1330,28 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
         var threshold = Math.max(num(cidPwU[data.cid]),
           num(desiredRemoteAt[data.cid]));
         if(remoteAt > threshold) conflict = true;
+      });
+    }
+    /* مستند مطلوب محتواه على السيرفر أحدث من لقطة المزامنة
+       اللي اتبنى منها المطلوب ومختلف عنه، ومش هو اللي الجهاز
+       ده نشره/تحقق منه آخر مرة (بصمته المعروفة): جهاز تاني
+       نشره بعد اللقطة وقبل النشر ده، فالنشر يقف تعارضاً
+       والمزامنة الجاية تجيب الأحدث بدل ما القديم يغطي عليه.
+       الختم الأبعد من بدء النشر بهامش الساعة ما يجمّدش
+       النشر زي newerConflict بالظبط */
+    if(freshSync && portalEnabled()){
+      var snapshotAt = (typeof syncS !== "undefined" && syncS)
+        ? num(syncS.lastSyncAt) : 0;
+      Object.keys(remote).forEach(function(id){
+        if(!desired[id]) return;
+        var at = meta && meta.updatedAt
+          ? num(meta.updatedAt[id]) : 0;
+        if(at > snapshotAt &&
+           at <= startedAt + 5 * 60 * 1000 &&
+           syncStable(remote[id]) !== syncStable(desired[id]) &&
+           !(known[id] &&
+             known[id].h === syncStableHash(remote[id])))
+          conflict = true;
       });
     }
     if(!freshSync && portalEnabled() && !baseline){
@@ -1351,8 +1386,14 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
        يفضل يقدر يدخل لحد مصالحة جاية */
     Object.keys(remote).forEach(function(id){
       if(desired[id]) return;
-      if(freshSync || !portalEnabled() || known[id] ||
-         (baseline && remote[id] && remote[id].cid &&
+      /* مستند عميل مش معروف عند الجهاز ده ما يتمسحش حتى في
+         freshSync: ممكن يكون عميلاً نشره جهاز تاني بعد لقطة
+         المزامنة. حذف العميل الحقيقي بيوصله جهاز الحذف نفسه
+         أو مصالحة المعروف هنا، وإيقاف المتابعة بيمسح الكل.
+         مستند زيادة لنفس عميل مطلوب (كلمة مرور قديمة) يتمسح
+         بعد ما عدّى حارس سباق الباسورد فوق */
+      if(!portalEnabled() || known[id] ||
+         (remote[id] && remote[id].cid &&
           desiredCids[remote[id].cid])){
         var del = { delete:base + id };
         if(meta && meta.docUpdateTime && meta.docUpdateTime[id])
@@ -1428,7 +1469,9 @@ function portalPublish(password, force, freshSync, isRetry, explicit){
         ? portalPublish(currentPassword, true, false)
         : Promise.resolve(false);
     }
-    return portalPublish(password, true, freshSync);
+    /* إعادة نشر اتطلبت أثناء تعارض: صريحة، وإلا بوابة
+       التهدئة ترميها والمستند القديم يفضل منشور */
+    return portalPublish(password, true, freshSync, false, true);
   }
   function finishOk(fingerprint, desired, meta, inputFp){
     portalS.failRetries = 0;
@@ -1736,10 +1779,15 @@ function portalPwChangeTry(phone, currentPassword, iv, data){
    محلياً) فطلب بتاريخ مستقبلي ما يعيشش للأبد */
 var PORTAL_KEEP_MS = 7 * 24 * 3600 * 1000;
 var PORTAL_CLOCK_MARGIN_MS = 5 * 60 * 1000;
+function portalNowTrusted(){
+  return typeof syncNowMs === "function" ? syncNowMs() : Date.now();
+}
 function portalTrustedTs(ts){
   ts = num(ts);
   if(!(ts > 0)) return 0;
-  if(ts > Date.now() + PORTAL_CLOCK_MARGIN_MS) return 0;
+  /* ساعة مصححة من الخادم: ساعة جهاز مقدّمة بسنة ما تمسحش
+     طلبات محفوظة فوراً كأنها عدّى عليها أسبوع */
+  if(ts > portalNowTrusted() + PORTAL_CLOCK_MARGIN_MS) return 0;
   return ts;
 }
 function portalKeptSeenStored(){
@@ -1767,14 +1815,14 @@ function portalKeepExpired(kind, id, createdAt, serverAt){
      سيرفر، أول مرة شفنا الطلب هي المرجع لنفس السبب */
   var serverTrusted = portalTrustedTs(serverAt);
   if(serverTrusted){
-    if(Date.now() - serverTrusted >= PORTAL_KEEP_MS){
+    if(portalNowTrusted() - serverTrusted >= PORTAL_KEEP_MS){
       if(map[key]){ delete map[key]; portalKeepPersist(); }
       return true;
     }
     return false;
   }
   if(!map[key]){
-    map[key] = Date.now();
+    map[key] = portalNowTrusted();
     var keys = Object.keys(map);
     if(keys.length > 500){
       keys.sort(function(a, b){ return num(map[a]) - num(map[b]); });
@@ -1783,8 +1831,9 @@ function portalKeepExpired(kind, id, createdAt, serverAt){
     }
     portalKeepPersist();
   }
-  var start = Math.max(trusted, num(map[key]) || Date.now());
-  if(Date.now() - start >= PORTAL_KEEP_MS){
+  var start = Math.max(trusted,
+    num(map[key]) || portalNowTrusted());
+  if(portalNowTrusted() - start >= PORTAL_KEEP_MS){
     if(map[key]){ delete map[key]; portalKeepPersist(); }
     return true;
   }
@@ -1869,7 +1918,9 @@ function portalProcessPwChanges(password){
     portalKeepForget("p", id);
     try{
       return syncApi(password, "/pwchanges/" + encodeURIComponent(id),
-        { method:"DELETE" }).then(function(){}, function(){});
+        { method:"DELETE" }).then(function(r){
+          if(r && r.ok === false) throw new Error("delete-failed");
+        }, function(){});
     }catch(e){ return Promise.resolve(); }
   }
   function deleteAll(items){
@@ -2018,6 +2069,11 @@ function portalProcessPwChanges(password){
      فما نبعتش لحد غلط */
   function notifyUndecrypted(items){
     items.forEach(function(item){
+      /* الطلب ده نجح قبل كده ومسح مستنده فشل: ما تبعتش
+         رفض بعد النجاح، المستند هيتمسح في الجولة دي */
+      var already = (processState.pwNoticeLog || []).some(
+        function(n){ return n && n.id === "pw-" + item.id; });
+      if(already) return;
       var candidates = byPhone[item.phone] || [];
       if(candidates.length === 1)
         recordPwNotice(candidates[0], item.id, "pwno", true,
@@ -2134,10 +2190,24 @@ function portalProcessPwChanges(password){
                الحقيقي من الطرفين */
             var pwNow = typeof syncNowMs === "function"
               ? syncNowMs() : Date.now();
-            var pwReqAt = latest.item.createdAt ||
-              portalTrustedTs(latest.item.serverAt);
-            group.cust.portalPasswordU = pwReqAt
-              ? Math.min(pwReqAt, pwNow) : pwNow;
+            var pwServerAt = portalTrustedTs(latest.item.serverAt);
+            var pwClientAt = portalTrustedTs(latest.item.createdAt);
+            /* ساعة عميل متأخرة بسنة: ختم السيرفر هو المرجع،
+               وإلا التغيير يخسر في الدمج والقديمة ترجع */
+            var pwReqAt = pwServerAt && (!pwClientAt ||
+                Math.abs(pwClientAt - pwServerAt) >
+                  PORTAL_CLOCK_MARGIN_MS)
+              ? pwServerAt : (pwClientAt || pwServerAt);
+            /* الختم ما يرجعش لورا أبداً: طلب وصل متأخر أو
+               ساعة عميل متأخرة ختمه أصغر من ختم تغيير سابق
+               كان بيخلي جهازاً قديماً يرجّع الباسورد اللي
+               قبلها في الدمج. الجديد يكسب دايماً بختم بعد
+               السابق بواحد على الأقل */
+            var pwPrevU = num(appliedChanges[
+              appliedChanges.length - 1].prevU);
+            group.cust.portalPasswordU = Math.max(
+              pwReqAt ? Math.min(pwReqAt, pwNow) : pwNow,
+              pwPrevU ? pwPrevU + 1 : 0);
             recordPwNotice(group.cust, latest.item.id, "pw", false,
               latest.item.createdAt || latest.item.rawCreatedAt);
             delete group.cust.portalCode;
@@ -2285,6 +2355,7 @@ var portalRenewalActing = Object.create(null);
 /* تحذير الحساب الرئيسي اتعرض لطلب التجديد ده بصيغته
    الحالية: الضغطة الجاية تأكيد، وتغيّر الحالة يعيد التحذير */
 var portalRenewalWarned = Object.create(null);
+var portalRenewalWarnedAt = Object.create(null);
 function portalRenewalDoneStored(){
   if(!state) return {};
   if(!state._sync || typeof state._sync !== "object" ||
@@ -2433,13 +2504,27 @@ function portalProcessRenewals(password){
      ناقص مع فك فاشل: ما فيش دليل إنه طلب حقيقي، فما
      يمددش الاحتفاظ للأبد ويتمسح. التالف فعلاً (فك وطلع
      بايظ) بيتمسح فوراً في مكانه تحت */
-  function decryptFail(id, createdAt, candidates, key, serverAt){
+  function decryptFail(id, createdAt, candidates, key, serverAt,
+      phone){
     portalRenewalCache[id] = { key:key,
       failKey:portalRenewalFailKey(candidates) };
     var trusted = portalTrustedTs(serverAt) ||
       portalTrustedTs(createdAt);
-    if(trusted && Date.now() - trusted < PORTAL_KEEP_MS)
+    if(trusted && portalNowTrusted() - trusted < PORTAL_KEEP_MS){
+      /* مرشح واحد برقم الطلب وما فكش: غالباً باسورد العميل
+         اتغير يدوياً بعد ما دفع وبعت، فالطلب المدفوع يبان
+         كارتاً غير صالح بزرار رفض بس بدل ما يختفي بصمت
+         لحد ما مهلة الاحتفاظ تمسحه والعميل ممنوع يبعت
+         جديد. أكتر من مرشح: صاحبه مش معروف فيفضل مخفياً */
+      if(candidates.length === 1)
+        return Promise.resolve({ id:id, phone:phone || "",
+          key:key, customerId:candidates[0].id, sid:"",
+          months:0, price:0, fullPrice:0,
+          at:trusted, invalid:"undecryptable",
+          undecryptable:true, requestedEnd:"",
+          payMethod:"", payerPhone:"", payTo:"" });
       return Promise.resolve(null);
+    }
     return deleteRequest(id);
   }
   function validateEntry(id, phone, key, cust, payload, createdAt,
@@ -2460,8 +2545,12 @@ function portalProcessRenewals(password){
         serverAt))
       return deleteRequest(id);
     if(terms) portalKeepForget("r", id);
-    var at = portalTrustedTs(createdAt) ||
-      portalTrustedTs(payload.ts) || Date.now();
+    var atServer = portalTrustedTs(serverAt);
+    var atClient = portalTrustedTs(createdAt) ||
+      portalTrustedTs(payload.ts);
+    var at = atServer && (!atClient ||
+        Math.abs(atClient - atServer) > PORTAL_CLOCK_MARGIN_MS)
+      ? atServer : (atClient || portalNowTrusted());
     /* دفع منين ولأي رقم (طلب أحمد): تتطهر قبل العرض،
        والطلب القديم من غيرها يتعرض عادي من غير سطرها.
        التالف في المعلومة دي بس ما يوقعش الطلب كله. تجديد
@@ -2531,7 +2620,8 @@ function portalProcessRenewals(password){
         return keepOrDelete(id, createdAt, serverAt);
       if(cached.failKey &&
          cached.failKey === portalRenewalFailKey(candidates))
-        return decryptFail(id, createdAt, candidates, key, serverAt);
+        return decryptFail(id, createdAt, candidates, key, serverAt,
+          phone);
       if(cached.payload){
         var owner = (processState.customers || []).filter(function(c){
           return c.id === cached.customerId; })[0];
@@ -2550,7 +2640,8 @@ function portalProcessRenewals(password){
         idx++;
       }
       if(idx >= candidates.length)
-        return decryptFail(id, createdAt, candidates, key, serverAt);
+        return decryptFail(id, createdAt, candidates, key, serverAt,
+          phone);
       if(budget.left <= 0){
         backlog = true;
         return Promise.resolve({ deferredId:id });
@@ -2701,7 +2792,7 @@ function portalProcessRenewals(password){
           return [e.id, e.sid, e.months, e.price, e.fullPrice,
             e.customerId, e.at, e.requestedEnd || "",
             e.payMethod || "", e.payerPhone || "", e.payTo || "",
-            e.invalid || ""];
+            e.invalid || "", e.undecryptable ? 1 : 0];
         }));
       }
       var signature = signatureOf(winners);
@@ -2801,7 +2892,8 @@ function portalOrphanRenewals(){
     return e && e.id && !liveIds[e.id] &&
       !portalMapById(custById, e.customerId) &&
       !portalRenewalDecided(e.id) &&
-      !(num(e.at) > 0 && Date.now() - num(e.at) > PORTAL_KEEP_MS);
+      !(num(e.at) > 0 &&
+        portalNowTrusted() - num(e.at) > PORTAL_KEEP_MS);
   });
 }
 /* عدد طلبات التجديد المعلّقة — ده رقم الشارة. غير الصالح
@@ -2857,7 +2949,7 @@ function portalRenewalRowHtml(label, valueHtml){
 function portalRenewalNumRowHtml(label, value){
   return portalRenewalRowHtml(label,
     '<span dir="ltr" style="direction:ltr;' +
-    'unicode-bidi:isolate;white-space:nowrap">' +
+    'unicode-bidi:isolate;overflow-wrap:anywhere">' +
     esc(value) + "</span>");
 }
 /* بحث التجديدات: بالاسم أو الرقم أو المنصة أو الرقم اللي
@@ -2874,6 +2966,10 @@ function portalRenewalSearchMatch(name, phone, extra){
 }
 /* زرار واتساب يفتح محادثة العميل على طول من كارت الطلب */
 function portalRenewalWaHtml(phone){
+  /* رقم شكله غلط (ناقص/زايد رقم، أو فيه امتداد) ما يفتحش
+     محادثة لرقم غلط: الزرار يختفي لحد ما الرقم يتصلح */
+  if(typeof customerPhoneSuspicious === "function" &&
+     customerPhoneSuspicious(phone)) return "";
   var n = (typeof normalizePhone === "function")
     ? normalizePhone(phone || "") : "";
   if(!n || n.length < 8 || n.length > 15) return "";
@@ -2932,10 +3028,24 @@ function portalRenewalHistoryHtml(){
         typeof subPlatformName === "function"
         ? subPlatformName(sub) : "";
     var platNow = platNowBySid[platKey];
+    var accDone = sub && sub.accountId &&
+      typeof findAccount === "function"
+      ? findAccount(sub.accountId) : null;
+    /* البحث يوصل لكل اللي باين في الكارت: الباقة وطريقة
+       الدفع والرقم اللي حوّل له واسم الحساب، مش الاسم
+       والمنصة بس. رقم التحويل بيتمطابق بصيغ الهاتف */
     return portalRenewalSearchMatch(
       cust ? (cust.name || "") : (r.name || ""),
       cust ? (cust.phone || "") : (r.phone || ""),
-      [r.platform || "", platNow, r.payerPhone || ""]);
+      [r.platform || "", platNow, r.payerPhone || "",
+       r.payTo || "", r.payMethod || "", r.plan || "",
+       accDone ? accDone.name : "",
+       cust ? (cust.portalPassword || "") : (r.password || ""),
+       String(num(r.price)), money(num(r.price)),
+       portalRenewalMonthsText(num(r.months)),
+       portalRenewalWhenText(num(r.requestedAt)),
+       portalRenewalWhenText(num(r.decidedAt)),
+       r.newEnd ? fmtDate(r.newEnd) : "", r.newEnd || ""]);
   }).sort(function(a, b){
     return (num(b.decidedAt) - num(a.decidedAt)) ||
       (String(a.id) < String(b.id) ? -1 : 1);
@@ -3031,34 +3141,68 @@ function portalRenewalsCardHtml(){
     return "";
   var custById = portalByIdMap(state.customers),
     subById = portalByIdMap(state.subscriptions),
+    accById = portalByIdMap(state.accounts),
     namesBySid = Object.create(null);
-  var rows = portalRenewalsList.concat(portalOrphanRenewals())
+  /* المعلقة واليتيمة (عميل اتحذف) مع بعض مرتبة الأقدم
+     الأول، والبحث على كل اللي باين في الكارت، وبعدين
+     أول 80 بس و«عرض الكل» زي باقي القوائم: الكارت الكامل
+     بحساب مقاعد الحساب بيتبني للمعروض بس، والعدد والشارة
+     على الكل زي ما هما */
+  var metas = portalRenewalsList.concat(portalOrphanRenewals())
+    .sort(function(a, b){
+      return (num(a.at) - num(b.at)) ||
+        (String(a.id) < String(b.id) ? -1 : 1);
+    })
     .map(function(entry){
-    var cust = portalMapById(custById, entry.customerId);
-    var sub = portalMapById(subById, entry.sid);
-    /* عميل اتحذف: اللقطة المحفوظة وقت الحذف هي مصدر الاسم
-       والمنصة، والكارت بيبان غير صالح بسبب واضح */
-    var custName = cust ? cust.name : (entry.name || "عميل اتحذف");
-    var custPhone = (cust && cust.phone) || entry.phone || "";
-    var namesKey = typeof entry.sid + ":" + String(entry.sid);
-    if(!namesBySid[namesKey])
-      namesBySid[namesKey] = {
-        plat:!sub ? (entry.platform || "")
-          : typeof subPlatformName === "function"
-          ? subPlatformName(sub) : (sub.platformName || "منصة"),
-        plan:!sub ? (entry.plan || "")
-          : typeof subPlanName === "function"
-          ? subPlanName(sub) : (sub.planName || "") };
-    var platName = namesBySid[namesKey].plat;
-    if(!portalRenewalSearchMatch(custName, custPhone,
-         [platName, entry.payerPhone || ""])) return "";
+      var cust = portalMapById(custById, entry.customerId);
+      var sub = portalMapById(subById, entry.sid);
+      var custName = cust ? cust.name : (entry.name || "عميل اتحذف");
+      var custPhone = (cust && cust.phone) || entry.phone || "";
+      var namesKey = typeof entry.sid + ":" + String(entry.sid);
+      if(!namesBySid[namesKey])
+        namesBySid[namesKey] = {
+          plat:!sub ? (entry.platform || "")
+            : typeof subPlatformName === "function"
+            ? subPlatformName(sub) : (sub.platformName || "منصة"),
+          plan:!sub ? (entry.plan || "")
+            : typeof subPlanName === "function"
+            ? subPlanName(sub) : (sub.planName || "") };
+      var acc = sub && sub.accountId
+        ? portalMapById(accById, sub.accountId) : null;
+      return { entry:entry, cust:cust, sub:sub,
+        custName:custName, custPhone:custPhone,
+        platName:namesBySid[namesKey].plat,
+        planName:namesBySid[namesKey].plan,
+        accName:acc ? acc.name : "" };
+    })
+    .filter(function(meta){
+      var entry = meta.entry;
+      return portalRenewalSearchMatch(meta.custName,
+        meta.custPhone,
+        [meta.platName, meta.planName, entry.plan || "",
+         entry.payerPhone || "", entry.payTo || "",
+         entry.payMethod || "", meta.accName,
+         meta.cust ? (meta.cust.portalPassword || "")
+           : (entry.password || ""),
+         String(num(entry.price)), money(num(entry.price)),
+         portalRenewalMonthsText(entry.months),
+         portalRenewalWhenText(num(entry.at))]);
+    });
+  if(!metas.length) return "";
+  var cappedPending = typeof listCap === "function"
+    ? listCap(metas, "renewalsPending")
+    : { rows:metas, more:"" };
+  var rows = cappedPending.rows.map(function(meta){
+    var entry = meta.entry, cust = meta.cust, sub = meta.sub;
+    var custName = meta.custName, custPhone = meta.custPhone;
+    var platName = meta.platName;
     var terms = cust && sub && sub.customerId === cust.id &&
       String(sub.status || "") !== "cancelled"
       ? portalRenewalTermsFor(sub, entry.months,
           entry.price, entry.fullPrice)
       : null;
     var acting = !!portalRenewalActing[entry.id];
-    var planName = namesBySid[namesKey].plan;
+    var planName = meta.planName;
     var monthsText = portalRenewalMonthsText(entry.months);
     /* كل معلومة في سطر لوحدها بعنوان قصير، والأرقام
        باتجاه LTR معزول في سطر واحد من غير لف ولا تداخل */
@@ -3068,7 +3212,7 @@ function portalRenewalsCardHtml(){
     }
     function numRow(label, value){
       return row(label, '<span dir="ltr" style="direction:ltr;' +
-        'unicode-bidi:isolate;white-space:nowrap">' +
+        'unicode-bidi:isolate;overflow-wrap:anywhere">' +
         esc(value) + "</span>");
     }
     /* طلب مدفوع بقى غير صالح: بيبان ببياناته وسبب المشكلة
@@ -3079,8 +3223,9 @@ function portalRenewalsCardHtml(){
         row("العميل", "<strong>" + esc(custName) + "</strong>") +
         (custPhone ? numRow("الرقم", custPhone) : "") +
         (platName ? row("المنصة", esc(platName)) : "") +
-        row("المدة", esc(monthsText)) +
-        row("دفع", esc(money(entry.price))) +
+        (entry.undecryptable ? "" :
+          row("المدة", esc(monthsText)) +
+          row("دفع", esc(money(entry.price)))) +
         (entry.payMethod ? row("دفع من", esc(entry.payMethod)) : "") +
         (entry.payerPhone
           ? numRow("الرقم اللي دفع منه", entry.payerPhone) : "") +
@@ -3088,7 +3233,9 @@ function portalRenewalsCardHtml(){
         row("وقت الطلب", esc(portalRenewalWhenText(entry.at))) +
         '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
         "للتجديد دلوقتي: " +
-        esc(portalRenewalInvalidReason(cust, sub, terms)) +
+        esc(entry.undecryptable
+          ? "مش قادرين نقرا تفاصيله، غالباً باسورد العميل اتغير بعد ما بعت الطلب"
+          : portalRenewalInvalidReason(cust, sub, terms)) +
         " — صلّح السبب وهيبان كطلب عادي، أو ارفضه</div>" +
         '<div class="actions renewal-actions">' +
           '<button class="btn btn-sm btn-danger" type="button" ' +
@@ -3157,16 +3304,14 @@ function portalRenewalsCardHtml(){
         portalRenewalWaHtml(cust.phone || entry.phone) +
       "</div></div>";
   });
-  var shownCount = rows.filter(function(r){ return !!r; }).length;
   rows = rows.join("");
   if(!rows) return "";
-  /* العدد عدد النتائج المعروضة وانت بتبحث، مش كل المعلقة.
+  /* العدد عدد نتائج البحث كلها، مش المعروض بعد السقف.
      الشارة في التنقل بتفضل بعدد المعلقة كلها زي ما هي */
-  var count = shownCount;
-  if(!count) return "";
+  var count = metas.length;
   return '<div class="card alert-card renewals-card">' +
     '<div class="title-line">🔁 طلبات التجديد (' + count + ")</div>" +
-    rows + "</div>";
+    rows + cappedPending.more + "</div>";
 }
 /* تأكيد أحمد إن العميل دفع: تجديد بمنطق التجديد الحالي
    (المدفوع = السعر الحالي للمدة والتمديد من نهاية الحالي
@@ -3204,8 +3349,13 @@ function portalConfirmRenewal(id){
       ? renewalEndForMonths(warnSub, entry.months) : "";
     var accWarn = portalRenewalAccountWarn(warnSub, warnEnd);
     if(accWarn.warnings.length &&
+       portalRenewalWarned[id] === accWarn.key &&
+       Date.now() - num(portalRenewalWarnedAt[id]) < 600)
+      return Promise.resolve(false);
+    if(accWarn.warnings.length &&
        portalRenewalWarned[id] !== accWarn.key){
       portalRenewalWarned[id] = accWarn.key;
+      portalRenewalWarnedAt[id] = Date.now();
       toast("⚠️ " + accWarn.warnings.join("، ") +
         " — لو متأكد اضغط «دفع ✅ تجديد» تاني");
       if(typeof render === "function") render();
@@ -3413,8 +3563,9 @@ function portalRejectRenewal(id){
 function portalSavePaySettings(name, instapay, wallet){
   if(!state) return Promise.resolve(false);
   portalPaySettings();
-  state.settings.payName =
-    portalText(String(name == null ? "" : name).trim(), 100);
+  state.settings.payName = portalText(
+    String(name == null ? "" : name)
+      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, "").trim(), 100);
   state.settings.payInstapay =
     portalText(portalNormalizePayNumber(instapay), 32);
   state.settings.payWallet =
@@ -3434,6 +3585,32 @@ function portalSavePaySettings(name, instapay, wallet){
    مكانها، والحفظ بيتزامن ويتنشر وكلمة المرور القديمة
    بتبطل تشتغل على طول. */
 var portalPasswordEditingId = null;
+var portalPasswordDraft = null;
+function portalPasswordFocusEdit(id){
+  var btns = document.querySelectorAll(
+    '[data-action="portal-password-edit"]');
+  Array.prototype.forEach.call(btns, function(b){
+    if(b.getAttribute("data-id") === id){
+      try{ b.focus(); }catch(e){}
+    }
+  });
+}
+/* المكتوب في خانة تعديل الباسورد يفضل لو حصل رسم وهي مش
+   مركّزة، وEscape يلغي التعديل */
+document.addEventListener("input", function(ev){
+  if(ev.target && ev.target.id === "portalPasswordInput")
+    portalPasswordDraft = ev.target.value;
+});
+document.addEventListener("keydown", function(ev){
+  if(ev.target && ev.target.id === "portalPasswordInput" &&
+     (ev.key === "Escape" || ev.keyCode === 27)){
+    var id = portalPasswordEditingId;
+    portalPasswordEditingId = null;
+    portalPasswordDraft = null;
+    render();
+    portalPasswordFocusEdit(id);
+  }
+});
 function portalSetPassword(c, raw){
   var text = portalNormalizePassword(
     String(raw == null ? "" : raw).trim());
@@ -3455,8 +3632,9 @@ function portalSetPassword(c, raw){
   }
   c.portalPassword = text;
   /* ختم التغيير: دمج/نشر جهاز أقدم ما يرجّعش القديمة */
-  c.portalPasswordU = typeof syncNowMs === "function"
-    ? syncNowMs() : Date.now();
+  c.portalPasswordU = Math.max(
+    typeof syncNowMs === "function" ? syncNowMs() : Date.now(),
+    num(c.portalPasswordU) + 1);
   delete c.portalCode;
   delete c.portalLegacyCode;
   delete c.portalCodeMigratedAt;
@@ -3477,8 +3655,9 @@ function portalPasswordLineHtml(c){
     };
     do{ c.portalPassword = portalNewPassword(); }
     while(clash(c.portalPassword));
-    c.portalPasswordU = typeof syncNowMs === "function"
-      ? syncNowMs() : Date.now();
+    c.portalPasswordU = Math.max(
+      typeof syncNowMs === "function" ? syncNowMs() : Date.now(),
+      num(c.portalPasswordU) + 1);
   }
   /* المعروض هو الصورة اللي العميل بيدخل بيها فعلاً */
   var shownPassword = portalNormalizePassword(c.portalPassword);
@@ -3497,7 +3676,9 @@ function portalPasswordLineHtml(c){
       'flex-wrap:wrap;margin-top:6px">كلمة المرور:' +
       '<input id="portalPasswordInput" type="text" ' +
       'autocomplete="off" maxlength="128" dir="ltr" value="' +
-      esc(shownPassword || "") + '" aria-label="كلمة المرور" ' +
+      esc(portalPasswordDraft != null
+        ? portalPasswordDraft : (shownPassword || "")) +
+      '" aria-label="كلمة المرور" ' +
       'style="width:170px;max-width:100%;padding:7px 10px;' +
       'border:1.5px solid var(--line);' +
       'border-radius:11px;background:var(--surface2);color:inherit;' +
@@ -3511,7 +3692,7 @@ function portalPasswordLineHtml(c){
   return '<span class="meta" style="display:block;margin-top:6px">كلمة المرور: ' +
     '<button type="button" data-action="portal-password-edit" data-id="' +
     esc(c.id) + '" aria-label="تعديل كلمة المرور" ' +
-    'style="background:none;border:none;padding:2px 4px;margin:0;font:inherit;' +
+    'style="background:none;border:none;padding:10px 8px;margin:-6px 0;font:inherit;' +
     'color:inherit;cursor:pointer"><strong dir="ltr">' +
     esc(shownPassword || "") + "</strong> ✏️</button></span>" +
     noPhoneWarn;
@@ -3534,7 +3715,8 @@ function portalCardHtml(){
       '<input id="payNameInput" type="text" maxlength="100" value="' +
         esc(pay.name) + '"></div>' +
       '<div class="field"><label for="payInstapayInput">إنستا باي</label>' +
-      '<input id="payInstapayInput" type="tel" dir="ltr" ' +
+      '<input id="payInstapayInput" type="text" dir="ltr" ' +
+        'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
         'maxlength="32" value="' + esc(pay.instapay) + '"></div>' +
       '<div class="field"><label for="payWalletInput">المحفظة</label>' +
       '<input id="payWalletInput" type="tel" dir="ltr" ' +
@@ -3578,13 +3760,16 @@ document.addEventListener("click", function(ev){
   var id = el.getAttribute("data-id");
   if(action === "portal-password-edit"){
     portalPasswordEditingId = id;
+    portalPasswordDraft = null;
     render();
     var input = document.getElementById("portalPasswordInput");
     if(input){ input.focus(); if(input.select) input.select(); }
   }
   else if(action === "portal-password-cancel"){
     portalPasswordEditingId = null;
+    portalPasswordDraft = null;
     render();
+    portalPasswordFocusEdit(id);
   }
   else if(action === "portal-password-save"){
     var cust = (state.customers || []).filter(function(x){
@@ -3594,6 +3779,7 @@ document.addEventListener("click", function(ev){
     var result = portalSetPassword(cust, field.value);
     if(!result.ok){ toast(result.error); field.focus(); return; }
     portalPasswordEditingId = null;
+    portalPasswordDraft = null;
     /* الحفظ بيطبع السجل للمزامنة، والمزامنة بعدها بتنشر كلمة
        المرور الجديدة وتمسح مستند القديمة، فتبطل تشتغل على طول */
     saveAndRender("اتغيرت كلمة المرور ✅").then(function(saved){
@@ -3615,7 +3801,7 @@ document.addEventListener("click", function(ev){
   }
   else if(action === "renewal-history-less"){
     portalRenewalHistoryReset();
-    render();
+    render(); window.scrollTo(0, 0);
   }
   else if(action === "renewal-history-toggle"){
     portalRenewalHistoryToggle(id);
@@ -3644,11 +3830,51 @@ document.addEventListener("submit", function(ev){
      form.getAttribute("data-form") !== "pay-settings" || !state)
     return;
   ev.preventDefault();
+  if(form.dataset.submitting === "1") return;
+  form.dataset.submitting = "1";
+  var payBtn = form.querySelector('[type="submit"]');
+  if(payBtn) payBtn.disabled = true;
+  function payRelease(){
+    delete form.dataset.submitting;
+    if(payBtn) payBtn.disabled = false;
+  }
   var name = document.getElementById("payNameInput");
   var instapay = document.getElementById("payInstapayInput");
   var wallet = document.getElementById("payWalletInput");
-  portalSavePaySettings(name ? name.value : "",
-    instapay ? instapay.value : "", wallet ? wallet.value : "");
+  /* رقم دفع ناقص/غلط بيتنشر للعملاء زي ما هو والعميل
+     يحوّل عليه، ومسح الرقمين بيوقف تجديد الكل بصمت:
+     أول ضغطة تحذّر والتانية تحفظ بنفس القيم */
+  var payWarn = [];
+  var instaN = portalNormalizePayNumber(
+    instapay ? instapay.value : "");
+  var walletN = portalNormalizePayNumber(
+    wallet ? wallet.value : "");
+  function payPhoneOk(v){
+    return /^\+?\d{8,15}$/.test(v) &&
+      !(v.charAt(0) === "0" && v.length !== 11);
+  }
+  if(!instaN && !walletN)
+    payWarn.push("الرقمين فاضيين، كده العملاء مش هيقدروا يطلبوا تجديد");
+  if(walletN && !payPhoneOk(walletN))
+    payWarn.push("رقم المحفظة «" + walletN +
+      "» شكله مش رقم موبايل مظبوط");
+  if(instaN && !payPhoneOk(instaN) &&
+     !/^[^\s@]+@[^\s@]+$/.test(instaN))
+    payWarn.push("إنستاباي «" + instaN +
+      "» شكله مش رقم ولا عنوان مظبوط");
+  if(payWarn.length && typeof warnBeforeSave === "function" &&
+     !warnBeforeSave(form,
+       "pay-settings|" + instaN + "|" + walletN,
+       payWarn.join("، "), "حفظ", "احفظ")){
+    payRelease(); return;
+  }
+  var payP;
+  try{
+    payP = portalSavePaySettings(name ? name.value : "",
+      instapay ? instapay.value : "", wallet ? wallet.value : "");
+  }catch(e){ payRelease(); throw e; }
+  if(payP && payP.then) payP.then(payRelease, payRelease);
+  else payRelease();
 });
 
 /* كتابة كلمة المرور: المسافات جواها مسموحة، ومسافات

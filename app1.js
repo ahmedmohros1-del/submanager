@@ -52,6 +52,11 @@ function num(v){
   /* الرقم الجاهز يرجع زي ما هو: parseFloat على رقم بيحوّله
      لنص ويرجّعه، ودي بتتنادى عشرات آلاف المرات في المالية */
   if(typeof v === "number") return isFinite(v) ? v : 0;
+  /* لصق من ويب/إكسل: حرف خفي أو شرطة ناقص يونيكود أو مسافة
+     ضيقة فاصلة آلاف («1\u202F500») ما تقصش المبلغ عند أول رقم */
+  if(typeof v === "string")
+    v = v.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").replace(/\u2212/g, "-")
+         .replace(/[\u202F\u2009]/g, " ");
   /* أرقام عربية/فارسية كنص (استيراد/مزامنة) بتتحول زي الهاتف
      والكود والبحث، وإلا سعر «١٠٠» كان بيتصفّر في المالية.
      فاصلة الآلاف («1,500» أو «١٬٥٠٠») مش علامة عشرية:
@@ -104,7 +109,10 @@ function money(n){
     /* سقف للكاش: مبالغ مختلفة بلا نهاية ما تكبّرش الذاكرة */
     if(Object.keys(moneyCache).length >= 500)
       moneyCache = Object.create(null);
-    moneyCache[key] = v.toLocaleString("en-US",{maximumFractionDigits:2}) + " " + cur;
+    /* السالب في RTL: علامة LRM قبل الرقم عشان الشرطة تفضل
+       على شماله وما تتعكسش على الطرف التاني من المبلغ */
+    moneyCache[key] = (v < 0 ? "\u200E" : "") +
+      v.toLocaleString("en-US",{maximumFractionDigits:2}) + " " + cur;
   }
   return moneyCache[key];
 }
@@ -112,11 +120,25 @@ function money(n){
 /* مبلغ 7 أرقام أو أكتر (مليون وطالع): غالباً صفر زيادة
    بالغلط، فالحفظ يقف ويسأل قبل ما يتسجل في المالية */
 function isBigAmount(v){ return Math.abs(num(v)) >= 1000000; }
+/* مبلغ أكبر من سقف التخزين 1e15: بيترفض صراحة قبل تحذير
+   المبلغ الكبير، بدل ما يتقص أو يتصفّر بصمت (400 رقم
+   parseFloat بتاعها Infinity وnum بترجعها صفر). أرقام
+   كتير بعد شيل الأصفار اللي في الأول معناها مبلغ عبثي
+   مهما كانت الفواصل، لأن الكسور المسموحة خانتين بس */
+function moneyTooBig(raw){
+  var t = latinDigits(String(raw == null ? "" : raw).trim());
+  if(!t) return false;
+  if(Math.abs(num(t)) > 1e15) return true;
+  var digits = t.replace(/\D/g, "").replace(/^0+/, "");
+  return digits.length > 18;
+}
 /* خانة فلوس مكتوب فيها كلام مش رقم («abc» أو «150 جنيه»):
    num كان بيحوّلها صفر أو يقرأ أول رقم ويسيب الباقي بصمت.
    الفاضية سليمة هنا، وكل نموذج بيقرر هي مطلوبة ولا لا */
 function moneyTextOk(raw){
-  var t = String(raw == null ? "" : raw).trim();
+  var t = String(raw == null ? "" : raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").replace(/\u2212/g, "-")
+    .replace(/[\u202F\u2009]/g, " ");
   if(!t) return true;
   /* صيغة مبلغ واحدة سليمة بس، بنفس معنى num بالظبط:
      أرقام عربي/فارسي/عريضة، فاصلة آلاف سليمة التجميع
@@ -128,6 +150,7 @@ function moneyTextOk(raw){
   t = latinDigits(t);
   if(!/^[+-]?[0-9.,٫٬ \u00A0]+$/.test(t) ||
      !/[0-9]/.test(t)) return false;
+  if(moneyTooBig(t)) return false;
   /* أكتر من خانتين عشريتين («100.004») دين تحت القرش ما
      بيبانش في العرض ويفضل باقي وهمي، فبيترفض من الخانة.
      العلامة العشرية هي نفس اللي num بيقراها: ٫ لو موجودة،
@@ -170,7 +193,9 @@ function moneyTextOk(raw){
     var parts = s.split(",");
     if(parts[1].length === 3 &&
        (parts[0].length > 3 || parts[0] === "0")) return false;
-    return /^\d+,\d+$/.test(s);
+    /* «,5» و«150,» زي «.5» و«150.» بالظبط، وnum بيقراهم
+       كده فعلاً؛ «0,500» الملتبسة فوق لسه مرفوضة */
+    return /^\d+,\d*$/.test(s) || /^,\d+$/.test(s);
   }
   if(hasDot)
     return /^\d+\.\d*$/.test(s) || /^\.\d+$/.test(s);
@@ -182,8 +207,12 @@ function moneyTextOk(raw){
    المفتاح شايل القيم نفسها */
 function warnBeforeSave(form, key, msg, pressWord, btnWord){
   if(!form || !form.dataset) return true;
-  if(form.dataset.warnConfirmed === key) return true;
+  /* دوسة مزدوجة بالغلط ما تعديش التحذير: التأكيد لازم
+     ييجي بعد ما التحذير يتلحق يتشاف (600ms على الأقل) */
+  if(form.dataset.warnConfirmed === key)
+    return Date.now() - num(form.dataset.warnAt) >= 600;
   form.dataset.warnConfirmed = key;
+  form.dataset.warnAt = String(Date.now());
   toast("\u26a0\ufe0f " + msg + " \u2014 لو متأكد اضغط " +
     (pressWord || "حفظ") + " تاني");
   var btn = form.querySelector
@@ -215,8 +244,17 @@ function latinDigits(s){
       .replace(/[０-９]/g, function(c){
         return String(c.charCodeAt(0) - 0xFF10); });
 }
-function dateStr(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
-function todayStr(){ return dateStr(new Date()); }
+function dateStr(d){ var y=String(d.getFullYear());
+  while(y.length<4) y="0"+y;
+  return y+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+/* النهاردة بالساعة المصححة من الخادم لو المزامنة عرفتها
+   (app69 بيتحمل بعد app1، فالحارس بـtypeof؛ وقبل أي مزامنة
+   الإزاحة صفر فمفيش تغيير). ساعة جهاز غلط ما تحرّكش
+   النهاردة في المالية والانتهاء والتذكيرات */
+function todayStr(){
+  return dateStr(new Date(typeof syncNowMs === "function"
+    ? syncNowMs() : Date.now()));
+}
 function parseDate(s){
   if(!s) return null;
   /* تاريخ بأرقام عربية (استيراد) زي باقي الأرقام العربية */
@@ -332,45 +370,60 @@ function fmtDate(s){
   /* التاريخ بأرقام بس زي 20-12-2026، من غير أسماء شهور */
   function p2(n){ return (n < 10 ? "0" : "") + n; }
   /* عزل اتجاه التاريخ عشان ما يتعكسش جوه الكلام العربي */
+  var yr = String(d.getFullYear());
+  while(yr.length < 4) yr = "0" + yr;
   var out = "\u2066" + p2(d.getDate()) + "-" + p2(d.getMonth() + 1) +
-    "-" + d.getFullYear() + "\u2069";
+    "-" + yr + "\u2069";
   if(Object.keys(fmtDateCache).length >= 500)
     fmtDateCache = Object.create(null);
   fmtDateCache[s] = out;
   return out;
 }
+/* صياغة عدد الأيام واحدة مع تطبيق العميل: يوم واحد/
+   يومين/3-10 أيام/أكتر من 10 يوم */
+function daysCountText(n){
+  n = Math.abs(Math.round(Number(n) || 0));
+  if(n === 1) return "يوم واحد";
+  if(n === 2) return "يومين";
+  if(n >= 3 && n <= 10) return n + " أيام";
+  return n + " يوم";
+}
 function daysText(end, start){
   if(!_validYmd(end) && !parseDate(end)) return "تاريخ مش مظبوط";
   /* اشتراك لسه ما بدأش: «باقي 51 يوم» بتتقرأ إنه شغال،
      فالنص يقول هيبدأ إمتى زي تطبيق العميل بالظبط */
+  /* نهاية قبل بداية (استيراد/مزامنة) وانتهت أصلاً: ما
+     تتقالش «يبدأ بكرة» خضرا، الانتهاء هو اللي يبان */
   if(start && (_validYmd(start) || parseDate(start)) &&
-     start > todayStr()){
+     start > todayStr() && diffDays(todayStr(), end) >= 0 &&
+     diffDays(start, end) >= 0){
     var startsIn = diffDays(todayStr(), start);
     return startsIn === 1 ? "يبدأ بكرة"
-      : "يبدأ بعد " + startsIn + " يوم";
+      : "يبدأ بعد " + daysCountText(startsIn);
   }
   var d = diffDays(todayStr(), end);
-  if(d < 0) return "خلص من " + Math.abs(d) + " يوم";
+  if(d < 0) return "خلص من " + daysCountText(d);
   if(d === 0) return "هيخلص النهاردة";
   if(d === 1) return "هيخلص بكرة";
-  return "باقي " + d + " يوم";
+  return "باقي " + daysCountText(d);
 }
 function daysBadge(end, start){
   if(!_validYmd(end) && !parseDate(end))
     return '<span class="badge badge-gray">تاريخ مش مظبوط</span>';
   if(start && (_validYmd(start) || parseDate(start)) &&
-     start > todayStr()){
+     start > todayStr() && diffDays(todayStr(), end) >= 0 &&
+     diffDays(start, end) >= 0){
     var startsIn = diffDays(todayStr(), start);
     return '<span class="badge badge-green">' +
       esc(startsIn === 1 ? "يبدأ بكرة"
-        : "يبدأ بعد " + startsIn + " يوم") + "</span>";
+        : "يبدأ بعد " + daysCountText(startsIn)) + "</span>";
   }
   /* الفرق يتحسب مرة واحدة للون والنص، مش مرتين */
   var d = diffDays(todayStr(), end);
   var cls = d < 0 ? "badge-red" : (d <= 7 ? "badge-amber" : "badge-green");
-  var text = d < 0 ? "خلص من " + Math.abs(d) + " يوم" :
+  var text = d < 0 ? "خلص من " + daysCountText(d) :
     d === 0 ? "هيخلص النهاردة" :
-    d === 1 ? "هيخلص بكرة" : "باقي " + d + " يوم";
+    d === 1 ? "هيخلص بكرة" : "باقي " + daysCountText(d);
   return '<span class="badge '+cls+'">'+esc(text)+"</span>";
 }
 
@@ -447,6 +500,27 @@ function idbPut(key, value){
   });
 }
 
+function idbDelete(key){
+  return idb().then(function(db){
+    return new Promise(function(resolve, reject){
+      var tx, done = false;
+      function finish(fn, val){
+        if(done) return; done = true;
+        try{ db.close(); }catch(e){}
+        fn(val);
+      }
+      try{
+        tx = db.transaction(DB_STORE,"readwrite");
+        var r = tx.objectStore(DB_STORE).delete(key);
+        tx.oncomplete = function(){ finish(resolve); };
+        r.onerror = function(){ finish(reject, r.error || new Error("indexeddb-delete-failed")); };
+        tx.onerror = function(){ finish(reject, tx.error || new Error("indexeddb-delete-failed")); };
+        tx.onabort = function(){ finish(reject, tx.error || new Error("indexeddb-delete-aborted")); };
+      }catch(e){ finish(reject, e); }
+    });
+  });
+}
+
 /* ---------- التشفير (زي ما هو) ---------- */
 function b64encode(buf){
   var bytes = new Uint8Array(buf), s = "";
@@ -468,10 +542,10 @@ function deriveKek(password, saltBuf, iterations){
         base, {name:"AES-KW", length:256}, false, ["wrapKey","unwrapKey"]);
     });
 }
-function wrapDataKey(password){
+function wrapDataKey(password, keyOverride){
   var salt = crypto.getRandomValues(new Uint8Array(16));
   return deriveKek(password, salt.buffer).then(function(kek){
-    return crypto.subtle.wrapKey("raw", dataKey, kek, "AES-KW").then(function(wrapped){
+    return crypto.subtle.wrapKey("raw", keyOverride || dataKey, kek, "AES-KW").then(function(wrapped){
       return { salt:b64encode(salt.buffer), wrappedKey:b64encode(wrapped) };
     });
   });
@@ -507,8 +581,17 @@ function persist(preSnapshot){
       /* بنكتب نسخة جديدة من السجل، والسجل اللي في الذاكرة مبيتبدلش
          غير بعد ما الكتابة تنجح فعلاً، فلو فشلت مفيش نسخة شبح
          في الذاكرة مختلفة عن اللي على الجهاز. */
+      /* قائمة بيضاء: حقول غريبة من نسخة مستوردة تالفة ما
+         تفضلش تتكتب مع كل حفظ وتتقل التطبيق */
       var next = {};
-      Object.keys(record).forEach(function(k){ next[k] = record[k]; });
+      ["v","kdf","iterations","salt","wrappedKey","iv","data",
+       "createdAt","updatedAt"].forEach(function(k){
+        if(record[k] !== undefined) next[k] = record[k];
+      });
+      /* تاريخ إنشاء ضخم/مش نص من استيراد ما يفضلش يتكتب
+         مع كل حفظ */
+      if(typeof next.createdAt !== "string" ||
+         next.createdAt.length > 40) delete next.createdAt;
       next.iv = b64encode(iv.buffer);
       next.data = b64encode(cipher);
       next.updatedAt = new Date().toISOString();
@@ -604,8 +687,29 @@ function saveAndRender(msg){
     return Promise.resolve(false);
   }
   var baseAtSave = lastPersistedJson;
+  /* النافذة المفتوحة وقت بدء الحفظ: لو اتفتحت نافذة جديدة
+     أثناء الحفظ (بيكتب فيها) ما تتقفلش باكتمال حفظ قديم */
+  var modalAtSave = null;
+  try{ var mrSave = $("#modalRoot");
+    modalAtSave = mrSave ? mrSave.firstChild : null; }catch(e){}
   return persist(snapshotAtSave).then(function(){
-    closeModal(true); render();
+    /* حفظ من فوق قائمة البيع اليدوي: القائمة ترجع محدّثة
+       بدل ما تضيع ويدوّر عليها من الأول */
+    var modalNow = null;
+    try{ var mrNow = $("#modalRoot");
+      modalNow = mrNow ? mrNow.firstChild : null; }catch(e){}
+    var under = modalStack.length
+      ? modalStack[modalStack.length - 1].node : null;
+    if(!modalAtSave || modalNow !== modalAtSave){
+      /* نافذة اتفتحت/اتبدلت أثناء الحفظ: تفضل زي ما هي */
+      render();
+    }else if(under && under.querySelector &&
+       under.querySelector('[data-action="pay-sale"],' +
+         '[data-action="delete-sale"]') &&
+       typeof manualSalesModal === "function"){
+      modalStack.pop();
+      render(); manualSalesModal();
+    }else{ closeModal(true); render(); }
     if(msg) toast(msg);
     return true;
   }).catch(function(){
@@ -636,7 +740,9 @@ function validateVaultRecord(v){
        v.iterations >= 1000 && v.iterations <= 2000000)) return false;
   try{
     return b64decode(v.salt).byteLength >= 8 &&
+      b64decode(v.salt).byteLength <= 64 &&
       b64decode(v.wrappedKey).byteLength >= 32 &&
+      b64decode(v.wrappedKey).byteLength <= 128 &&
       b64decode(v.iv).byteLength >= 8 && b64decode(v.iv).byteLength <= 32 &&
       b64decode(v.data).byteLength >= 16;
   }catch(e){ return false; }
@@ -713,6 +819,32 @@ function planDeletedAfter(platform, pn){
 function carryPricedPlans(sourcePlatforms, targetPlatforms){
   if(!Array.isArray(sourcePlatforms) ||
      !Array.isArray(targetPlatforms)) return;
+  /* مطابقة المنصة بنفس قواعد samePlatformName، بس التطبيع
+     والاسم الرسمي يتحسبوا مرة لكل اسم مختلف في النداء ده:
+     canonicalPlatformName بيلف على كل الحسابات، ونداؤه لكل
+     زوج منصات كان بيخلي التطبيع ياخد ثانية مع حسابات كتير */
+  var normCache = Object.create(null),
+    canonCache = Object.create(null);
+  function normOf(n){
+    if(normCache[n] === undefined) normCache[n] = normalizeText(n || "");
+    return normCache[n];
+  }
+  function canonNormOf(n){
+    if(canonCache[n] === undefined)
+      canonCache[n] = normalizeText(canonicalPlatformName(n));
+    return canonCache[n];
+  }
+  function samePlatName(a, b){
+    var na = normOf(a), nb = normOf(b);
+    if(!na || !nb) return false;
+    if(na === nb) return true;
+    if(canonNormOf(a) === canonNormOf(b)) return true;
+    return (typeof PLATFORM_ALIASES !== "undefined" ? PLATFORM_ALIASES : [])
+      .some(function(pair){
+        return (na === pair[0] || na === pair[1]) &&
+               (nb === pair[0] || nb === pair[1]);
+      });
+  }
   targetPlatforms.forEach(function(target){
     if(!target || typeof target !== "object") return;
     if(!Array.isArray(target.plans)) target.plans = [];
@@ -722,8 +854,7 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
          !Array.isArray(source.plans)) return;
       var samePlat = (source.id && target.id &&
           String(source.id) === String(target.id)) ||
-        (typeof samePlatformName === "function" &&
-         samePlatformName(source.name || "", target.name || ""));
+        samePlatName(source.name || "", target.name || "");
       if(!samePlat) return;
       source.plans.forEach(function(sp){
         if(!sp || !(num(sp.price) > 0)) return;
@@ -854,6 +985,11 @@ function normalizeState(){
   /* الشكل لوحده مش كفاية: 2026-99-99 مش تاريخ نسخة حقيقي */
   st.lastBackupAt = validDateStr(st.lastBackupAt);
   st.backupDismissedOn = validDateStr(st.backupDismissedOn);
+  /* تاريخ مستقبلي (ساعة جهاز غلط في نسخة مستوردة) كان
+     بيوقف تذكير النسخة الاحتياطية للأبد */
+  if(st.lastBackupAt > todayStr()) st.lastBackupAt = todayStr();
+  if(st.backupDismissedOn > todayStr())
+    st.backupDismissedOn = todayStr();
   function objs(list){
     return (Array.isArray(list) ? list : []).filter(function(x){
       return x && typeof x === "object" && !Array.isArray(x);
@@ -861,9 +997,23 @@ function normalizeState(){
   }
   function str(v){ return cleanLoneSurrogates(
     typeof v === "string" ? v : (v == null ? "" : String(v))); }
+  /* سقوف سخية للنصوص: اسم/ملاحظة بميجا من استيراد أو مزامنة
+     كانوا بيعدّوا ويتخزنوا ويتعرضوا زي ما هما. القص بالحروف
+     الكاملة عشان الإيموجي ما يتقطعش نصين، والسقوف أوسع من
+     أي إدخال حقيقي فما بتقطعش بيانات شرعية */
+  function cap(v, n){
+    var s = str(v);
+    return s.length > n ? Array.from(s).slice(0, n).join("") : s;
+  }
   /* سقف مبلغ زي النشر: 1e308 من استيراد جمعُه Infinity
      والمالية تعرض 0 و∞ في نفس الشاشة */
-  function nonNeg(v){ return Math.min(1e15, Math.max(0, num(v))); }
+  /* تقريب لخانتين: مبلغ مستورد تحت القرش (100.004 أو
+     0.004) كان بيبان صفر ويتحسب بيع/سعر في نفس الوقت،
+     وتعديله يترفض. بعد التقريب العرض والعدّ والتعديل
+     متفقين، والباقة اللي بقت صفر لسه ما بتتنشرش */
+  function nonNeg(v){
+    return Math.round(Math.min(1e15, Math.max(0, num(v))) * 100) / 100;
+  }
   /* بوليان كنص من استيراد/مزامنة («false»/«true») قصدُه واضح:
      ما يتقلبش لعكسه. غير المعروف بيرجع للافتراضي */
   function boolVal(v, dflt){
@@ -966,13 +1116,14 @@ function normalizeState(){
     return list;
   }
   state.platforms = repairIds(objs(state.platforms)).map(function(p){
-    p.name = str(p.name).trim() || "منصة";
-    p.icon = str(p.icon); p.color = str(p.color); p.notes = str(p.notes);
-    p.category = str(p.category);
+    p.name = cap(p.name, 200).trim() || "منصة";
+    p.icon = cap(p.icon, 64); p.color = cap(p.color, 32);
+    p.notes = cap(p.notes, 1000);
+    p.category = cap(p.category, 100);
     p.active = boolVal(p.active, true);
     p.standardPlansSeeded = boolVal(p.standardPlansSeeded, false);
     p.plans = repairIds(objs(p.plans)).map(function(pl){
-      pl.name = str(pl.name).trim() || "اشتراك";
+      pl.name = cap(pl.name, 200).trim() || "اشتراك";
       pl.durUnit = pl.durUnit === "days" ? "days" : "months";
       pl.durValue = durVal(pl.durValue, pl.durUnit);
       pl.price = nonNeg(pl.price); pl.cost = nonNeg(pl.cost);
@@ -992,8 +1143,13 @@ function normalizeState(){
       var cleanDel = {};
       Object.keys(p.deletedPlans).forEach(function(k){
         var ts = num(p.deletedPlans[k]);
-        if(ts > 0) cleanDel[k] = ts;
+        if(ts > 0 && k.length <= 500) cleanDel[k] = ts;
       });
+      var delKeys = Object.keys(cleanDel);
+      if(delKeys.length > 1000){
+        delKeys.sort(function(x, y){ return cleanDel[y] - cleanDel[x]; });
+        delKeys.slice(1000).forEach(function(k){ delete cleanDel[k]; });
+      }
       if(Object.keys(cleanDel).length) p.deletedPlans = cleanDel;
       else delete p.deletedPlans;
     } else delete p.deletedPlans;
@@ -1011,7 +1167,8 @@ function normalizeState(){
      الإعدادات فتتمسح النسخ المنشورة. اللينك الافتراضي صفحة
      portal.html على لينك التطبيق الحالي */
   st.portalEnabled = boolVal(st.portalEnabled, true);
-  if(typeof st.portalUrl !== "string" || !/^https:\/\//.test(st.portalUrl))
+  if(typeof st.portalUrl !== "string" || st.portalUrl.length > 2000 ||
+     !/^https:\/\//.test(st.portalUrl))
     st.portalUrl = "https://ahmedmohros1-del.github.io/submanager/portal.html";
   /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه
      (10-64 حرف، والمسافات جواها مسموحة). */
@@ -1058,8 +1215,8 @@ function normalizeState(){
       c.id + "|" + phoneDigitsOnly(c.phone) + "|0");
   }
   state.customers = repairIds(objs(state.customers)).map(function(c){
-    c.name = str(c.name).trim() || "عميل";
-    c.phone = str(c.phone); c.notes = str(c.notes);
+    c.name = cap(c.name, 200).trim() || "عميل";
+    c.phone = cap(c.phone, 32); c.notes = cap(c.notes, 1000);
     if(!portalPasswordValid(c.portalPassword)){
       /* الناقصة أو الأقصر من 10 تتولد لها بديلة 10 حروف */
       c.portalPassword = deterministicPortalPassword(c);
@@ -1075,9 +1232,10 @@ function normalizeState(){
   });
   delete state.learn; /* بقايا بوت قديمة */
   state.accounts = repairIds(objs(state.accounts)).map(function(a){
-    a.name = str(a.name).trim() || "حساب";
-    a.platformId = str(a.platformId); a.platformName = str(a.platformName);
-    a.email = str(a.email); a.notes = str(a.notes);
+    a.name = cap(a.name, 200).trim() || "حساب";
+    a.platformId = str(a.platformId);
+    a.platformName = cap(a.platformName, 200);
+    a.email = cap(a.email, 254); a.notes = cap(a.notes, 1000);
     a.start = validDateValue(a.start); a.end = validDateValue(a.end);
     a.seats = seatsVal(a.seats);
     a.renewalCost = nonNeg(a.renewalCost);
@@ -1094,7 +1252,8 @@ function normalizeState(){
   });
   var custNameIndex = null;
   state.subscriptions = repairIds(objs(state.subscriptions)).map(function(x){
-    x.customerId = str(x.customerId); x.customerName = str(x.customerName);
+    x.customerId = str(x.customerId);
+    x.customerName = cap(x.customerName, 200);
     /* اشتراك قديم من غير معرّف عميل واسمه وحيد: بيتربط بعميله
        عشان يظهر تحته ودينه يتحسب عليه، مش في المالية بس.
        الاسم المكرر ما بنخمّنش صاحبه، والمعرّف المحذوف ما بيتربطش
@@ -1113,8 +1272,9 @@ function normalizeState(){
       var hitId = custNameIndex[normalizeText(x.customerName)];
       if(hitId) x.customerId = hitId;
     }
-    x.platformId = str(x.platformId); x.platformName = str(x.platformName);
-    x.planId = str(x.planId); x.planName = str(x.planName);
+    x.platformId = str(x.platformId);
+    x.platformName = cap(x.platformName, 200);
+    x.planId = str(x.planId); x.planName = cap(x.planName, 200);
     x.start = validDateValue(x.start); x.end = validDateValue(x.end);
     x.price = nonNeg(x.price); x.cost = nonNeg(x.cost); x.paid = nonNeg(x.paid);
     x.durUnit = x.durUnit === "days" ? "days" : "months";
@@ -1124,17 +1284,22 @@ function normalizeState(){
     /* معرّف حساب رقمي (بيانات قديمة/استيراد) يتحول لنص زي باقي
        المعرّفات، وإلا الربط بالمقعد والحساب بيضيع بصمت */
     x.accountId = x.accountId == null ? null : str(x.accountId);
-    x.notes = str(x.notes); x.ref = str(x.ref);
+    x.notes = cap(x.notes, 1000); x.ref = cap(x.ref, 200);
     /* سجل الفترات: لفة واحدة بدل تصفية وmap ومصفوفات وسيطة،
        بنفس التنضيف بالظبط (التطبيع بيحصل مع كل حفظ) */
+    /* سقف أحدث 2000 فترة: السجل بيترتب بالإضافة فالأحدث آخره،
+       و2000 فترة أبعد من أي عمر اشتراك حقيقي، فالدين والمالية
+       ما يتأثروش، و20000 فترة من استيراد ما تتخزنش للأبد */
     var histIn = Array.isArray(x.history) ? x.history : [];
+    if(histIn.length > 2000) histIn = histIn.slice(-2000);
     var histOut = [];
     for(var hi = 0; hi < histIn.length; hi++){
       var h = histIn[hi];
       if(!h || typeof h !== "object" || Array.isArray(h)) continue;
       /* نوع بمسافات (« دفع ») من استيراد: من غير قص كان
          بيتحول لفترة بيع في المالية بدل دفعة */
-      h.date = validDateValue(h.date); h.type = str(h.type).trim();
+      h.date = validDateValue(h.date);
+      h.type = cap(h.type, 100).trim();
       h.price = nonNeg(h.price); h.paid = nonNeg(h.paid);
       /* تكلفة مش مسجلة بتفضل null عشان المالية ترجع لتكلفة الاشتراك،
          بدل ما تتحول لصفر وتختفي من الربح */
@@ -1149,13 +1314,17 @@ function normalizeState(){
       h.accountCostSet = boolVal(h.accountCostSet, false);
       /* لقطة منصة الفترة: مبيعاتها وتكلفتها يفضلوا على منصتها
          وقتها حتى لو الحساب أو الاشتراك اتنقل بعدين */
-      if(h.platformName !== undefined) h.platformName = str(h.platformName);
+      if(h.platformName !== undefined)
+        h.platformName = cap(h.platformName, 200);
       /* دفعات بتاريخ قبضها الفعلي: تاريخ الفترة للمالية الاستحقاقية،
          وتاريخ القبض لمعرفة الفلوس دخلت إمتى فعلاً */
       if(Array.isArray(h.payLog)){
+        /* أحدث 2000 دفعة بس، بنفس منطق سقف الفترات */
+        var payIn = h.payLog.length > 2000
+          ? h.payLog.slice(-2000) : h.payLog;
         var payOut = [];
-        for(var pi = 0; pi < h.payLog.length; pi++){
-          var pp = h.payLog[pi];
+        for(var pi = 0; pi < payIn.length; pi++){
+          var pp = payIn[pi];
           if(!pp || typeof pp !== "object" || Array.isArray(pp))
             continue;
           var pDate = validDateValue(pp.date);
@@ -1178,11 +1347,74 @@ function normalizeState(){
       histOut.push(h);
     }
     x.history = histOut;
+    /* سجل فترات مستورد متناقض مع سعر الاشتراك ومدفوعه:
+       المالية كانت بتصدّق نقدي السجل أو مجموع فتراته،
+       فـ«الباقي على العملاء» يختلف عن كارت العميل والمنشور
+       اللي مصدرهم price/paid. التوفيق هنا مرة واحدة عند
+       التطبيع: نقدي السجل الزايد عن اللي يسيب الباقي
+       الحالي نفسه يتقص من أحدث دفعاته (توزيع الشهور
+       الأقدم يفضل زي ما هو)، ولو مجموع الفترات نفسه
+       أقل من الباقي الحالي فالفرق يتحط على سعر أحدث
+       فترة، فالمالية والكارت والمنشور يتفقوا. العمليات
+       العادية سجلها متفق أصلاً فما بتتلمسش، والملغي
+       مدفوعه دخل محفوظ فما بيتلعبش فيه */
+    if(x.status !== "cancelled"){
+      var owedNow = Math.max(0, x.price - x.paid);
+      if(owedNow > 0.005){
+        var periodRows = histOut.filter(function(h){
+          return String(h.type || "").trim() !== "دفع";
+        });
+        /* فترة واحدة المالية بتاخد سعر الاشتراك الحالي
+           نفسه سطراً لها، ومتعدد الفترات مجموع أسعارها */
+        var rowTotal = periodRows.length > 1
+          ? periodRows.reduce(function(t, h){
+              return t + h.price; }, 0)
+          : x.price;
+        var histCash = histOut.reduce(function(t, h){
+          return t + h.paid; }, 0);
+        var impliedCash = rowTotal - owedNow;
+        if(histCash > impliedCash + 0.005){
+          var excessCash = Math.round(
+            (histCash - Math.max(0, impliedCash)) * 100) / 100;
+          for(var ci = histOut.length - 1;
+              ci >= 0 && excessCash > 0.005; ci--){
+            var cutPaid = Math.min(histOut[ci].paid, excessCash);
+            if(!(cutPaid > 0)) continue;
+            histOut[ci].paid = Math.round(
+              (histOut[ci].paid - cutPaid) * 100) / 100;
+            excessCash = Math.round(
+              (excessCash - cutPaid) * 100) / 100;
+            if(Array.isArray(histOut[ci].payLog)){
+              var payExcess = histOut[ci].payLog.reduce(
+                function(t, p){ return t + p.amount; }, 0) -
+                histOut[ci].paid;
+              for(var pj = histOut[ci].payLog.length - 1;
+                  pj >= 0 && payExcess > 0.005; pj--){
+                var cutLog = Math.min(
+                  histOut[ci].payLog[pj].amount, payExcess);
+                histOut[ci].payLog[pj].amount = Math.round(
+                  (histOut[ci].payLog[pj].amount - cutLog) *
+                  100) / 100;
+                payExcess = Math.round(
+                  (payExcess - cutLog) * 100) / 100;
+              }
+              histOut[ci].payLog = histOut[ci].payLog.filter(
+                function(p){ return p.amount > 0; });
+            }
+          }
+          if(impliedCash < -0.005 && periodRows.length > 1){
+            var lastPeriod = periodRows[periodRows.length - 1];
+            lastPeriod.price = Math.round(
+              (lastPeriod.price - impliedCash) * 100) / 100;
+          }
+        }
+      }
+    }
     return x;
   });
   state.expenses = repairIds(objs(state.expenses)).map(function(e){
-    e.title = str(e.title || e.name);
-    e.category = str(e.category); e.notes = str(e.notes);
+    e.title = cap(e.title || e.name, 200);
+    e.category = cap(e.category, 100); e.notes = cap(e.notes, 1000);
     e.date = validDateValue(e.date);
     /* مصروف سالب من بيانات قديمة ميرفعش الربح */
     e.amount = nonNeg(e.amount != null ? e.amount :
@@ -1196,11 +1428,12 @@ function normalizeState(){
     /* بيع من غير معرّف أو بمعرّف مكرر بياخد معرّف جديد، عشان حذف
        واحد ميمسحش التاني معاه */
     x.date = validDateValue(x.date);
-    x.customerName = str(x.customerName); x.service = str(x.service);
+    x.customerName = cap(x.customerName, 200);
+    x.service = cap(x.service, 200);
     /* البيع مربوط بالعميل بمعرّفه لو معروف، عشان عميل اتحذف
        واتضاف تاني بنفس الاسم ما يرثش بيعه القديم بالاسم بس */
     x.customerId = str(x.customerId);
-    x.notes = str(x.notes);
+    x.notes = cap(x.notes, 1000);
     x.amount = nonNeg(x.amount); x.paid = nonNeg(x.paid);
     x.status = String(x.status || "").trim().toLowerCase() === "cancelled"
       ? "cancelled" : "active";
@@ -1223,7 +1456,7 @@ function normalizeState(){
     l.saleId = str(l.saleId);
     l.amount = nonNeg(l.amount);
     l.date = validDateValue(l.date);
-    l.customer = str(l.customer);
+    l.customer = cap(l.customer, 200);
     return l;
   }).filter(function(l){
     if(!(l.saleId in paidBySaleId)) return false;
@@ -1236,8 +1469,23 @@ function normalizeState(){
      دمج) يطوي لأحدث قرار بدل سطرين ورسالتين للعميل. التالف
      أو قرار غير معروف بيتمسح، والسقف أحدث 500 قرار عشان
      حجم المزامنة ما يكبرش بلا حد */
+  /* سقف أوقات السجلات بساعة مصححة من الخادم لو عرفناها،
+     وترتيب السقف بترتيب الدخول عند التساوي: ساعة متأخرة
+     سنين كانت بتساوي الكل والترتيب بالمعرّف يوقع الأحدث */
+  var logNow = (typeof syncNowMs === "function"
+    ? syncNowMs() : Date.now()) + 5 * 60 * 1000;
+  /* ختم المزامنة _u/_by في السجلات: ما يتاخدش خام، نص
+     ضخم أو ختم مستقبلي عبثي كان بيقعد ويتزامن ويكسب
+     الدمج للأبد. _u رقم بسقف logNow و_by بسقف 80 حرف */
+  function capStamp(row, r){
+    if(r._u != null){
+      var u = num(r._u);
+      if(isFinite(u) && u > 0) row._u = Math.min(u, logNow);
+    }
+    if(r._by != null) row._by = cap(r._by, 80);
+  }
   var renewalLogById = Object.create(null);
-  objs(state.renewalLog).forEach(function(r){
+  objs(state.renewalLog).forEach(function(r, ord){
     var id = str(r.id).slice(0, 100);
     if(!id || (r.status !== "approved" && r.status !== "rejected"))
       return;
@@ -1246,7 +1494,7 @@ function normalizeState(){
       /* سقف عند دلوقتي + هامش: ساعة جهاز غلط لقدام ما
          تخليش قرارات مستقبلية تكسب الطي والسقف للأبد */
       return isFinite(n) && n > 0
-        ? Math.min(n, Date.now() + 5 * 60 * 1000) : 0;
+        ? Math.min(n, logNow) : 0;
     }
     var row = {
       id:id, status:r.status,
@@ -1254,7 +1502,7 @@ function normalizeState(){
       sid:str(r.sid).slice(0, 100),
       name:str(r.name).slice(0, 200),
       phone:str(r.phone).slice(0, 32),
-      password:str(r.password).slice(0, 64),
+      password:Array.from(str(r.password)).slice(0, 64).join(""),
       platform:str(r.platform).slice(0, 100),
       plan:str(r.plan).slice(0, 100),
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
@@ -1266,8 +1514,8 @@ function normalizeState(){
       requestedAt:ts(r.requestedAt), decidedAt:ts(r.decidedAt),
       newEnd:validDateValue(r.newEnd)
     };
-    if(r._u != null) row._u = r._u;
-    if(r._by != null) row._by = r._by;
+    capStamp(row, r);
+    row._ord = ord;
     var prev = renewalLogById[id];
     if(!prev || row.decidedAt >= prev.decidedAt)
       renewalLogById[id] = row;
@@ -1275,14 +1523,13 @@ function normalizeState(){
   state.renewalLog = Object.keys(renewalLogById).map(function(id){
     return renewalLogById[id];
   }).sort(function(a, b){
-    return (b.decidedAt - a.decidedAt) ||
-      (a.id < b.id ? -1 : 1);
-  }).slice(0, 500);
+    return (b.decidedAt - a.decidedAt) || (b._ord - a._ord);
+  }).slice(0, 500).map(function(r){ delete r._ord; return r; });
   /* سجل رسائل تغيير الباسورد: سطر لكل تغيير اتطبق، بيتنشر
      للعميل «تم تغيير الباسورد» مرة واحدة. التالف يتمسح
      والسقف أحدث 500 زي سجل التجديدات */
   var pwNoticeById = Object.create(null);
-  objs(state.pwNoticeLog).forEach(function(r){
+  objs(state.pwNoticeLog).forEach(function(r, ord){
     var id = str(r.id).slice(0, 100);
     if(!id) return;
     var at = num(r.decidedAt);
@@ -1290,10 +1537,10 @@ function normalizeState(){
       customerId:str(r.customerId).slice(0, 100),
       status:r.status === "pwno" ? "pwno" : "pw",
       decidedAt:isFinite(at) && at > 0
-        ? Math.min(at, Date.now() + 5 * 60 * 1000) : 0,
+        ? Math.min(at, logNow) : 0,
       requestedAt:num(r.requestedAt) > 0 ? num(r.requestedAt) : 0 };
-    if(r._u != null) row._u = r._u;
-    if(r._by != null) row._by = r._by;
+    capStamp(row, r);
+    row._ord = ord;
     var prev = pwNoticeById[id];
     if(!prev || row.decidedAt >= prev.decidedAt)
       pwNoticeById[id] = row;
@@ -1301,14 +1548,13 @@ function normalizeState(){
   state.pwNoticeLog = Object.keys(pwNoticeById).map(function(id){
     return pwNoticeById[id];
   }).sort(function(a, b){
-    return (b.decidedAt - a.decidedAt) ||
-      (a.id < b.id ? -1 : 1);
-  }).slice(0, 500);
+    return (b.decidedAt - a.decidedAt) || (b._ord - a._ord);
+  }).slice(0, 500).map(function(r){ delete r._ord; return r; });
   /* لقطات طلبات تجديد عميل اتحذف وعنده طلب معلّق مدفوع:
      سطر لكل طلب بمعرّفه، التالف يتمسح والسقف أحدث 500 زي
      سجل التجديدات، فالطلب ما يختفيش بصمت بعد الحذف */
   var orphanById = Object.create(null);
-  objs(state.orphanRenewals).forEach(function(r){
+  objs(state.orphanRenewals).forEach(function(r, ord){
     var id = str(r.id).slice(0, 100);
     if(!id) return;
     var at = num(r.at);
@@ -1317,30 +1563,91 @@ function normalizeState(){
       sid:str(r.sid).slice(0, 100),
       name:str(r.name).slice(0, 200),
       phone:str(r.phone).slice(0, 32),
-      password:str(r.password).slice(0, 64),
+      password:Array.from(str(r.password)).slice(0, 64).join(""),
       platform:str(r.platform).slice(0, 100),
       plan:str(r.plan).slice(0, 100),
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
       price:Math.min(1e15, nonNeg(r.price)),
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
       at:isFinite(at) && at > 0
-        ? Math.min(at, Date.now() + 5 * 60 * 1000) : 0,
+        ? Math.min(at, logNow) : 0,
       payMethod:str(r.payMethod).slice(0, 20),
       payerPhone:str(r.payerPhone).slice(0, 32),
       payTo:str(r.payTo).slice(0, 32) };
-    if(r._u != null) row._u = r._u;
-    if(r._by != null) row._by = r._by;
+    capStamp(row, r);
+    row._ord = ord;
     var prev = orphanById[id];
     if(!prev || row.at >= prev.at) orphanById[id] = row;
   });
   state.orphanRenewals = Object.keys(orphanById).map(function(id){
     return orphanById[id];
   }).sort(function(a, b){
-    return (b.at - a.at) || (a.id < b.id ? -1 : 1);
-  }).slice(0, 500);
+    return (b.at - a.at) || (b._ord - a._ord);
+  }).slice(0, 500).map(function(r){ delete r._ord; return r; });
   /* قوالب مكررة/ناقصة المعرّف بتتصلح زي باقي المجموعات، وإلا
      الدمج بيطوي اتنين في واحد */
-  state.templates = repairIds(objs(state.templates));
+  state.templates = repairIds(objs(state.templates)).map(function(t){
+    Object.keys(t).forEach(function(k){
+      if(typeof t[k] === "string" && t[k].length > 5000)
+        t[k] = Array.from(cleanLoneSurrogates(t[k]))
+          .slice(0, 5000).join("");
+    });
+    return t;
+  });
+  /* طرق الدفع بسقوفها المعروفة: الاسم 100 والأرقام 32.
+     الرقم الأطول يتفرّغ بدل ما يتقص (رقم ناقص العميل
+     يحوّل عليه أخطر من غيابه، زي النشر بالظبط)، والغائب
+     يفضل غائب عشان القيم الابتدائية ترجع في النشر */
+  if(typeof st.payName === "string") st.payName = cap(st.payName, 100);
+  ["payInstapay", "payWallet"].forEach(function(k){
+    if(typeof st[k] === "string" && st[k].length > 32) st[k] = "";
+  });
+  /* حقول غريبة ضخمة من استيراد/مزامنة في الإعدادات أو أي
+     سجل: النص الطويل يتقص بسقف سخي والكائن/المصفوفة
+     الضخمة تتشال، فما تتخزنش وتتزامن للأبد. الحقول
+     المعروفة المتداخلة (باقات/فترات/شواهد حذف) بره
+     الفحص لأن سقوفها فوق أصلاً */
+  function capUnknown(rec, exempt){
+    if(!rec || typeof rec !== "object") return;
+    Object.keys(rec).forEach(function(k){
+      if(k === "plans" || k === "history" ||
+         k === "deletedPlans") return;
+      /* كلمة مرور المالك/المزامنة ما تتقصش أبداً: قصّها
+         عند 5000 كان بيفصل المزامنة عن كلمة الدخول بصمت.
+         طولها بيتحكم فيه وقت الإنشاء/التغيير بس */
+      if(k === "syncPassword") return;
+      if(exempt && exempt[k]) return;
+      var v = rec[k];
+      if(typeof v === "string" && v.length > 5000)
+        rec[k] = Array.from(cleanLoneSurrogates(v))
+          .slice(0, 5000).join("");
+      else if(v && typeof v === "object"){
+        var len = 0;
+        try{ len = JSON.stringify(v).length; }catch(e){ len = 0; }
+        if(len > 20000) delete rec[k];
+      }
+    });
+  }
+  /* حقول غريبة على مستوى الحالة نفسه: نص ضخم أو كائن
+     ضخم من استيراد/مزامنة كان بيقعد للأبد ويتخزن ويتزامن.
+     المعروف كله بره الفحص (مجموعاته ليها سقوفها فوق
+     و_sync شواهد الحذف)، والغريب الصغير يفضل زي ما هو */
+  capUnknown(state, { version:1, settings:1, platforms:1,
+    customers:1, accounts:1, subscriptions:1, expenses:1,
+    sales:1, salePayLog:1, templates:1, renewalLog:1,
+    pwNoticeLog:1, orphanRenewals:1, _sync:1 });
+  capUnknown(st);
+  [state.platforms, state.customers, state.accounts,
+   state.subscriptions, state.expenses, state.sales,
+   state.salePayLog, state.templates].forEach(function(list){
+    (list || []).forEach(function(rec){
+      capUnknown(rec);
+      if(rec && Array.isArray(rec.plans))
+        rec.plans.forEach(capUnknown);
+      if(rec && Array.isArray(rec.history))
+        rec.history.forEach(capUnknown);
+    });
+  });
 }
 /* بحث خطي بيقف عند أول مطابقة، من غير مصفوفة وسيطة لكل نداء:
    دي بتتنادى آلاف المرات في رسم الشاشات والمالية والنشر */
@@ -1711,17 +2018,50 @@ function ensurePlan(platform){
      !platform.plans.length) return null;
   return platform.plans[0];
 }
-function platformSuggestions(){
-  var names = [];
-  state.platforms.forEach(function(p){ if(names.indexOf(p.name)<0) names.push(p.name); });
-  state.accounts.forEach(function(a){
-    var n = accountPlatformName(a);
-    if(names.indexOf(n)<0) names.push(n);
-  });
-  return '<datalist id="platList">'+names.map(function(n){
-    return '<option value="'+esc(n)+'">';
-  }).join("")+"</datalist>";
+/* اقتراحات المنصات بسقف 80 معروضة: آلاف أسماء منصات حسابات
+   مستوردة كانت بتتبني كلها في القائمة مع فتح أي فورم، والبحث
+   فيها بـindexOf على الكل. الكتابة في الخانة بتعيد بناء
+   المطابق بس (نفس السقف) فأي منصة لسه بتتلاقى بالكتابة */
+var _platNormCache = Object.create(null), _platNormCacheSize = 0;
+function platformSuggestionOptions(query){
+  var q = normalizeText(query || "");
+  var seen = typeof Set !== "undefined" ? new Set() : null;
+  var seenObj = Object.create(null), out = [];
+  function consider(n){
+    if(out.length >= 80 || !n) return;
+    if(seen ? seen.has(n) : seenObj[n]) return;
+    if(seen) seen.add(n); else seenObj[n] = true;
+    if(q){
+      var norm = _platNormCache[n];
+      if(norm === undefined){
+        if(_platNormCacheSize > 10000){
+          _platNormCache = Object.create(null); _platNormCacheSize = 0;
+        }
+        _platNormCacheSize++;
+        norm = _platNormCache[n] = normalizeText(n);
+      }
+      if(norm.indexOf(q) < 0) return;
+    }
+    out.push('<option value="' + esc(n) + '">');
+  }
+  (state.platforms || []).forEach(function(p){ consider(p && p.name); });
+  if(out.length < 80)
+    (state.accounts || []).forEach(function(a){
+      if(out.length < 80) consider(accountPlatformName(a));
+    });
+  return out.join("");
 }
+function platformSuggestions(){
+  return '<datalist id="platList">' +
+    platformSuggestionOptions("") + "</datalist>";
+}
+document.addEventListener("input", function(ev){
+  var t = ev.target;
+  if(!t || !t.getAttribute || t.getAttribute("list") !== "platList")
+    return;
+  var dl = document.getElementById("platList");
+  if(dl) dl.innerHTML = platformSuggestionOptions(t.value);
+});
 
 /* ---------- صور المنصات والعملاء (أيقونات كبيرة) ---------- */
 var ORIGINAL_PLATFORM_STYLE = [
@@ -1749,11 +2089,53 @@ function originalPlatformStyle(name){
    الكروت في الشاشة الواحدة. الذاكرة بتتأكد إن المنصة لسه
    موجودة وأيقونتها ولونها ما اتغيروش، وإلا تتحسب من جديد */
 var platformTileCache = {};
-/* أول حرف كامل: الإيموجي حرفين في الذاكرة، وcharAt بيقطعه
-   نصين ويبان علامة تالفة في الأفاتار وأيقونة المنصة */
+/* أول حرف بصري كامل زي My Subscriptions: العلم (حرفين
+   إقليميين) والإيموجي المربوط بـZWJ ولون البشرة وعلامات
+   التشكيل كلها جزء من نفس الحرف، فما يبانش نص علم أو
+   أول شخص بس في الأفاتار وأيقونة المنصة */
 function firstChar(text){
-  var chars = Array.from(String(text || ""));
-  return chars.length ? chars[0] : "";
+  var clean = String(text || "").replace(/^\s+/, "");
+  if(!clean) return "";
+  try{
+    if(typeof Intl !== "undefined" && Intl.Segmenter){
+      var seg = new Intl.Segmenter(undefined,
+        { granularity:"grapheme" }).segment(clean);
+      var first = seg[Symbol.iterator]().next();
+      if(first && first.value && first.value.segment)
+        return first.value.segment;
+    }
+  }catch(e){}
+  var chars = Array.from(clean);
+  if(!chars.length) return "";
+  function cp(ch){ return ch.codePointAt(0); }
+  function isRegional(ch){
+    var n = cp(ch); return n >= 0x1F1E6 && n <= 0x1F1FF;
+  }
+  function isExtender(ch){
+    var n = cp(ch);
+    return (n >= 0x0300 && n <= 0x036F) ||
+      (n >= 0x0483 && n <= 0x0489) ||
+      (n >= 0x0591 && n <= 0x05BD) || (n >= 0x064B && n <= 0x065F) ||
+      n === 0x0670 || (n >= 0x06D6 && n <= 0x06DC) ||
+      (n >= 0x0E31 && n <= 0x0E3A) || (n >= 0x0E47 && n <= 0x0E4E) ||
+      (n >= 0x1AB0 && n <= 0x1AFF) || (n >= 0x1DC0 && n <= 0x1DFF) ||
+      (n >= 0x20D0 && n <= 0x20FF) ||
+      (n >= 0xFE00 && n <= 0xFE0F) ||
+      (n >= 0xFE20 && n <= 0xFE2F) ||
+      (n >= 0x1F3FB && n <= 0x1F3FF) ||
+      (n >= 0xE0020 && n <= 0xE007F);
+  }
+  var out = chars[0], i = 1;
+  if(isRegional(chars[0]) && chars[1] && isRegional(chars[1]))
+    return out + chars[1];
+  while(i < chars.length){
+    if(isExtender(chars[i])){ out += chars[i]; i++; continue; }
+    if(cp(chars[i]) === 0x200D && chars[i + 1]){
+      out += chars[i] + chars[i + 1]; i += 2; continue;
+    }
+    break;
+  }
+  return out;
 }
 function platformTile(name, small){
   var key = String(name || "") + "|" + (small ? "1" : "0");
@@ -1831,9 +2213,9 @@ function showAuth(){
       msg +
       '<form data-form="setup">'+
         '<div class="field"><label for="setupPw">اعمل كلمة مرور</label>'+
-        '<input id="setupPw" name="password" type="text" autocomplete="new-password" required minlength="6"></div>'+
+        '<input id="setupPw" name="password" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
         '<div class="field"><label for="setupPw2">اكتبها تاني</label>'+
-        '<input id="setupPw2" name="password2" type="text" autocomplete="new-password" required></div>'+
+        '<input id="setupPw2" name="password2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
         '<div id="authError"></div>'+
         '<div class="warn-box">⚠️ نسيت كلمة المرور؟ البيانات مش هترجع.</div>'+
         '<button class="btn btn-primary btn-big" type="submit">ابدأ</button>'+
@@ -1847,7 +2229,7 @@ function showAuth(){
       msg +
       '<form data-form="unlock">'+
         '<div class="field"><label for="unlockPw">كلمة المرور</label>'+
-        '<input id="unlockPw" name="password" type="text" autocomplete="current-password" required></div>'+
+        '<input id="unlockPw" name="password" type="text" dir="ltr" autocomplete="current-password" required></div>'+
         '<div id="authError"></div>'+
         '<button class="btn btn-primary btn-big" type="submit">افتح</button>'+
       "</form>"+
@@ -2028,6 +2410,21 @@ function unlockVault(password){
     var adopted = typeof syncUseLoginPassword === "function" &&
       syncUseLoginPassword(password);
     lastPersistedJson = JSON.stringify(state);
+    /* خزنة قديمة بدورات PBKDF2 أقل من الحالي: تتلف من
+       جديد بنفس كلمة المرور المدخلة وتتحفظ، ما تفضلش
+       ضعيفة للأبد. فشل الترقية أو حفظها ما يبوّظش الدخول */
+    if(vaultRecord &&
+       num(vaultRecord.iterations || PBKDF2_ITER) < PBKDF2_ITER &&
+       typeof wrapDataKey === "function"){
+      var recAtUnlock = vaultRecord;
+      return wrapDataKey(password, opened.key).then(function(w){
+        if(vaultRecord !== recAtUnlock) return;
+        vaultRecord.salt = w.salt;
+        vaultRecord.wrappedKey = w.wrappedKey;
+        vaultRecord.iterations = PBKDF2_ITER;
+        return persist();
+      }).catch(function(){});
+    }
     if(adopted) return persist().catch(function(){});
   }).catch(function(err){
     dataKey = null; state = null; lastPersistedJson = null;
@@ -2044,6 +2441,9 @@ function enterApp(){
   /* مفيش حالة مفتوحة (اتقفل أثناء استيراد/فتح): شاشة
      الدخول هي المكان الصح، مش تطبيق فاضي من غير بيانات */
   if(!state || !dataKey){ showAuth(); return; }
+  /* دخول جديد (أو بعد استيراد): مسودة إعدادات من جلسة قبلها
+     ما تتلزقش على البيانات الحالية */
+  if(typeof _settingsDrafts !== "undefined") _settingsDrafts = null;
   lockPending = false;
   $("#auth").classList.add("hidden");
   $("#auth").innerHTML = "";
@@ -2152,6 +2552,13 @@ function lockApp(){
   if(typeof openCustomerActions !== "undefined")
     openCustomerActions = Object.create(null);
   if(typeof pendingImport !== "undefined") pendingImport = null;
+  /* مسودة إعدادات ما اتحفظتش (فيها طرق دفع) ما تعيشش بعد
+     القفل وترجع في الدخول اللي بعده أو بعد استيراد */
+  if(typeof _settingsDrafts !== "undefined") _settingsDrafts = null;
+  /* قراءة ملف استيراد اتقطعت بالقفل: العلمين يتصفّروا عشان
+     الاستيراد ما يفضلش «شغال» للأبد بعد الدخول */
+  if(typeof importReading !== "undefined") importReading = false;
+  if(typeof importBusy !== "undefined") importBusy = false;
   /* كاشات فيها أسماء/مبالغ/تواريخ من البيانات تتمسح مع القفل */
   moneyCache = Object.create(null);
   fmtDateCache = Object.create(null);
@@ -2196,6 +2603,50 @@ var modalHistOpen = false;
 /* مكدس نوافذ: نافذة فوق نافذة (تأكيد حذف فوق قائمة البيع
    اليدوي) الرجوع/الإلغاء يرجع للي تحتها بدل ما تضيع */
 var modalStack = [];
+var modalOpener = null;
+function modalFocusables(){
+  var m = document.querySelector(".modal");
+  if(!m || !m.querySelectorAll) return [];
+  return Array.prototype.filter.call(
+    m.querySelectorAll("button, input, select, textarea, a[href]"),
+    function(el){ return !el.disabled &&
+      el.offsetParent !== null; });
+}
+function modalRestoreFocus(){
+  if(modalOpener && document.contains &&
+     document.contains(modalOpener) && modalOpener.focus){
+    try{ modalOpener.focus(); }catch(e){}
+  }
+  modalOpener = null;
+}
+/* Escape يقفل اللي فوق زي الرجوع، وTab يفضل جوه النافذة */
+document.addEventListener("keydown", function(ev){
+  var root = $("#modalRoot");
+  if(!root || !root.innerHTML) return;
+  if(ev.key === "Escape" || ev.keyCode === 27){
+    if(ev.preventDefault) ev.preventDefault();
+    if(typeof pendingImport !== "undefined") pendingImport = null;
+    closeModal();
+    return;
+  }
+  if(ev.key === "Tab" || ev.keyCode === 9){
+    var items = modalFocusables();
+    if(!items.length) return;
+    var first = items[0], last = items[items.length - 1];
+    var act = document.activeElement;
+    if(ev.shiftKey && (act === first || !root.contains(act))){
+      if(ev.preventDefault) ev.preventDefault(); last.focus();
+    }else if(!ev.shiftKey && (act === last || !root.contains(act))){
+      if(ev.preventDefault) ev.preventDefault(); first.focus();
+    }
+  }
+});
+function syncModalLock(){
+  /* نافذة مفتوحة: تمرير الخلفية يقف، فالسحب على المظلل
+     أو آخر النافذة ما يحرّكش الصفحة اللي وراها */
+  try{ document.body.classList.toggle("modal-open",
+    !!$("#modalRoot").innerHTML); }catch(e){}
+}
 function modalRestoreTop(){
   var top = modalStack.pop();
   if(!top) return false;
@@ -2203,6 +2654,9 @@ function modalRestoreTop(){
   root.innerHTML = "";
   if(top.node) root.appendChild(top.node);
   confirmCallback = top.cb || null;
+  syncModalLock();
+  var items = modalFocusables();
+  if(items.length){ try{ items[0].focus(); }catch(e){} }
   return true;
 }
 /* قفل يدوي للنافذة بيستهلك مدخلها من سجل الرجوع بـback
@@ -2231,6 +2685,7 @@ window.addEventListener("popstate", function(ev){
     }
     modalHistOpen = false;
     $("#modalRoot").innerHTML = ""; confirmCallback = null;
+    syncModalLock(); modalRestoreFocus();
     return;
   }
   var st = (ev && ev.state) || {};
@@ -2243,6 +2698,7 @@ window.addEventListener("popstate", function(ev){
 });
 function openModal(title, bodyHtml, replace){
   var root = $("#modalRoot");
+  if(!root.innerHTML) modalOpener = document.activeElement;
   if(root.innerHTML && !replace){
     /* اللي تحت تفضل زي ما هي بخاناتها المكتوبة، والرجوع
        يرجّعها. replace لإعادة فتح نفس النافذة (عرض الكل) */
@@ -2255,11 +2711,12 @@ function openModal(title, bodyHtml, replace){
     catch(e){}
   } else if(modalPopPending) modalHistOpen = true;
   $("#modalRoot").innerHTML =
-    '<div class="modal-back"><div class="modal" role="dialog" aria-label="'+esc(title)+'">'+
+    '<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
       '<div class="modal-head"><h2>'+esc(title)+'</h2>'+
       '<button class="icon-btn" type="button" data-action="close-modal" aria-label="إغلاق">✕</button></div>'+
       bodyHtml +
     "</div></div>";
+  syncModalLock();
   var first = $(".modal input, .modal select, .modal textarea");
   if(first && window.innerWidth > 640) first.focus();
 }
@@ -2269,6 +2726,7 @@ function closeModal(all){
   if(!all && modalStack.length){ modalRestoreTop(); return; }
   modalStack = [];
   $("#modalRoot").innerHTML = ""; confirmCallback = null;
+  syncModalLock(); modalRestoreFocus();
   /* مدخل النافذة في السجل يتستهلك دلوقتي، وإلا أول رجوع
      بعد القفل اليدوي كان بيقع عليه وما يعملش حاجة باينة */
   if(modalHistOpen && !modalPopPending){
@@ -2311,20 +2769,31 @@ function phoneDigitsOnly(raw){
     .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); })
     .replace(/\D/g, "");
 }
-/* صفر محلي بعد كود دولة عربية (+20 010… أو 0020 010…) مش جزء
-   من الرقم الدولي: بيتنشر وبيتبعت واتساب من غيره، وإلا مستند
-   المتابعة بيتنشر بمعرف غلط والعميل ما يلاقيش اشتراكه برقمه
-   المحلي. أكواد الدول العربية بس، عشان دول الصفر فيها جزء من
-   الرقم (زي إيطاليا) ما تتلمسش */
+/* صفر محلي بعد كود دولة (+20 010… أو +49 0151… أو 0049 0151…)
+   مش جزء من الرقم الدولي: بيتنشر وبيتبعت واتساب من غيره، وإلا
+   مستند المتابعة بيتنشر بمعرف غلط والعميل ما يلاقيش اشتراكه
+   برقمه المحلي، ولينك الواتساب يروح لرقم غلط. نفس أكواد
+   EXTRA_COUNTRY_CODES في تطبيق العميل، أطول كود الأول والباقي
+   لحد 11 رقم (الألماني)، وإيطاليا 39 مستثناة: صفر 06 جزء من
+   الرقم نفسه. الرقم المصري من غير صفر البداية (1012345678)
+   مش كود دولة 1 وصفر محلي، فبيفضل زي ما هو */
 function stripTrunkZero(digits){
-  var ccs = ["20","966","971","965","974","973","968","962","961",
-    "964","963","970","967","218","213","216","212","249","222",
-    "252","253","269"];
+  if(/^10\d{8}$/.test(digits)) return digits;
+  var ccs = ["966","971","965","974","973","968","962","961","964","963",
+    "970","967","218","213","216","212","249","222","252","253","269",
+    "233","234","254","255","351","352","353","354","356","358","359",
+    "370","371","372","374","375","380","381","382","385","386","387",
+    "389","420","421","593","880","886","977","992","993","994","995",
+    "996","998","20","27","30","31","32","33","34","36","40","41","43",
+    "44","45","46","47","48","49","51","52","54","55","56","57","61",
+    "62","63","64","65","66","81","82","84","86","90","91","92","94",
+    "98","1","7"];
   for(var i = 0; i < ccs.length; i++){
     var cc = ccs[i];
     if(digits.indexOf(cc + "0") === 0){
       var rest = digits.slice(cc.length + 1);
-      if(rest.length >= 7 && rest.length <= 10) return cc + rest;
+      if(rest.length >= 7 && rest.length <= 11 &&
+         cc.length + rest.length <= 15) return cc + rest;
     }
   }
   return digits;
@@ -2359,11 +2828,18 @@ function normalizePhone(raw){
   /* رقم دولي صريح (+354… آيسلندا، +65… سنغافورة، أو 00…):
      كوده مكتوب قصداً حتى لو قصير، فما يتزودش كود دولة
      الإعدادات قبله ويبوّظ لينك الواتساب والنشر */
-  var rawTrim = String(raw == null ? "" : raw).trim();
+  var rawTrim = String(raw == null ? "" : raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "");
   var explicitIntl = rawTrim.charAt(0) === "+" ||
     digits.indexOf("00") === 0;
   if(digits.indexOf("00")===0) digits = digits.slice(2);
-  digits = stripTrunkZero(digits);
+  var trunkStripped = stripTrunkZero(digits);
+  /* صفر محلي اتشال بعد كود دولة: الرقم دولي أصلاً حتى لو
+     مكتوب من غير + وبقى قصير بعد الشيل، فكود دولة الإعدادات
+     ما يتزودش قبله ويبوّظ الرقم */
+  if(trunkStripped !== digits && trunkStripped.charAt(0) !== "0")
+    return trunkStripped;
+  digits = trunkStripped;
   if(explicitIntl && digits.charAt(0) !== "0") return digits;
   var cc = cleanCountryCode((state && state.settings.countryCode) || "20");
   if(digits.charAt(0)==="0") digits = cc + digits.slice(1);
@@ -2385,15 +2861,35 @@ function normalizePhone(raw){
   return digits;
 }
 function waRenewLink(customer, sub){
+  if(typeof customerPhoneSuspicious === "function" &&
+     customerPhoneSuspicious(customer.phone)) return "";
   var n = normalizePhone(customer.phone);
   if(!n || n.length < 8 || n.length > 15) return "";
   /* تاريخ انتهاء تالف (استيراد): مفيش رسالة «هيخلص يوم —» تتبعت
      للعميل، الزرار يختفي لحد ما التاريخ يتصلح من التعديل */
   if(!parseDate(sub.end)) return "";
   var expired = parseDate(sub.end) && diffDays(todayStr(), sub.end) < 0;
+  /* سعر التجديد سعر الفترة، مش sub.price اللي بعد تجديد
+     عليه باقي بقت الفترة + الدين القديم. الباقي يبان
+     لوحده زي لوحة تجديد العميل، مش ملزوق في السعر */
+  var periodPrice = typeof subPeriodPrice === "function"
+    ? subPeriodPrice(sub) : num(sub.price);
+  var owed = Math.max(0, num(sub.price) - num(sub.paid));
+  if(owed <= 0.005) owed = 0;
+  /* رصيد دفع زيادة مرحّل بيخصم من سعر التجديد زي نموذج
+     التجديد، والباقي يبان دايماً حتى لو من الفترة الحالية
+     نفسها، وإلا الرسالة تخفي دين أو تطلب سعر الرصيد غطّاه */
+  var credit = Math.max(0,
+    num(sub.paid) - Math.max(0, num(sub.price)));
+  if(credit <= 0.005) credit = 0;
+  var renewPrice = Math.max(0,
+    Math.round((periodPrice - credit) * 100) / 100);
   var text = "اشتراكك في " + subPlatformName(sub) +
     (expired ? " خلص يوم " : " هيخلص يوم ") + fmtDate(sub.end) + ".\n" +
-    "تجدد بـ " + money(sub.price) + "؟";
+    "تجدد بـ " + money(renewPrice) + "؟" +
+    (owed > 0 ? "\nوعليك باقي من قبل: " + money(owed) : "") +
+    (credit > 0
+      ? "\nوعندك رصيد دفع زيادة: " + money(credit) : "");
   return "https://wa.me/" + n + "?text=" + encUri(text);
 }
 
@@ -2438,22 +2934,56 @@ function foldIcsLine(line){
   return parts.join("\r\n");
 }
 function utcStamp(d){
-  return d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+
+  /* السنة 4 أرقام على الأقل من غير قص: 999 تبقى 0999
+     و10000 تفضل زي ما هي بدل ختم ناقص/مقصوص */
+  var yr = String(d.getUTCFullYear());
+  while(yr.length < 4) yr = "0" + yr;
+  return yr+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+
     "T"+pad(d.getUTCHours())+pad(d.getUTCMinutes())+pad(d.getUTCSeconds())+"Z";
 }
 function buildIcs(accounts){
   var lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//SocialDeals//Master Accounts//AR",
     "CALSCALE:GREGORIAN","METHOD:PUBLISH",
     "X-WR-CALNAME:" + icsEscape("انتهاء حساباتي — Social Deals")];
-  accounts.forEach(function(a){
+  /* معرّف فاضي أو بيتصادم بعد التنضيف (a/b وa:b الاتنين
+     a-b) كان بيطلع نفس UID لحسابين فالتقويم يدمجهم حدث
+     واحد. البصمة من المعرّف الأصلي ثابتة بين التصديرات،
+     والفاضي بصمته من اسمه ومنصته ونهايته مع ترتيبه. المعرّف
+     السليم اللي مش متصادم يفضل زي ما كان بالظبط */
+  function icsUidHash(s){
+    var h = 2166136261;
+    for(var i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+  var included = accounts.filter(function(a){
     /* نهاية 31-12-9999: اليوم اللي بعدها سنة 10000 وDTEND
        بيطلع 9 أرقام تالفة، فالحساب ده ما يدخلش التقويم */
-    if(!validDateStr(a.end) || a.end >= "9999-12-31") return;
+    return validDateStr(a.end) && a.end < "9999-12-31";
+  });
+  var cleanCounts = Object.create(null);
+  included.forEach(function(a){
+    var clean = String(a.id == null ? "" : a.id)
+      .replace(/[^A-Za-z0-9._-]/g, "-");
+    cleanCounts[clean] = (cleanCounts[clean] || 0) + 1;
+  });
+  var usedUids = Object.create(null);
+  included.forEach(function(a, idx){
+    var rawId = String(a.id == null ? "" : a.id);
+    /* معرّف جاي من استيراد ممكن يكون فيه سطر جديد: يتنضّف
+       لحروف آمنة بس، وإلا يحقن حدث تقويم إضافي في الملف */
+    var cleanId = rawId.replace(/[^A-Za-z0-9._-]/g, "-");
+    var uid = cleanId;
+    if(!cleanId || cleanCounts[cleanId] > 1)
+      uid = (cleanId || "account") + "-" + icsUidHash(rawId ||
+        [a.name || "", a.platformName || "", a.end || ""].join("\u0000")) +
+        (rawId ? "" : "-" + idx);
+    if(usedUids[uid]) uid += "-" + idx;
+    usedUids[uid] = true;
     lines.push("BEGIN:VEVENT",
-      /* معرّف جاي من استيراد ممكن يكون فيه سطر جديد: يتنضّف
-         لحروف آمنة بس، وإلا يحقن حدث تقويم إضافي في الملف */
-      "UID:" + String(a.id || "").replace(/[^A-Za-z0-9._-]/g, "-") +
-        "@socialdeals",
+      "UID:" + uid + "@socialdeals",
       "DTSTAMP:" + utcStamp(new Date()),
       "DTSTART;VALUE=DATE:" + compactDate(a.end),
       "DTEND;VALUE=DATE:" + compactDate(addDays(a.end,1)),
@@ -2494,7 +3024,12 @@ function exportIcs(){
   }
   downloadFile(buildIcs(accounts), "socialdeals-accounts-" + todayStr() + ".ics",
     "text/calendar;charset=utf-8");
-  toast("نزل الملف ✅");
+  /* على أندرويد النجاح بييجي بعد اختيار المكان في
+     __sdFileSaved، مش قبلها */
+  var androidSave = false;
+  try{ androidSave = !!(window.AndroidBridge &&
+    typeof AndroidBridge.saveFile === "function"); }catch(e){}
+  toast(androidSave ? "اختار مكان الحفظ" : "نزل الملف ✅");
 }
 function exportTestAlarm(){
   var now = new Date();
@@ -2529,11 +3064,16 @@ function exportTestAlarm(){
 
 /* ---------- تطبيع النصوص وأسماء المنصات ---------- */
 function normalizeText(s){
-  s = String(s == null ? "" : s).toLowerCase();
+  s = String(s == null ? "" : s);
+  /* NFKC الأول: حروف العرض العربية من نسخ PDF والحروف
+     اللاتينية العريضة ترجع لصورتها العادية، وإلا الاسم
+     بيها ما يتلاقاش ولا يطابق نفسه في فحص التكرار */
+  if(s.normalize) s = s.normalize("NFKC");
+  s = s.toLowerCase();
   /* حروف صفرية العرض من نسخ/كيبورد (ZWJ وZWNJ وZWSP وBOM):
      الاسم بيها هو نفسه من غيرها في البحث والمطابقة */
-  s = s.replace(/[\u200B-\u200F\uFEFF]/g, "");
-  s = s.replace(/[\u064B-\u0652\u0670\u0640]/g, "");
+  s = s.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\uFE0F]/g, "");
+  s = s.replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06DC]/g, "");
   s = s.replace(/[\u0660-\u0669]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); });
   s = s.replace(/[\u06F0-\u06F9]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); });
   /* أرقام عريضة (０١٢… من نسخ/لصق) زي باقي الأرقام، زي
@@ -2562,6 +3102,11 @@ function normalizeText(s){
      وإلا اتعملت منصة تانية بنفس الاسم */
   s = s.replace(/[؟?.,،؛;:!()\[\]{}"'«»\-_–—]/g, " ");
   return s.replace(/\s+/g, " ").trim();
+}
+/* مفتاح اسم للمطابقة الكاملة: المسافات مش فارقة،
+   فالاسم بمسافة ومن غيرها اسم واحد في فحص التكرار */
+function nameMatchKey(s){
+  return normalizeText(s).replace(/\s+/g, "");
 }
 function endOfMonthStr(dateString){
   var d = parseDate(dateString);
