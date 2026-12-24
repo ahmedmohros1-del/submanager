@@ -3678,15 +3678,14 @@ function portalCardHtml(){
   if(!state) return "";
   var on = portalEnabled();
   var pay = portalPaySettings();
-  return '<div class="card settings-card">' +
-    settingsHead("📱", "متابعة العملاء") +
+  return settingsSection("portal", "📱", "متابعة العملاء وطرق الدفع",
     '<p class="meta">' + esc(on
       ? (portalS.statusText || "شغالة") : "موقوفة") + "</p>" +
     '<button class="btn btn-block' + (on ? " btn-danger" : " btn-primary") +
     '" type="button" data-action="portal-toggle" style="margin-top:10px">' +
-    (on ? "إيقاف" : "تشغيل") + "</button></div>" +
-  '<div class="card settings-card">' +
-    settingsHead("💳", "طرق الدفع") +
+    (on ? "إيقاف" : "تشغيل") + "</button>" +
+    '<hr class="settings-divider">' +
+    '<div class="title-line" style="margin-bottom:10px">💳 طرق الدفع</div>' +
     '<form data-form="pay-settings">' +
       '<div class="field"><label for="payNameInput">الاسم</label>' +
       '<input id="payNameInput" type="text" maxlength="100" value="' +
@@ -3699,7 +3698,7 @@ function portalCardHtml(){
       '<input id="payWalletInput" type="tel" dir="ltr" ' +
         'maxlength="32" value="' + esc(pay.wallet) + '"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>' +
-    "</form></div>";
+    "</form>");
 }
 /* نشر صريح من زرار (إيقاف/تشغيل المتابعة أو حفظ كلمة مرور): لو
    المزامنة شغالة الطريق العادي syncNow وبينشر بعدها. ولو

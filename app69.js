@@ -2019,9 +2019,8 @@ function syncCardHtml(){
   if(!state) return "";
   syncEnsureMeta();
   var s = state.settings, on = syncEnabled();
-  var html = '<div class="card settings-card">' +
-    settingsHead("🔄", "المزامنة") +
-    '<p class="meta" id="syncStatus">' + esc(syncS.statusText) + "</p>";
+  var html = '<p class="meta" id="syncStatus">' +
+    esc(syncS.statusText) + "</p>";
   if(syncS.pendingChoice && syncS.pendingChoice.decryptFailed){
     html += '<div class="settings-actions">' +
       '<button class="btn btn-primary" type="button" data-action="sync-firstjoin" data-choice="local">بيانات الموبايل ده</button>' +
@@ -2047,8 +2046,7 @@ function syncCardHtml(){
       '<button class="btn btn-danger" type="button" data-action="sync-stop">إيقاف المزامنة</button>' +
       "</div>" + syncDevicesHtml();
   }
-  html += '</div>';
-  return html;
+  return settingsSection("sync", "🔄", "المزامنة والأجهزة", html);
 }
 document.addEventListener("submit", function(ev){
   var form = ev.target;

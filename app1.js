@@ -2444,6 +2444,7 @@ function enterApp(){
   /* دخول جديد (أو بعد استيراد): مسودة إعدادات من جلسة قبلها
      ما تتلزقش على البيانات الحالية */
   if(typeof _settingsDrafts !== "undefined") _settingsDrafts = null;
+  if(typeof resetSettingsOpen === "function") resetSettingsOpen();
   lockPending = false;
   $("#auth").classList.add("hidden");
   $("#auth").innerHTML = "";
@@ -2555,6 +2556,7 @@ function lockApp(){
   /* مسودة إعدادات ما اتحفظتش (فيها طرق دفع) ما تعيشش بعد
      القفل وترجع في الدخول اللي بعده أو بعد استيراد */
   if(typeof _settingsDrafts !== "undefined") _settingsDrafts = null;
+  if(typeof resetSettingsOpen === "function") resetSettingsOpen();
   /* قراءة ملف استيراد اتقطعت بالقفل: العلمين يتصفّروا عشان
      الاستيراد ما يفضلش «شغال» للأبد بعد الدخول */
   if(typeof importReading !== "undefined") importReading = false;

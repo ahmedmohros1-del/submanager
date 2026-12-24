@@ -1281,6 +1281,45 @@ function settingsHead(icon, title, sub){
     '<div><div class="title-line">' + title + '</div>' +
     (sub ? '<p class="meta">' + sub + '</p>' : '') + '</div></div>';
 }
+/* تنظيم الإعدادات (طلب أحمد 2026-12-24): كل مجموعة عنوان
+   يضغط عليه تظهر تفاصيله ويضغط تاني تتقفل. أول مجموعة بس
+   مفتوحة عند الدخول. جسم القسم بيترسم دايماً وبيتخفى بس،
+   فالمسودات المكتوبة ما تضيعش مع القفل والفتح ولا مع رسم
+   المزامنة، وحالة الفتح بتفضل وانت رايح وراجع للشاشة */
+var _settingsOpen = { portal:true };
+function resetSettingsOpen(){ _settingsOpen = { portal:true }; }
+function settingsSection(key, icon, title, body){
+  var open = !!_settingsOpen[key];
+  return '<div class="card settings-card">' +
+    '<button class="settings-toggle" type="button" ' +
+    'data-action="toggle-settings-section" data-id="' + key + '" ' +
+    'aria-expanded="' + (open ? "true" : "false") + '">' +
+    '<span class="settings-ico">' + icon + '</span>' +
+    '<span class="title-line">' + title + '</span>' +
+    '<span class="settings-arrow" aria-hidden="true">' +
+    (open ? "▾" : "◂") + '</span></button>' +
+    '<div class="settings-body" data-settings-body="' + key + '"' +
+    (open ? "" : " hidden") + '>' + body + '</div></div>';
+}
+function toggleSettingsSection(key, btn){
+  _settingsOpen[key] = !_settingsOpen[key];
+  var open = !!_settingsOpen[key];
+  /* تبديل في مكانه من غير رسم كامل: اللي مكتوب في الخانات
+     يفضل زي ما هو بالحرف، والتركيز ما يضيعش */
+  if(btn){
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    var arrow = btn.querySelector
+      ? btn.querySelector(".settings-arrow") : null;
+    if(arrow) arrow.textContent = open ? "▾" : "◂";
+    var card = btn.parentNode;
+    var body = card && card.querySelector
+      ? card.querySelector("[data-settings-body]") : null;
+    if(body){
+      if(open) body.removeAttribute("hidden");
+      else body.setAttribute("hidden", "");
+    }
+  }
+}
 /* خانات تغيير كلمة المرور مخفية ورا زرار (طلب أحمد): الضغط
    يظهرها، وضغطة تانية أو إلغاء يخفيها ويمسح اللي اتكتب فيها */
 /* عدّاد إلغاء تغيير كلمة المرور: قفل النموذج (إلغاء)
@@ -1316,12 +1355,11 @@ function viewSettings(){
 
   (typeof syncCardHtml === "function" ? syncCardHtml() : "")+
 
-  '<div class="card settings-card">' + settingsHead("📦","المنصات والباقات")+
+  settingsSection("platforms","📦","المنصات والباقات",
     planRowsHtml()+
-    '<button class="btn btn-block" type="button" data-action="add-plan" style="margin-top:6px">＋ منصة أو باقة جديدة</button>'+
-  "</div>"+
+    '<button class="btn btn-block" type="button" data-action="add-plan" style="margin-top:6px">＋ منصة أو باقة جديدة</button>')+
 
-  '<div class="card settings-card">' + settingsHead("🔒","الأمان والقفل")+
+  settingsSection("security","🔒","الأمان والقفل",
     '<form data-form="settings">'+
       '<div class="field"><label for="setCountry">كود الدولة</label>'+
       '<input id="setCountry" name="countryCode" type="tel" dir="ltr" value="'+esc(s.countryCode||"20")+'"></div>'+
@@ -1340,24 +1378,22 @@ function viewSettings(){
       '<button class="btn btn-primary btn-block" type="submit">غيّر كلمة المرور</button>'+
       '<button class="btn btn-block" type="button" data-action="cancel-change-password" style="margin-top:8px">إلغاء</button>'+
     "</form>"+
-    '<button class="btn btn-block" type="button" data-action="lock" style="margin-top:12px">🔒 اقفل التطبيق</button>'+
-  "</div>"+
+    '<button class="btn btn-block" type="button" data-action="lock" style="margin-top:12px">🔒 اقفل التطبيق</button>')+
 
-  '<div class="card settings-card">' + settingsHead("💾","نسخة احتياطية")+
+  settingsSection("backup","💾","نسخة احتياطية",
     '<p class="meta">آخر نسخة: '+
       (s && s.lastBackupAt ? esc(fmtDate(s.lastBackupAt)) : "—")+'</p>'+
     '<div class="settings-actions">'+
       '<button class="btn btn-primary" type="button" data-action="export-backup">تصدير</button>'+
       '<button class="btn" type="button" data-action="import-backup">استيراد</button>'+
-    "</div></div>"+
+    "</div>")+
 
-  '<div class="card settings-card">' + settingsHead("ℹ️","حول التطبيق")+
+  settingsSection("about","ℹ️","حول التطبيق",
     '<p class="meta" id="appVersion" style="margin-top:12px">'+
       esc(typeof appVersionText === "function" ? appVersionText() : "")+'</p>'+
     '<p class="meta" id="swStatus"'+
       ((typeof swStatusText === "function" && swStatusText()) ? "" : ' style="display:none"')+'>'+
-      esc(typeof swStatusText === "function" ? swStatusText() : "")+'</p>'+
-  "</div>";
+      esc(typeof swStatusText === "function" ? swStatusText() : "")+'</p>');
 }
 
 /* ---------- النماذج القصيرة ---------- */
@@ -2699,6 +2735,7 @@ document.addEventListener("click", function(ev){
       break;
     }
     case "lock": lockApp(); break;
+    case "toggle-settings-section": toggleSettingsSection(id, el); break;
     case "toggle-change-password": toggleChangePasswordForm(); break;
     case "cancel-change-password": toggleChangePasswordForm(false); break;
     case "close-modal": pendingImport = null; closeModal(); break;

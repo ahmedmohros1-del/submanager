@@ -208,7 +208,15 @@
   #toast.show{opacity:1}
 
   /* الإعدادات: أقسام مجمعة بهدوء، نفس ألوان التطبيق */
-  .settings-card{padding:16px}
+  .settings-card{padding:16px;content-visibility:visible;contain-intrinsic-size:none}
+  .settings-toggle{display:flex;align-items:center;gap:10px;width:100%;
+    min-height:52px;background:none;border:none;padding:4px 0;margin:0;
+    font:inherit;color:inherit;text-align:right;cursor:pointer}
+  .settings-toggle .title-line{font-size:15.5px}
+  .settings-arrow{margin-inline-start:auto;flex:none;color:var(--brand-dark);
+    font-size:17px;line-height:1}
+  .settings-body{margin-top:12px}
+  .settings-body[hidden]{display:none}
   .settings-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
   .settings-ico{flex:none;width:38px;height:38px;border-radius:12px;background:var(--brand-soft);
     display:flex;align-items:center;justify-content:center;font-size:19px;line-height:1}
@@ -393,7 +401,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.82";
+  return "نسخة التطبيق: 2.83";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
