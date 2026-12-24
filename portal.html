@@ -677,11 +677,11 @@ function validCashPrice(v, full){
   if(n === 0) return validPrice(full) != null ? 0 : null;
   return validPrice(v);
 }
-/* مدد/أسعار باقات المنصة: p النقدي بعد خصم رصيد دفع
-   زيادة العميل (صفر لو الرصيد غطّى السعر) وf السعر
-   الكامل لو اختلف. ولو الخيارات مش منشورة (نسخة قديمة)،
-   المدة والسعر الحاليين ناقص رصيد الاشتراك المنشور.
-   التالف يتشال والمكرر بالمدة مرة واحدة */
+/* مدد/أسعار باقات المنصة المسعّرة بس: p النقدي بعد خصم
+   رصيد دفع زيادة العميل (صفر لو الرصيد غطّى السعر) وf
+   السعر الكامل لو اختلف. مفيش خيار بسعر فترة قديم بره
+   باقات أحمد، بقراره 2026-12-24. التالف يتشال والمكرر
+   بالمدة مرة واحدة */
 function renewOptions(sub){
   var out = [], seen = {};
   if(sub && Array.isArray(sub.options)){
@@ -695,16 +695,7 @@ function renewOptions(sub){
         : { m:m, p:p });
     });
     out.sort(function(a, b){ return a.m - b.m; });
-    if(out.length) return out;
-  }
-  var dur = sub ? validMonths(sub.dur) : 0;
-  var price = sub ? validPrice(sub.price) : null;
-  if(dur && price != null){
-    var credit = sub ? moneyValue(sub.credit) : 0;
-    var cash = Math.max(0,
-      Math.round((price - credit) * 100) / 100);
-    return [cash === price ? { m:dur, p:price }
-      : { m:dur, p:cash, f:price }];
+    return out;
   }
   return [];
 }

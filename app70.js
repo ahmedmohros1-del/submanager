@@ -230,11 +230,10 @@ function portalSubPlatform(x, platById){
   return (state.platforms || []).filter(function(pl){
     return pl.id === x.platformId; })[0] || null;
 }
-/* خيارات اشتراك بعينه: خيارات منصته المسعّرة، ولو مدته
-   الحالية مش فيها وسعر فترته صالح تتضاف هي بسعره، فباقة
-   من غير سعر ما تمنعش تجديد اشتراك مدفوع بسعر حقيقي.
-   خيار نفس المدة موجود بسعر الباقة الحالي يفضل زي ما هو:
-   هو سعر التجديد، وما يستبدلش بسعر قديم مدفوع */
+/* خيارات اشتراك بعينه: خيارات منصته المسعّرة بس، بقرار
+   أحمد 2026-12-24 «التجديد يفضل مربوط بالسعر والباقات
+   اللي أنا عاملها»: مدة الاشتراك الحالية ما تتضافش بسعر
+   فترتها القديم لو باقتها صفر أو اتحذفت أو المنصة اتحذفت */
 function portalMergeSubOption(options, x, forPublish){
   /* معرّف اشتراك أطول من حد طلب التجديد (100 حرف): ما
      يتنشرش خيار تجديد له أصلاً، بدل معرّف مقصوص العميل
@@ -243,32 +242,15 @@ function portalMergeSubOption(options, x, forPublish){
   if(String((x && x.id) || "").length > 100) return [];
   if(x && String(x.status || "") === "cancelled") return [];
   var out = (options || []).slice();
-  var dur = portalSubDurMonths(x);
-  var price = portalSubPeriodPrice(x);
-  if(dur && price && !out.some(function(o){ return o.m === dur; })){
-    out.push({ m:dur, p:price });
-    out.sort(function(a, b){ return (a.m - b.m) || (a.p - b.p); });
-    /* خيار مدته الحالية ما يقعش في قص الخمسين */
-    while(out.length > 50){
-      var drop = out.length - 1;
-      if(out[drop].m === dur && out[drop].p === price) drop--;
-      out.splice(drop, 1);
-    }
-  }
   /* عند النشر خيار واحد لكل مدة بس: باقتان نفس المدة
-     بسعرين (وسعر فترة العميل تالت) كانوا بيتنشروا كلهم
-     والعميل يشوف الأرخص، فيدفع لباقة مش باقته. اللي
-     يتنشر سعر باقة اشتراكه نفسه (planId) لو مدتها هي
-     المدة دي وسعرها الحالي بين الخيارات، وإلا سعر فترته
-     لو مدة اشتراكه الحالية وباقة بسعره موجودة. مدة
-     أسعارها متعددة ومفيش ما يحدد باقة العميل فيها ما
-     تتنشرش أصلاً بدل نشر الأرخص مضللاً أو اختراع سعر
-     فترته القديم اللي التأكيد مش هيطابقه: تجديدها يفضل
-     يدوياً عند أحمد لحد ما يصلح الباقات المكررة. الحالات
-     العادية زي ما هي: باقة واحدة للمدة تتنشر، وسعر
-     العميل الموجود في باقة يتنشر. التأكيد نفسه
-     (portalSubOptions من غير forPublish) بيضل شايف كل
-     الأسعار وبيطابق اللي العميل دفعه فعلاً */
+     بسعرين كانوا بيتنشروا كلهم والعميل يشوف الأرخص،
+     فيدفع لباقة مش باقته. اللي يتنشر سعر باقة اشتراكه
+     نفسه (planId) لو مدتها هي المدة دي وسعرها الحالي
+     بين الخيارات. مدة أسعارها متعددة ومفيش ما يحدد
+     باقة العميل فيها ما تتنشرش أصلاً بدل نشر الأرخص
+     مضللاً: تجديدها يفضل يدوياً عند أحمد لحد ما يصلح
+     الباقات المكررة. الحالات العادية زي ما هي: باقة
+     واحدة للمدة تتنشر بسعرها الحالي */
   if(forPublish && out.length > 1){
     var byDur = Object.create(null), durOrder = [];
     out.forEach(function(o){
@@ -295,9 +277,6 @@ function portalMergeSubOption(options, x, forPublish){
         pick = group.filter(function(o){
           return o.p === portalValidPrice(ownPlan.price);
         })[0] || null;
-      if(!pick && dur === m && price)
-        pick = group.filter(function(o){
-          return o.p === price; })[0] || null;
       if(pick) deduped.push(pick);
     });
     out = deduped;
@@ -322,8 +301,9 @@ function portalSubOptions(x, platById){
 /* شروط تجديد حالية لمدة من بيانات أحمد دلوقتي، أو null لو
    المدة مش متاحة: {price:السعر الكامل, cash:النقدي بعد خصم
    الرصيد المرحّل بحد أدنى صفر, credit:الرصيد}. الخيار من
-   باقات المنصة المسعّرة أو مدة الاشتراك الحالية بسعر
-   فترته. مطابقة طلب العميل: نقدي وكامل معاً الأول، وبعدها
+   باقات المنصة المسعّرة بس، والسعر الحالي وقت التأكيد
+   هو اللي يتسجل بقرار أحمد 2026-12-24. مطابقة طلب
+   العميل: نقدي وكامل معاً الأول، وبعدها
    الكامل لوحده (رصيده اتغير بعد الطلب)، وبعدها النقدي
    لوحده (طلب قديم من غير سعر كامل)، وغير كدا باقة
    الاشتراك نفسه لو مسعّرة وبعدها أرخص خيار، فالسعر
@@ -378,8 +358,6 @@ function portalRenewalTermsFor(sub, months, requestedCash,
     }
     full = fullOf(pick);
   }
-  if(!(full > 0) && months === portalSubDurMonths(sub))
-    full = portalSubPeriodPrice(sub);
   if(!(full > 0)) return null;
   return { price:full, cash:portalRenewalCashFor(sub, full),
     credit:portalSubCredit(sub) };
@@ -738,9 +716,8 @@ function portalCustomerData(c, subsList, platById, planNameByKey,
   balance += typeof salesBalance === "number" && isFinite(salesBalance)
     ? Math.max(0, salesBalance) : portalSalesBalanceFor(c);
   balance = Math.min(1e15, Math.round(balance * 100) / 100);
-  /* خيارات باقات كل منصة المسعّرة مرة واحدة لمستند العميل،
-     وخيار مدة كل اشتراك الحالية بسعر فترته يتدمج لكل
-     اشتراك لوحده لو مدته مش في الباقات المسعّرة */
+  /* خيارات باقات كل منصة المسعّرة بس مرة واحدة لمستند
+     العميل: مفيش خيار بسعر فترة قديم بره باقات أحمد */
   var optionsByPlat = Object.create(null);
   var subs = picked.map(function(x){
     var plat = platById ? (platById[x.platformId] || null)
