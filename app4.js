@@ -442,8 +442,14 @@ function searchMatch(haystack, query){
     if(!rest) return true;
     if(matchSeen[rest]) return false;
     matchSeen[rest] = true;
-    if(rest.split(" ").every(function(t){ return h.indexOf(t) >= 0; }))
-      return true;
+    /* «الحسن/السيد» (ال + 3 حروف) تلاقي «حسن/سيد» ككلمة
+       كاملة بس، من غير قص يجيب نتائج وهمية من نص كلمة
+       («الهام» ما تلاقيش «مهام») */
+    if(rest.split(" ").every(function(t){
+      return h.indexOf(t) >= 0 ||
+        (t.length === 5 && t.indexOf("ال") === 0 &&
+         (" " + h + " ").indexOf(" " + t.slice(2) + " ") >= 0);
+    })) return true;
     return (prep.aliasPairs || []).some(function(pair){
       var at = rest.indexOf(pair.src);
       return at >= 0 && h.indexOf(pair.alt) >= 0 &&
@@ -506,7 +512,7 @@ var PHONE_SUBSCRIBER_LEN = { "20":[10], "966":[9], "971":[9],
   "222":[8], "252":[7,8,9], "253":[8], "269":[7] };
 function customerPhoneSuspicious(raw){
   var text = String(raw == null ? "" : raw).trim()
-    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "");
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "");
   if(!text) return false;
   var digits = phoneDigitsOnly(text);
   if(!digits) return true;
@@ -1410,12 +1416,12 @@ function accountForm(acc){
   openModal(isEdit ? "تعديل الحساب" : "حساب رئيسي جديد",
   '<form data-form="account" data-id="'+esc(acc.id||"")+'">'+
     '<div class="field"><label for="acPlatform">المنصة</label>'+
-    '<input id="acPlatform" name="platform" type="text" list="platList" required value="'+esc(platName)+'">'+
+    '<input id="acPlatform" name="platform" type="text" list="platList" maxlength="200" required value="'+esc(platName)+'">'+
     platformSuggestions()+"</div>"+
     '<div class="field"><label for="acName">اسم الحساب</label>'+
-    '<input id="acName" name="name" type="text" required value="'+esc(acc.name)+'"></div>'+
+    '<input id="acName" name="name" type="text" maxlength="200" required value="'+esc(acc.name)+'"></div>'+
     '<div class="field"><label for="acEmail">البريد الإلكتروني</label>'+
-    '<input id="acEmail" name="email" type="email" dir="ltr" value="'+esc(acc.email||"")+'"></div>'+
+    '<input id="acEmail" name="email" type="email" dir="ltr" maxlength="254" value="'+esc(acc.email||"")+'"></div>'+
     '<div class="field"><label for="acEnd">تاريخ الانتهاء</label>'+
     '<input id="acEnd" name="end" type="date" required value="'+esc(acc.end)+'"></div>'+
     '<div class="field"><label for="acSeats">عدد الأماكن</label>'+
@@ -1426,7 +1432,7 @@ function accountForm(acc){
       '<option value="paused"'+(acc.status==="paused"?" selected":"")+'>موقوف</option>'+
     "</select></div>"+
     '<div class="field"><label for="acNotes">ملاحظة</label>'+
-    '<input id="acNotes" name="notes" type="text" value="'+esc(acc.notes||"")+'"></div>'+
+    '<input id="acNotes" name="notes" type="text" maxlength="1000" value="'+esc(acc.notes||"")+'"></div>'+
     '<button class="btn btn-primary btn-big" type="submit">'+(isEdit?"حفظ":"ضيف الحساب")+"</button>"+
   "</form>");
 }
@@ -1438,9 +1444,9 @@ function customerForm(c){
     (isEdit ? ' data-orig-name="'+esc(c.name||"")+
       '" data-orig-phone="'+esc(c.phone||"")+'"' : "")+'>'+
     '<div class="field"><label for="cuName">اسم العميل</label>'+
-    '<input id="cuName" name="name" type="text" required value="'+esc(c.name)+'"></div>'+
+    '<input id="cuName" name="name" type="text" maxlength="200" required value="'+esc(c.name)+'"></div>'+
     '<div class="field"><label for="cuPhone">رقم الواتساب</label>'+
-    '<input id="cuPhone" name="phone" type="tel" dir="ltr" value="'+esc(c.phone||"")+'"></div>'+
+    '<input id="cuPhone" name="phone" type="tel" dir="ltr" maxlength="32" value="'+esc(c.phone||"")+'"></div>'+
     '<button class="btn btn-primary btn-big" type="submit">'+(isEdit?"حفظ":"ضيف العميل")+"</button>"+
   "</form>");
 }
@@ -3891,7 +3897,9 @@ document.addEventListener("submit", function(ev){
       name: String(fd.get("name")||"").trim(),
       phone: String(fd.get("phone")||"").trim()
     };
-    if(!cdata.name.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").trim()){
+    /* اسم تطويل/تشكيل/شرطات بس تطبيعه فارغ: ما يتحفظش
+       عميل بلا اسم ظاهر بحثه يطابق الكل */
+    if(!normalizeText(cdata.name)){
       release(); toast("اكتب اسم العميل"); return; }
     /* رقم التليفون مكتوب جوه الاسم (لصق الاسم والرقم مع بعض):
        الاسم حاجة والرقم حاجة، فالرقم يروح لخانة الواتساب والاسم

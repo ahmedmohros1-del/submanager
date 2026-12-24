@@ -66,7 +66,7 @@ function portalPasswordValid(v){
 function portalNormalizePassword(raw){
   if(typeof raw === "number" && isFinite(raw)) raw = String(raw);
   if(typeof raw !== "string") return "";
-  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")
+  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")
     .replace(/[\u00A0\u202F\u2009]/g, " ")
     .replace(/[٠-٩۰-۹０-９]/g, function(d){
     var sets = ["٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹", "０１２３４５６７８９"];
@@ -82,7 +82,7 @@ function portalNormalizePassword(raw){
    (حروف و@) يفضل زي ما هو بشرطاته، التطبيع للأرقام بس */
 function portalNormalizePayNumber(raw){
   var text = String(raw == null ? "" : raw).trim()
-    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, "")
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n]/g, "")
     .replace(/[٠-٩۰-۹０-９]/g, function(d){
       return portalNormalizePassword(d);
     });
@@ -118,7 +118,7 @@ function portalPaySettings(){
     return n.length <= 32 ? n : "";
   }
   return { name:portalText(String(state.settings.payName)
-      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, ""), 100),
+      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n]/g, ""), 100),
     instapay:payNumber(state.settings.payInstapay),
     wallet:payNumber(state.settings.payWallet) };
 }
@@ -3545,7 +3545,7 @@ function portalSavePaySettings(name, instapay, wallet){
   portalPaySettings();
   state.settings.payName = portalText(
     String(name == null ? "" : name)
-      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\r\n]/g, "").trim(), 100);
+      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n]/g, "").trim(), 100);
   state.settings.payInstapay =
     portalText(portalNormalizePayNumber(instapay), 32);
   state.settings.payWallet =

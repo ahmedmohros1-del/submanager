@@ -382,7 +382,7 @@ function toHex(buf){
 function normalizePassword(raw){
   if(typeof raw === "number" && isFinite(raw)) raw = String(raw);
   if(typeof raw !== "string") return "";
-  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")
+  return raw.trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")
     .replace(/[\u00A0\u202F\u2009]/g, " ")
     .replace(/[٠-٩]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); })
     .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
@@ -1501,7 +1501,7 @@ var PAY_METHODS = ["انستاباي", "تيلدا", "فوري", "محفظة"];
 function cleanPayerPhone(raw){
   if(typeof raw !== "string" && typeof raw !== "number") return "";
   if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(
-       String(raw).replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, ""))) return "";
+       String(raw).replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, ""))) return "";
   var d = digitsOnly(raw), hadCc = false;
   if(d.indexOf("0020") === 0){ d = d.slice(4); hadCc = true; }
   else if(d.indexOf("20") === 0 && (d.length === 12 || d.length === 13)){
@@ -1863,7 +1863,9 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
     '<input class="renew-payer" id="renew-payer" type="tel" dir="ltr" ' +
     'inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" ' +
     'value="' + esc(saved.payerPhone ||
-      (function(){ try{ return sessionStorage.getItem("msPayerDraft") || ""; }
+      (function(){ try{ sessionStorage.removeItem("msPayerDraft");
+        return sessionStorage.getItem("msPayerDraft:" +
+          ((currentLogin && currentLogin.phoneIntl) || "")) || ""; }
         catch(e){ return ""; } })()) + '" ' +
     'aria-label="الرقم اللي دفعت منه">' +
     '<div class="pay-head">حوّلت لأي رقم؟</div>' +
@@ -2023,7 +2025,10 @@ function capturePayFrom(){
   }
   if(payerEl){
     renewState.payerPhone = payerEl.value;
-    try{ sessionStorage.setItem("msPayerDraft", payerEl.value); }
+    try{ sessionStorage.removeItem("msPayerDraft");
+      sessionStorage.setItem("msPayerDraft:" +
+        ((currentLogin && currentLogin.phoneIntl) || ""),
+        payerEl.value); }
     catch(e){}
   }
   var toOpts = payToOptions(renewState.pay);
@@ -3032,7 +3037,7 @@ function saveAdminContact(data){
 function intlPhoneValue(raw){
   if(typeof raw !== "string" && typeof raw !== "number") return "";
   if(!/^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(
-       String(raw).trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "")))
+       String(raw).trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")))
     return "";
   var d = digitsOnly(raw);
   if(d.indexOf("00") === 0) d = d.slice(2);

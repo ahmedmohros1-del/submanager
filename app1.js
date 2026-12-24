@@ -55,7 +55,7 @@ function num(v){
   /* لصق من ويب/إكسل: حرف خفي أو شرطة ناقص يونيكود أو مسافة
      ضيقة فاصلة آلاف («1\u202F500») ما تقصش المبلغ عند أول رقم */
   if(typeof v === "string")
-    v = v.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").replace(/\u2212/g, "-")
+    v = v.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "").replace(/\u2212/g, "-")
          .replace(/[\u202F\u2009]/g, " ");
   /* أرقام عربية/فارسية كنص (استيراد/مزامنة) بتتحول زي الهاتف
      والكود والبحث، وإلا سعر «١٠٠» كان بيتصفّر في المالية.
@@ -137,7 +137,7 @@ function moneyTooBig(raw){
    الفاضية سليمة هنا، وكل نموذج بيقرر هي مطلوبة ولا لا */
 function moneyTextOk(raw){
   var t = String(raw == null ? "" : raw).trim()
-    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "").replace(/\u2212/g, "-")
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "").replace(/\u2212/g, "-")
     .replace(/[\u202F\u2009]/g, " ");
   if(!t) return true;
   /* صيغة مبلغ واحدة سليمة بس، بنفس معنى num بالظبط:
@@ -2863,7 +2863,7 @@ function normalizePhone(raw){
      كوده مكتوب قصداً حتى لو قصير، فما يتزودش كود دولة
      الإعدادات قبله ويبوّظ لينك الواتساب والنشر */
   var rawTrim = String(raw == null ? "" : raw).trim()
-    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD]/g, "");
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "");
   var explicitIntl = rawTrim.charAt(0) === "+" ||
     digits.indexOf("00") === 0;
   if(digits.indexOf("00")===0) digits = digits.slice(2);
@@ -3106,7 +3106,7 @@ function normalizeText(s){
   s = s.toLowerCase();
   /* حروف صفرية العرض من نسخ/كيبورد (ZWJ وZWNJ وZWSP وBOM):
      الاسم بيها هو نفسه من غيرها في البحث والمطابقة */
-  s = s.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\uFE0F]/g, "");
+  s = s.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\uFE0F]/g, "");
   s = s.replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06DC]/g, "");
   s = s.replace(/[\u0660-\u0669]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); });
   s = s.replace(/[\u06F0-\u06F9]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); });
