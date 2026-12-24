@@ -114,7 +114,7 @@
     background-size:14px;background-position:center;background-repeat:no-repeat}
   .renew-opt input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .renew-opt .opt-price{margin-inline-start:auto;color:var(--brand);font-weight:800}
-  /* اختيارات صغيرة جنب بعض: دفعت منين / حوّلت لأي رقم */
+  /* اختيارات صغيرة جنب بعض: بتدفع منين / حوّلت لأي رقم */
   .renew-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
   .renew-chip{margin-top:0;padding:9px 15px;border-radius:12px;position:relative}
   .renew-chip input{position:absolute;opacity:0;width:1px;height:1px}
@@ -1841,7 +1841,7 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   /* دفع منين ولأي رقم: اختيار طريقة ورقم استلام من المعروض،
      وكتابة رقم الدافع، عشان صاحب الاشتراك يطابق التحويل */
   var saved = renewState && renewState.index === index ? renewState : {};
-  html += '<div class="pay-head">دفعت منين؟</div>' +
+  html += '<div class="pay-head">بتدفع منين؟</div>' +
     '<div class="renew-chips">';
   /* الطرق اللي ليها رقم منشور بس: رقم إنستاباي بيغطي
      إنستاباي/تيلدا/فوري، ورقم المحفظة بيغطي محفظة */
@@ -2012,7 +2012,7 @@ function capturePayFrom(){
   var payerEl = document.getElementById("renew-payer");
   /* في خطوة دفع بسعر، مفيش مختار (طريقة اتشالت بعد الفتح
      مثلاً) يعني الاختيار القديم يتمسح، فالإرسال يقول
-     «اختار دفعت منين الأول» بدل حلقة «البيانات اتغيرت» */
+     «اختار بتدفع منين الأول» بدل حلقة «البيانات اتغيرت» */
   var chosenOpt = renewState.options[renewState.selected];
   if(renewState.step === 2 && chosenOpt && chosenOpt.p > 0){
     renewState.payMethod = methodEl ? methodEl.value : "";
@@ -2165,7 +2165,7 @@ function submitRenew(){
   var payFrom = option.p === 0 ? null : capturePayFrom();
   if(option.p > 0 &&
      (!payFrom || PAY_METHODS.indexOf(payFrom.method) < 0)){
-    showRenewMsg("اختار دفعت منين الأول.");
+    showRenewMsg("اختار بتدفع منين الأول.");
     var methodField = document.querySelector(
       'input[name="renew-method"]');
     if(methodField && methodField.focus) methodField.focus();
