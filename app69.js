@@ -220,6 +220,8 @@ function syncEnsureMeta(){
     state._sync = {};
   var m = state._sync;
   if(!m.tomb || typeof m.tomb !== "object" || Array.isArray(m.tomb)) m.tomb = {};
+  if(!m.custAlias || typeof m.custAlias !== "object" ||
+     Array.isArray(m.custAlias)) m.custAlias = {};
   if(typeof m.settingsU !== "number" || !isFinite(m.settingsU)) m.settingsU = 0;
   /* أختام كل مفتاح إعدادات لوحده: تعديل عملة على جهاز
      ومحفظة على تاني ما يضيعش واحد فيهم بختم الإعدادات
@@ -608,7 +610,8 @@ function syncBuildPayload(stamp){
   var now = syncNowMs(), dev = syncDeviceId();
   var payload = { v:1, settings:syncSettingsPart(),
     _meta:{ tomb:syncClone(m.tomb), settingsU:m.settingsU,
-      settingsFU:syncClone(m.settingsFU || {}) } };
+      settingsFU:syncClone(m.settingsFU || {}),
+      custAlias:syncClone(m.custAlias || {}) } };
   SYNC_COLLECTIONS.forEach(function(c){
     var base = m.baseHashes[c] || {};
     var pendH = (m.pendingHashes && m.pendingHashes[c]) || {};
@@ -735,7 +738,9 @@ function syncBuildPayload(stamp){
         prevPendingU ? prevPendingU + 1 : 0);
       payload._meta.settingsU = m.pendingSettingsU;
     } else {
-      m.pendingSettingsHash = ""; m.pendingSettingsU = 0;
+      m.custAlias = syncMergeCustAlias(m.custAlias,
+    payload._meta && payload._meta.custAlias);
+  m.pendingSettingsHash = ""; m.pendingSettingsU = 0;
     }
     m.tomb = syncClone(payload._meta.tomb);
   }
@@ -902,7 +907,7 @@ function syncMergePlatformPlans(winner, loser){
     .forEach(function(pn){ put(pn, true); });
   (Array.isArray(loser.plans) ? loser.plans : [])
     .forEach(function(pn){ put(pn, false); });
-  var plans = [], seenBothIds = Object.create(null);
+  var plans = [];
   order.forEach(function(id){
     var entry = byId[id], pn = entry.plan;
     if(deletedAfter(pn)) return;
@@ -913,7 +918,6 @@ function syncMergePlatformPlans(winner, loser){
     if(!entry.fromWinner && !entry.seenBoth &&
        !(num(pn.price) > 0) &&
        !(num(pn._pu) > num(winner._u))) return;
-    if(entry.seenBoth) seenBothIds[String(pn.id)] = true;
     plans.push(pn);
   });
   /* باقة جاهزة بصفر اتزرعت مستقلاً على جهازين بمعرّفين
@@ -922,16 +926,18 @@ function syncMergePlatformPlans(winner, loser){
      صفرين جاهزين بنفس الاسم والمدة واحدة بس تفضل */
   var standardName = { 1:"شهر", 3:"3 شهور", 6:"6 شهور", 12:"سنة" };
   plans = plans.filter(function(pn){
-    /* مسعّرة مكررة أقدم من تصفير مقصود (باقة صفرية في
-       الطرفين بختم أحدث، نفس المدة والاسم الجاهز
-       والمقاعد) تقع هي، وإلا السعر يرجع من الباب
-       الخلفي بعد ما التصفير ثبت */
+    /* مسعّرة مكررة أقدم من تصفير مقصود (باقة صفرية بختم
+       _pu أحدث، نفس المدة والاسم الجاهز والمقاعد) تقع
+       هي، وإلا السعر يرجع من الباب الخلفي بعد ما
+       التصفير ثبت. الشرط بالختم بس، مش بنفس المعرّف في
+       الطرفين: التصفير على جهاز وباقة مسعّرة مكررة
+       بمعرّف مختلف على جهاز تاني كان بيتلغي. الباقة
+       المزروعة بصفر ما عندهاش _pu فما بتكسبش مسعّرة */
     if(num(pn.price) > 0 && pn.durUnit !== "days" &&
        standardName[num(pn.durValue)] ===
          String(pn.name || "").trim() &&
        plans.some(function(other){
          return other !== pn && !(num(other.price) > 0) &&
-           seenBothIds[String(other.id)] &&
            num(other._pu) > num(pn._pu) &&
            syncPlanDurKey(other) === syncPlanDurKey(pn) &&
            String(other.name || "").trim() ===
@@ -945,8 +951,7 @@ function syncMergePlatformPlans(winner, loser){
       return other !== pn &&
         syncPlanDurKey(other) === syncPlanDurKey(pn) &&
         ((num(other.price) > 0 &&
-          !(seenBothIds[String(pn.id)] &&
-            num(pn._pu) > num(other._pu))) ||
+          !(num(pn._pu) > num(other._pu))) ||
          (String(other.name || "").trim() ===
             String(pn.name || "").trim() &&
           String(other.id) < String(pn.id)));
@@ -1237,6 +1242,66 @@ function syncMergeRecordFields(c, winner, loser, force){
 /* أختام مستقبلية عبثية في أي طرف قبل الدمج: تتقص لدلوقتي
    + هامش قبل اختيار الفائز، وإلا نسخة قديمة بختم من سنة
    9999 تكسب تعديلاً حقيقياً أحدث منها مرة وتتخزن كده */
+/* خريطة عميل مكرر اندمج: المعرّف الخاسر -> الحارس بختم.
+   إعادة توجيه المراجع (اشتراك/بيع/سجل قرار) من غير خريطة
+   كانت بتضيع عند إعادة الدمج مع نسخة الجهاز التاني
+   القديمة: customerId يرجع للمعرّف المحذوف بالحسم النصي
+   والاشتراك يقع تحت شاهد الحذف. الخريطة بتتدمج بالأحدث
+   ختماً وتتطبق على كل المراجع في آخر كل دمج، من غير ما
+   تلمس أختام السجلات نفسها فقرارات التجديد ما تتقلبش */
+function syncCleanCustAlias(map){
+  var out = Object.create(null);
+  if(!map || typeof map !== "object" || Array.isArray(map))
+    return out;
+  Object.keys(map).forEach(function(id){
+    var e = map[id];
+    if(!e || typeof e !== "object" || Array.isArray(e)) return;
+    var to = typeof e.to === "string" ? e.to.slice(0, 100) : "";
+    var from = String(id).slice(0, 100);
+    if(!from || !to || to === from) return;
+    var u = num(e.u);
+    if(!isFinite(u) || u < 0) u = 0;
+    var cur = out[from];
+    if(!cur || u > cur.u || (u === cur.u && to < cur.to))
+      out[from] = { to:to, u:u };
+  });
+  var ids = Object.keys(out);
+  if(ids.length > 5000){
+    ids.sort(function(x, y){ return out[x].u - out[y].u; });
+    ids.slice(0, ids.length - 5000).forEach(function(id){
+      delete out[id];
+    });
+  }
+  return out;
+}
+function syncMergeCustAlias(a, b){
+  var out = syncCleanCustAlias(a);
+  var other = syncCleanCustAlias(b);
+  Object.keys(other).forEach(function(id){
+    var cur = out[id], e = other[id];
+    if(!cur || e.u > cur.u || (e.u === cur.u && e.to < cur.to))
+      out[id] = e;
+  });
+  return syncCleanCustAlias(out);
+}
+function syncApplyCustAlias(payload, alias){
+  if(!alias || !Object.keys(alias).length) return;
+  function resolve(id){
+    var seen = Object.create(null), cur = id;
+    while(alias[cur] && !seen[cur]){
+      seen[cur] = true;
+      cur = alias[cur].to;
+    }
+    return cur;
+  }
+  ["subscriptions", "sales", "renewalLog", "pwNoticeLog",
+   "orphanRenewals", "templates"].forEach(function(coll){
+    (payload[coll] || []).forEach(function(r){
+      if(r && r.customerId && alias[r.customerId])
+        r.customerId = resolve(r.customerId);
+    });
+  });
+}
 function syncCapPayloadStamps(payload){
   if(!payload || typeof payload !== "object") return;
   var limit = syncNowMs() + 5 * 60 * 1000;
@@ -1277,6 +1342,13 @@ function syncCapPayloadStamps(payload){
       Object.keys(meta.settingsFU).forEach(function(k){
         meta.settingsFU[k] = capV(meta.settingsFU[k]);
       });
+    if(meta.custAlias && typeof meta.custAlias === "object" &&
+       !Array.isArray(meta.custAlias))
+      Object.keys(meta.custAlias).forEach(function(id){
+        var e = meta.custAlias[id];
+        if(e && typeof e === "object" && !Array.isArray(e) &&
+           e.u != null) e.u = capV(e.u);
+      });
     if(meta.tomb && typeof meta.tomb === "object")
       Object.keys(meta.tomb).forEach(function(c){
         var inner = meta.tomb[c];
@@ -1292,7 +1364,10 @@ function syncMergePayloads(a, b){
   a = a || {}; b = b || {};
   syncCapPayloadStamps(a);
   syncCapPayloadStamps(b);
-  var out = { v:1, _meta:{ tomb:{}, settingsU:0 } };
+  var out = { v:1, _meta:{ tomb:{}, settingsU:0,
+    custAlias:syncMergeCustAlias(
+      a._meta && a._meta.custAlias,
+      b._meta && b._meta.custAlias) } };
   /* أحدث موافقة تجديد منفذة لكل اشتراك (newEnd بتاعها):
      جهاز وافق وجدّد، وجهاز تاني أوفلاين رفض وعدّل الاشتراك
      تعديلاً جانبياً بختم أحدث — قرار الموافقة بيكسب في سجله
@@ -1493,6 +1568,10 @@ function syncMergePayloads(a, b){
   /* منصتين بنفس الاسم بمعرّفين مختلفين (بذرة من نسختين):
      المسعّرة في واحدة تتنقل للتانية اللي بصفر، فاللي
      يفتح أي واحدة يلاقي أسعاره مش «إعادة تعيين» */
+  /* مراجع لمعرّف عميل مكرر اندمج قبل كده تتنقل للحارس
+     قبل منطق إحياء المحذوف، وإلا اشتراكه يقع تحت شاهد
+     حذف المكرر أو يرجّع العميل المكرر نفسه */
+  syncApplyCustAlias(out, out._meta.custAlias);
   if(typeof carryPricedPlansAcrossDuplicates === "function")
     carryPricedPlansAcrossDuplicates(out.platforms);
   /* علاقات بين المجموعات: عميل اتحذف بشاهد واشتراكه
@@ -1611,7 +1690,24 @@ function syncMergePayloads(a, b){
         ((mergedLogSums[sid] || 0) + residual) * 100) / 100;
       if(String(sale.status || "") !== "cancelled")
         mergedPaid = Math.min(num(sale.amount), mergedPaid);
-      if(mergedPaid > num(sale.paid)) sale.paid = mergedPaid;
+      if(mergedPaid > num(sale.paid)){
+        sale.paid = mergedPaid;
+        /* المدفوع المشتق قيمة جديدة من الطرفين، ختمها
+           يعدّي ختمي الطرفين زي مدفوع الاشتراك: من غير
+           ختم إعادة الدمج مع الطرف الأقدم كانت بتحسم
+           تعادل paid نصياً («50» أكبر من «150») فترجّع
+           المدفوع لورا رغم إن سجل الدفعات فيه الكل */
+        var paidStamp = Math.max(
+          sideA.sales[sid]
+            ? syncFieldEffStamp(sideA.sales[sid], "paid") : 0,
+          sideB.sales[sid]
+            ? syncFieldEffStamp(sideB.sales[sid], "paid") : 0,
+          num(sale._u));
+        if(!syncFuMap(sale)) sale._fu = { _:syncFuDefault(sale) };
+        if(paidStamp >= num(sale._fu._))
+          sale._fu.paid = paidStamp + 1;
+        else delete sale._fu.paid;
+      }
     });
   })();
   /* نفس العميل اتعمل على جهازين بمعرّفين (نفس الرقم
@@ -1684,6 +1780,16 @@ function syncMergePayloads(a, b){
             r.customerId = keeper.id;
         });
       });
+      /* التوجيه يتوثق في خريطة alias بختم يعدّي الطرفين،
+         فإعادة الدمج مع نسخة قديمة شايلة المعرّف الخاسر
+         تنقله للحارس تاني بدل ما يرجع ويقع تحت الشاهد */
+      var aliasU = Math.max(num(keeper._u),
+        num(loserCust._u)) + 1;
+      var prevAlias = out._meta.custAlias[loserCust.id];
+      if(!prevAlias || aliasU > prevAlias.u ||
+         (aliasU === prevAlias.u && keeper.id < prevAlias.to))
+        out._meta.custAlias[loserCust.id] =
+          { to:keeper.id, u:aliasU };
       if(!out._meta.tomb.customers)
         out._meta.tomb.customers = Object.create(null);
       out._meta.tomb.customers[loserCust.id] = Math.max(
@@ -2274,7 +2380,13 @@ function syncListDevices(password){
       var parts = String(d.name || "").split("/");
       return {
         id:parts[parts.length - 1] || "",
-        name:(f.name && f.name.stringValue) || "جهاز",
+        /* اسم جهاز من مستند حضور جهاز تاني: يتنضف ويتقص
+           قبل العرض، عوازل اتجاه أو اسم بميجا ما يبوّظوش
+           قائمة الأجهزة */
+        name:Array.from(String(
+          (f.name && f.name.stringValue) || "جهاز")
+          .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, ""))
+          .slice(0, 80).join("") || "جهاز",
         lastSeen:f.lastSeen && f.lastSeen.timestampValue
           ? Date.parse(f.lastSeen.timestampValue) : 0
       };
@@ -3048,7 +3160,9 @@ function syncDevicesHtml(){
     syncS.devices.map(function(d){
       var online = d.lastSeen && (now - d.lastSeen) < SYNC_ONLINE_MS;
       /* جهازين نفس الموديل: رقم قصير يميزهم */
-      var label = d.name + (nameCounts[d.name] > 1
+      var label = Array.from(String(d.name || "جهاز")
+          .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, ""))
+          .slice(0, 80).join("") + (nameCounts[d.name] > 1
         ? " #" + String(d.id || "").slice(-4) : "");
       return '<p class="meta">' + (online ? "🟢 " : "⚪ ") + esc(label) +
         (d.id === me ? " (ده)" : "") + " — " +

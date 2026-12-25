@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.83 (mysub-000183) -->
+<!-- My Subscriptions 1.84 (mysub-000184) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -561,6 +561,11 @@ function freshPendingPassword(password, ts){
   return validPassword(password);
 }
 function deriveBits(material, salt){
+  /* من غير subtle (أصل غير آمن/WebView قديم) الرفض يبقى
+     وعداً مرفوضاً يوصل لمعالج الخطأ، مش رمياً متزامناً
+     يجمّد زرار الدخول من غير رسالة */
+  if(typeof crypto === "undefined" || !crypto.subtle)
+    return Promise.reject(new Error("crypto-unavailable"));
   return crypto.subtle.importKey("raw",
     new TextEncoder().encode(material), "PBKDF2", false, ["deriveBits"])
   .then(function(key){
@@ -774,7 +779,7 @@ function payInfo(data){
     /* أرقام عربية/فارسية/عريضة من نشر قديم تتحول لاتينية
        قبل فحص الرقم، وإلا تتعرض وتتنسخ زي ما هي */
     var t = textValue(v)
-      .replace(/[\u202A-\u202E\r\n]/g, "")
+      .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\r\n]/g, "")
       .replace(/[٠-٩]/g, function(c){
         return String(c.charCodeAt(0) - 0x0660); })
       .replace(/[۰-۹]/g, function(c){
@@ -787,7 +792,7 @@ function payInfo(data){
     return t;
   }
   var info = { name:textValue(pay.name)
-      .replace(/[\u202A-\u202E\r\n]/g, "").trim(),
+      .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\r\n]/g, "").trim(),
     instapay:cleanPay(pay.instapay),
     wallet:cleanPay(pay.wallet) };
   if(!info.instapay && !info.wallet) return null;
@@ -1531,8 +1536,12 @@ function dismissExpiryAlert(key){
 
 function decisionNoticesHtml(data){
   return collectDecisionNotices(data).map(function(n){
-    var platform = textValue(n.platform).trim();
-    var plan = textValue(n.plan).trim();
+    /* منصة/مدة من سجل قرار قديم أو نشر تالف: عوازل الاتجاه
+       ما تعكسش باقي رسالة الرفض عند العميل */
+    var platform = textValue(n.platform)
+      .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "").trim();
+    var plan = textValue(n.plan)
+      .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "").trim();
     platform = [platform, plan].filter(Boolean).join(" — ");
     var text = n.s === "pw" ? "تم تغيير الباسورد" :
       n.s === "pwno"

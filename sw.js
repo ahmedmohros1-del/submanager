@@ -1,6 +1,6 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088291';
+var CACHE = 'socialdeals-088292';
 var BUILD_DATE = '2026-12-25';
 var ASSETS = [
   './',
@@ -32,15 +32,33 @@ self.addEventListener('install', function(event){
      بيفشل والكاش الجديد الناقص بيتمسح، فالنسخة القديمة
      وكاشها يفضلوا شغالين بدل تحديث مكسور من غير نت.
      وأول تنصيب فاشل ما يسيبش كاش ناقص وراه. */
-  event.waitUntil(caches.open(CACHE).then(function(c){
+  /* الملفات كلها تتجاب الأول وتتأكد إنها سليمة، وبعدين
+     تتكتب في الكاش مرة واحدة: الكتابة ملف ملف كانت
+     بتخلط نسختين في كاش بنفس الاسم الشغال (sw.js اتغير
+     من غير رفع رقم CACHE أو إعادة تنصيب) وبعدين الـcatch
+     يمسح الكاش الشغال نفسه على فشل ملف واحد */
+  var cacheExisted = false;
+  event.waitUntil(caches.keys().then(function(keys){
+    cacheExisted = keys.indexOf(CACHE) >= 0;
     return Promise.all(ASSETS.map(function(a){
       /* reload: الملفات تيجي من الشبكة طازة، مش نسخة قديمة
          من HTTP cache تتخزن على إنها النسخة الجديدة */
-      return c.add(typeof Request !== 'undefined'
-        ? new Request(a, { cache:'reload' }) : a);
+      return fetch(a, { cache:'reload' }).then(function(res){
+        if(!res || !res.ok)
+          throw new Error('http ' + (res && res.status));
+        return { asset:a, res:res };
+      });
     }));
-  })
-  .catch(function(err){
+  }).then(function(fetched){
+    return caches.open(CACHE).then(function(c){
+      return Promise.all(fetched.map(function(f){
+        return c.put(f.asset, f.res);
+      }));
+    });
+  }).catch(function(err){
+    /* كاش كان موجود قبل التنصيب ما يتمسحش على فشل:
+       هو الشغال. الناقص الجديد بس هو اللي يتمسح */
+    if(cacheExisted) throw err;
     return caches.delete(CACHE).then(function(){ throw err; },
       function(){ throw err; });
   }));

@@ -438,21 +438,59 @@ function daysBadge(end, start){
 
 /* ---------- IndexedDB ---------- */
 function idb(name){
-  return new Promise(function(resolve, reject){
-    if(typeof indexedDB === "undefined" || !indexedDB){
-      reject(new Error("indexeddb-unavailable")); return;
-    }
-    var req;
-    try{ req = indexedDB.open(name || DB_NAME, 1); }
-    catch(e){ reject(e); return; }
-    req.onupgradeneeded = function(){
-      if(!req.result.objectStoreNames.contains(DB_STORE))
-        req.result.createObjectStore(DB_STORE);
-    };
-    req.onsuccess = function(){ resolve(req.result); };
-    req.onerror = function(){ reject(req.error || new Error("indexeddb-open-failed")); };
-    req.onblocked = function(){ reject(new Error("indexeddb-blocked")); };
-  });
+  function openWith(version, retried){
+    return new Promise(function(resolve, reject){
+      if(typeof indexedDB === "undefined" || !indexedDB){
+        reject(new Error("indexeddb-unavailable")); return;
+      }
+      var req;
+      try{
+        req = version == null
+          ? indexedDB.open(name || DB_NAME)
+          : indexedDB.open(name || DB_NAME, version);
+      }catch(e){ reject(e); return; }
+      req.onupgradeneeded = function(){
+        if(!req.result.objectStoreNames.contains(DB_STORE))
+          req.result.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = function(){
+        var db = req.result;
+        if(db.objectStoreNames.contains(DB_STORE)){
+          resolve(db); return;
+        }
+        /* قاعدة موجودة من غير مخزن kv (اتعملت من كود تاني
+           على نفس الأصل أو عبث): كل معاملة كانت بتوقع
+           NotFoundError في كل فتحة بلا أي رجوع. تتقفل
+           وتتفتح برقم نسخة أعلى فيتنشئ المخزن في
+           الترقية، ومرة واحدة بس */
+        try{ db.createObjectStore(DB_STORE); }catch(e){}
+        if(db.objectStoreNames.contains(DB_STORE)){
+          resolve(db); return;
+        }
+        var nextVersion = (num(db.version) || 1) + 1;
+        try{ db.close(); }catch(e){}
+        if(retried){
+          reject(new Error("indexeddb-store-missing")); return;
+        }
+        openWith(nextVersion, true).then(resolve, reject);
+      };
+      req.onerror = function(){
+        var err = req.error ||
+          new Error("indexeddb-open-failed");
+        /* قاعدة برقم نسخة أعلى (رجوع لنسخة أقدم من
+           التطبيق): الفتح برقم 1 كان بيرفض للأبد. تتفتح
+           من غير رقم فتتاخد نسختها الحالية زي ما هي */
+        if(!retried && err && err.name === "VersionError"){
+          openWith(null, true).then(resolve, reject);
+          return;
+        }
+        reject(err);
+      };
+      req.onblocked = function(){
+        reject(new Error("indexeddb-blocked")); };
+    });
+  }
+  return openWith(1, false);
 }
 function idbGetFrom(name, key){
   return idb(name).then(function(db){
@@ -482,6 +520,12 @@ function idbGet(key){
       if(!old) return null;
       return idbPut(key, old).then(function(){
         try{ indexedDB.deleteDatabase(OLD_DB_NAME); }catch(e){}
+        return old;
+      }, function(){
+        /* نقل الخزنة للاسم الجديد فشل (مساحة مليانة):
+           الخزنة القديمة مقروءة وسليمة فالدخول يكمل
+           منها، والقديمة تفضل مكانها ويتحاول النقل
+           تاني مع الفتحة الجاية، بدل قفل الدخول كله */
         return old;
       });
     });
@@ -541,7 +585,14 @@ function b64decode(str){
   for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
+function subtleReady(){
+  return typeof crypto !== "undefined" && !!crypto.subtle;
+}
 function deriveKek(password, saltBuf, iterations){
+  /* من غير subtle الرفض وعد مرفوض يوصل لمعالج الخطأ،
+     مش رمي متزامن يجمّد نموذج الدخول من غير رسالة */
+  if(!subtleReady())
+    return Promise.reject(new Error("crypto-unavailable"));
   var iter = Math.round(num(iterations));
   if(!(iter >= 1000 && iter <= 2000000)) iter = PBKDF2_ITER;
   return crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"])
@@ -1145,7 +1196,7 @@ function normalizeState(){
   function cap(v, n){
     /* عوازل اتجاه خبيثة في اسم مستورد/متزامن ما تعكسش
        النص في الشاشة ولا في رسالة واتساب ولا التقويم */
-    var s = str(v).replace(/[\u202A-\u202E\u206A-\u206F]/g, "");
+    var s = str(v).replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "");
     return s.length > n ? Array.from(s).slice(0, n).join("") : s;
   }
   /* سقف مبلغ زي النشر: 1e308 من استيراد جمعُه Infinity
@@ -1622,17 +1673,17 @@ function normalizeState(){
       id:id, status:r.status,
       customerId:str(r.customerId).slice(0, 100),
       sid:str(r.sid).slice(0, 100),
-      name:str(r.name).slice(0, 200),
-      phone:str(r.phone).slice(0, 32),
+      name:cap(r.name, 200),
+      phone:cap(r.phone, 32),
       password:Array.from(str(r.password)).slice(0, 64).join(""),
-      platform:str(r.platform).slice(0, 100),
-      plan:str(r.plan).slice(0, 100),
+      platform:cap(r.platform, 100),
+      plan:cap(r.plan, 100),
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
       price:Math.min(1e15, nonNeg(r.price)),
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
-      payMethod:str(r.payMethod).slice(0, 20),
-      payerPhone:str(r.payerPhone).slice(0, 32),
-      payTo:str(r.payTo).slice(0, 32),
+      payMethod:cap(r.payMethod, 20),
+      payerPhone:cap(r.payerPhone, 32),
+      payTo:cap(r.payTo, 32),
       requestedAt:ts(r.requestedAt), decidedAt:ts(r.decidedAt),
       newEnd:validDateValue(r.newEnd)
     };
@@ -1683,19 +1734,19 @@ function normalizeState(){
     var row = { id:id,
       customerId:str(r.customerId).slice(0, 100),
       sid:str(r.sid).slice(0, 100),
-      name:str(r.name).slice(0, 200),
-      phone:str(r.phone).slice(0, 32),
+      name:cap(r.name, 200),
+      phone:cap(r.phone, 32),
       password:Array.from(str(r.password)).slice(0, 64).join(""),
-      platform:str(r.platform).slice(0, 100),
-      plan:str(r.plan).slice(0, 100),
+      platform:cap(r.platform, 100),
+      plan:cap(r.plan, 100),
       months:Math.min(1200, Math.max(0, Math.round(num(r.months)))),
       price:Math.min(1e15, nonNeg(r.price)),
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
       at:isFinite(at) && at > 0
         ? Math.min(at, logNow) : 0,
-      payMethod:str(r.payMethod).slice(0, 20),
-      payerPhone:str(r.payerPhone).slice(0, 32),
-      payTo:str(r.payTo).slice(0, 32) };
+      payMethod:cap(r.payMethod, 20),
+      payerPhone:cap(r.payerPhone, 32),
+      payTo:cap(r.payTo, 32) };
     capStamp(row, r);
     row._ord = ord;
     var prev = orphanById[id];
@@ -1804,6 +1855,29 @@ function normalizeState(){
       Object.keys(syncMeta.settingsFU).forEach(function(k){
         syncMeta.settingsFU[k] = cappedStamp(syncMeta.settingsFU[k]);
       });
+    if(syncMeta.custAlias && typeof syncMeta.custAlias ===
+       "object" && !Array.isArray(syncMeta.custAlias)){
+      Object.keys(syncMeta.custAlias).forEach(function(id){
+        var e = syncMeta.custAlias[id];
+        if(!e || typeof e !== "object" || Array.isArray(e) ||
+           typeof e.to !== "string" || !e.to || e.to === id){
+          delete syncMeta.custAlias[id]; return;
+        }
+        e.to = e.to.slice(0, 100);
+        e.u = cappedStamp(e.u);
+      });
+      var aliasIds = Object.keys(syncMeta.custAlias);
+      if(aliasIds.length > 5000){
+        aliasIds.sort(function(x, y){
+          return num(syncMeta.custAlias[x].u) -
+            num(syncMeta.custAlias[y].u);
+        });
+        aliasIds.slice(0, aliasIds.length - 5000)
+          .forEach(function(id){
+            delete syncMeta.custAlias[id];
+          });
+      }
+    }
     ["tomb", "baseU", "pendingU"].forEach(function(mapName){
       var byColl = syncMeta[mapName];
       if(!byColl || typeof byColl !== "object" ||
@@ -2425,6 +2499,8 @@ function authError(text){
 function setupVault(password){
   if(vaultRecord || vaultLoadError || !vaultLoaded)
     return Promise.reject(new Error("vault-exists"));
+  if(!subtleReady())
+    return Promise.reject(new Error("crypto-unavailable"));
   return crypto.subtle.generateKey({name:"AES-GCM", length:256}, true, ["encrypt","decrypt"])
     .then(function(key){
       dataKey = key; state = seedState();
@@ -2449,6 +2525,8 @@ function setupVault(password){
 /* فك تشفير سجل خزنة من غير ما نلمس الحالة الحالية: بيستخدم في فتح
    القفل وفي تجربة النسخة الاحتياطية قبل ما تبدّل أي حاجة. */
 function decryptVaultRecordWithKey(record, key){
+  if(!subtleReady())
+    return Promise.reject(new Error("crypto-unavailable"));
   return crypto.subtle.decrypt(
     {name:"AES-GCM", iv:new Uint8Array(b64decode(record.iv))},
     key, b64decode(record.data)).then(function(plain){
@@ -2542,6 +2620,7 @@ function sessionSaveKey(){
   /* تصدير المفتاح غير متزامن: قفل يدوي في النص يلغي الحفظ،
      وإلا الجلسة ترجع تتخزن بعد ما القفل مسحها */
   var gen = ++sessionSaveGen, keyAtStart = dataKey;
+  if(!subtleReady()) return;
   crypto.subtle.exportKey("raw", keyAtStart).then(function(raw){
     if(gen !== sessionSaveGen || dataKey !== keyAtStart || !state)
       return;
@@ -2562,6 +2641,7 @@ function trySessionRestore(){
   var saved = null;
   try{ saved = b.sessionLoad(); }catch(e){}
   if(!saved) return Promise.resolve(false);
+  if(!subtleReady()) return Promise.resolve(false);
   var rawKey;
   try{ rawKey = b64decode(saved); }
   catch(e){ sessionClearKey(); return Promise.resolve(false); }
@@ -2856,6 +2936,24 @@ function syncModalLock(){
    يضيّعش آخر حروف اتكتبت */
 var _modalDraftTimer = null, _modalDraftPending = null;
 var _modalCurrentTitle = null;
+/* هوية السجل اللي النافذة بتعدّله: نموذجها data-form/
+   data-id وخاناتها المخفية. المسودة كانت بتتخزن بعنوان
+   النافذة بس («تعديل العميل») فمسودة عميل أ بعد رجوع أو
+   قتل عملية كانت بتتلزق على تعديل عميل ب والحفظ يكتب
+   فوقه. الاسترجاع لنفس السجل بس */
+function _modalDraftKey(root){
+  var parts = [];
+  try{
+    var form = root.querySelector("form[data-form]");
+    if(form) parts.push(form.getAttribute("data-form") || "",
+      form.getAttribute("data-id") || "");
+    root.querySelectorAll("input[type=hidden][id]")
+      .forEach(function(el){
+        parts.push(el.id + "=" + el.value);
+      });
+  }catch(e){}
+  return parts.join("|");
+}
 function _modalDraftCollect(title){
   var root = $("#modalRoot");
   if(!root) return;
@@ -2867,7 +2965,8 @@ function _modalDraftCollect(title){
           fields[el.id] = el.value;
       });
     sessionStorage.setItem("sdModalDraft",
-      JSON.stringify({ title:title, fields:fields }));
+      JSON.stringify({ title:title,
+        key:_modalDraftKey(root), fields:fields }));
   }catch(e){}
 }
 function _modalDraftFlush(){
@@ -2943,6 +3042,11 @@ window.addEventListener("popstate", function(ev){
     return;
   }
   if($("#modalRoot").innerHTML){
+    /* الرجوع قفل مقصود زي زرار الإغلاق: مسودة النافذة
+       اللي اتقفلت تتمسح، وإلا كانت بتتلزق على نفس
+       العنوان لسجل تاني بعدها */
+    _modalDraftCancel();
+    try{ sessionStorage.removeItem("sdModalDraft"); }catch(e){}
     if(modalStack.length){
       modalRestoreTop();
       /* مدخل الرجوع اتستهلك في قفل اللي فوق: اللي تحتها
@@ -2994,7 +3098,8 @@ function openModal(title, bodyHtml, replace){
      بتتأجل مسودتها 300 مللي ثانية (_modalDraftSchedule) */
   try{
     var draft = JSON.parse(sessionStorage.getItem("sdModalDraft") || "null");
-    if(draft && draft.title === title && draft.fields){
+    if(draft && draft.title === title && draft.fields &&
+       String(draft.key || "") === _modalDraftKey(root)){
       Object.keys(draft.fields).forEach(function(id){
         var el = document.getElementById(id);
         if(el && el.closest && el.closest(".modal") &&
