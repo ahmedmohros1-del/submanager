@@ -188,7 +188,10 @@ function bindSearch(){
      أو الكيبورد أو يعيد رسم الشاشة كلها */
   function debounced(id, set){
     return function(ev){
-      set(ev.target.value);
+      /* سقف 100 حرف لكلمة البحث: لصق نص ضخم في الخانة كان
+         بيجمّد الشاشة ثواني في تجهيز البحث والمطابقة، وأي
+         بحث حقيقي (اسم/رقم/تاريخ) أقصر من كده بكتير */
+      set(String(ev.target.value || "").slice(0, 100));
       clearTimeout(searchTimer);
       searchTimer = setTimeout(function(){ refreshKeepFocus(id); }, 150);
     };
@@ -277,7 +280,10 @@ function _searchCountryCode(){
     : "20";
 }
 function _searchPrep(query){
-  var raw = String(query == null ? "" : query);
+  /* نفس سقف خانات البحث هنا كمان، فأي كلمة بحث جاية من أي
+     مكان تاني (مش خانة مربوطة بـbindSearch) ما تجمّدش
+     المطابقة بلصق ضخم */
+  var raw = String(query == null ? "" : query).slice(0, 100);
   /* كود الدولة جزء من مفتاح الذاكرة: تغييره في الإعدادات
      بيغيّر صيغة أرقام الهاتف الموحدة، فالنتيجة القديمة ما
      تفضلش محفوظة لنفس كلمة البحث */
@@ -514,6 +520,11 @@ function customerPhoneSuspicious(raw){
   var text = String(raw == null ? "" : raw).trim()
     .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "");
   if(!text) return false;
+  /* امتداد داخلي (ext/x/تحويلة + رقم) مش جزء من رقم واتساب:
+     أرقامه كانت بتتلزق في الرقم فيروح لرقم غلط، فالرقم
+     مشبوه والزرار يختفي لحد ما يتصلح */
+  if(/(?:ext\.?|extension|تحويلة|داخلي)\s*[:#]?\s*\d/i.test(text) ||
+     /\d\s*x\s*\d/i.test(text)) return true;
   var digits = phoneDigitsOnly(text);
   if(!digits) return true;
   var explicitIntl = text.charAt(0) === "+" ||
@@ -557,6 +568,28 @@ function customerPhoneSuspicious(raw){
         return !lenOk(krest.length, PHONE_SUBSCRIBER_LEN[known[i]]);
     }
   }
+  /* كود دولة غير عربية معروف من غير + (ألماني 49، إيطالي 39
+     بصفره جزء من الرقم، أمريكي 1، بريطاني 44): نفس أكواد
+     تطبيق العميل، والباقي 7-11 رقماً. من غيرها زر واتساب
+     كان بيختفي لعميل غير عربي ورقم طلب التجديد بييجي
+     دولياً بلا + أصلاً */
+  var extra = ["233","234","254","255","351","352","353","354",
+    "356","358","359","370","371","372","374","375","380","381",
+    "382","385","386","387","389","420","421","593","880","886",
+    "977","992","993","994","995","996","998","27","30","31",
+    "32","33","34","36","39","40","41","43","44","45","46","47",
+    "48","49","51","52","54","55","56","57","61","62","63","64",
+    "65","66","81","82","84","86","90","91","92","94","98",
+    "1","7"];
+  for(var j = 0; j < extra.length; j++){
+    if(digits.indexOf(extra[j]) === 0){
+      var erest = digits.slice(extra[j].length);
+      if(erest.length >= 7 && erest.length <= 11 &&
+         digits.length <= 15 &&
+         (extra[j] === "39" || erest.charAt(0) !== "0"))
+        return false;
+    }
+  }
   return true;
 }
 
@@ -587,8 +620,7 @@ function subsExpiringSoon(){
     if(String(s.status || "") === "cancelled") return;
     if(!_validYmd(s.end) && !parseDate(s.end)) return;
     /* اشتراك لسه مبدأش مش «هيخلص قريب» حتى لو مدته قصيرة */
-    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today &&
-       diffDays(s.start, s.end) >= 0)
+    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today)
       return;
     var d;
     if(_validYmd(s.end)){
@@ -1267,7 +1299,7 @@ function planForm(platformId, planId){
     '<form data-form="plan" data-platform-id="' + esc(plat ? plat.id : "") +
       '" data-plan-id="' + esc(plan ? plan.id : "") + '">' +
     '<div class="field"><label for="plPlatform">المنصة</label>' +
-      '<input id="plPlatform" name="platform" type="text" required list="platList" value="' +
+      '<input id="plPlatform" name="platform" type="text" maxlength="200" required list="platList" value="' +
       esc(plat ? plat.name : "") + '">' +
       platformSuggestions() + '</div>' +
     '<div class="field"><label>المدة</label>' +
@@ -1510,12 +1542,24 @@ function accountOptionsFor(platformName, selectedId, excludeSubId){
     if(!eb) return -1;
     return ea < eb ? -1 : (ea > eb ? 1 : 0);
   });
-  /* الإشغال مرة واحدة لكل الحسابات المعروضة، مش لف على كل
+  /* سقف عرض أول 80 حساب (الأقرب انتهاءً زي ترتيب القائمة):
+     آلاف الحسابات على منصة واحدة كانت بتتبني كلها خيارات مع
+     كل حرف بيتكتب في خانة المنصة. المختار الحالي يفضل ظاهر
+     ومختار دايماً حتى لو بره أول 80، عشان اختياره ما يضيعش
+     ولا يتفك بصمت */
+  var shown = list.slice(0, 80);
+  if(selectedId && !shown.some(function(a){
+       return a.id === selectedId; })){
+    var selAcc = list.filter(function(a){
+      return a.id === selectedId; })[0];
+    if(selAcc) shown.push(selAcc);
+  }
+  /* الإشغال مرة واحدة للحسابات المعروضة بس، مش لف على كل
      الاشتراكات لكل حساب */
   var occMap = Object.create(null);
-  if(list.length){
+  if(shown.length){
     var wanted = Object.create(null);
-    list.forEach(function(a){ wanted[a.id] = true; });
+    shown.forEach(function(a){ wanted[a.id] = true; });
     (state.subscriptions || []).forEach(function(x){
       if(!x.accountId || !wanted[x.accountId] ||
          x.id === (excludeSubId || null)) return;
@@ -1529,13 +1573,44 @@ function accountOptionsFor(platformName, selectedId, excludeSubId){
     });
   }
   var html = '<option value="">من غير حساب رئيسي</option>';
-  html += list.map(function(a){
+  var accLabels = shown.map(function(a){
     var used = occMap[a.id] || 0;
     var occ = a.seats ? "مشغول "+used+" من "+a.seats : used+" عميل عليه";
     var endLabel = (validDateStr(a.end) && a.end < today)
       ? "خلص يوم " : "هيخلص ";
-    return '<option value="'+esc(a.id)+'"'+(a.id===selectedId?" selected":"")+">"+
-      esc(a.name)+" ("+esc(occ)+" • "+(a.status === "paused" ? "موقوف • " : "")+endLabel+esc(fmtDate(a.end))+")</option>";
+    return a.name+" ("+occ+" • "+
+      (a.status === "paused" ? "موقوف • " : "")+
+      endLabel+fmtDate(a.end)+")";
+  });
+  /* حسابان بنفس الاسم والإشغال والانتهاء كانوا بيظهروا سطرين
+     متطابقين في القائمة، فممكن العميل يقعد على الحساب الغلط.
+     التمييز بالبريد/الملاحظة لما السطر يتكرر بس، ولو لسه
+     متطابقين يترقموا زي الباقات المكررة */
+  var accLabelCounts = Object.create(null);
+  accLabels.forEach(function(label){
+    accLabelCounts[label] = (accLabelCounts[label] || 0) + 1;
+  });
+  accLabels = accLabels.map(function(label, i){
+    if(accLabelCounts[label] < 2) return label;
+    var a = shown[i], extra = [];
+    if(a.email) extra.push(String(a.email));
+    if(a.notes) extra.push(String(a.notes));
+    return extra.length ? label+" — "+extra.join(" • ") : label;
+  });
+  accLabelCounts = Object.create(null);
+  accLabels.forEach(function(label){
+    accLabelCounts[label] = (accLabelCounts[label] || 0) + 1;
+  });
+  var accLabelSeen = Object.create(null);
+  accLabels = accLabels.map(function(label){
+    if(accLabelCounts[label] < 2) return label;
+    accLabelSeen[label] = (accLabelSeen[label] || 0) + 1;
+    return label+" — نسخة "+accLabelSeen[label];
+  });
+  html += shown.map(function(a, i){
+    return '<option value="'+esc(a.id)+'"'+
+      (a.id===selectedId?" selected":"")+">"+
+      esc(accLabels[i])+"</option>";
   }).join("");
   /* اشتراك قاعد على حساب رئيسي اتحذف: اختياره يفضل ظاهر
      ومختار، وإلا أي تعديل على الاشتراك كان بيفك الربط بصمت
@@ -1836,7 +1911,7 @@ function subForm(sub, presetCustomerId){
       esc(customerId || "")+'">'+
     '<div id="sbCustomerResults" aria-live="polite"></div></div>'+
     '<div class="field"><label for="sbPlatform">المنصة</label>'+
-    '<input id="sbPlatform" name="platform" type="text" list="platList" required value="'+esc(platName)+'">'+
+    '<input id="sbPlatform" name="platform" type="text" maxlength="200" list="platList" required value="'+esc(platName)+'">'+
     platformSuggestions()+"</div>"+
     '<div class="field"><label for="sbPlan">الباقة</label>'+
     '<select id="sbPlan" name="planId">'+
@@ -1876,7 +1951,11 @@ function subForm(sub, presetCustomerId){
       custResults = $("#sbCustomerResults");
   if(custSearchIn && custIdIn && custResults){
     var selectedCustLabel = custSearchIn.value.trim();
+    var custSearchTimer = null;
     var pickCustomer = function(c){
+      if(custSearchTimer){
+        clearTimeout(custSearchTimer); custSearchTimer = null;
+      }
       custIdIn.value = c.id;
       selectedCustLabel = c.name;
       custSearchIn.value = c.name;
@@ -1950,8 +2029,40 @@ function subForm(sub, presetCustomerId){
           });
         });
     };
+    /* البحث نفسه (مطابقة تامة + نتائج) بيشتغل بعد ما يقف
+       عن الكتابة 150 مللي ثانية زي باقي خانات البحث: كان
+       بيتلف على كل العملاء ويتطبع اسم كل واحد مع كل حرف.
+       إلغاء الاختيار القديم بيحصل فوراً مع أول حرف مختلف،
+       فإرسال النموذج قبل ما المؤقّت يخلص ما يسجّلش على
+       العميل اللي كان مختار قبل التعديل */
+    var runCustSearch = function(){
+      custSearchTimer = null;
+      if(custSearchIn.isConnected === false) return;
+      var q = custSearchIn.value.trim();
+      if(q === selectedCustLabel){ renderCustResults(); return; }
+      var qNorm = normalizeText(q), qPhone = normalizePhone(q);
+      var exact = state.customers.filter(function(c){
+        if(normalizeText(c.name) === qNorm) return true;
+        return qPhone.length >= 8 && qPhone.length <= 15 &&
+          normalizePhone(c.phone) === qPhone;
+      });
+      if(exact.length === 1){
+        custIdIn.value = exact[0].id;
+        selectedCustLabel = q;
+        custResults.innerHTML = "";
+        custSearchIn.setAttribute("aria-expanded", "false");
+        return;
+      }
+      renderCustResults();
+    };
     custSearchIn.addEventListener("keydown", function(ev){
       if(ev.key !== "Enter" && ev.keyCode !== 13) return;
+      /* Enter والبحث المؤجل لسه ما اشتغلش: يشتغل دلوقتي
+         الأول عشان المطابقة التامة أو أول نتيجة يتلاقوا */
+      if(custSearchTimer){
+        clearTimeout(custSearchTimer);
+        runCustSearch();
+      }
       /* Enter أثناء النتائج معروضة يختار أول نتيجة، مش
          يبعت النموذج ويطلع «اختار العميل» */
       var first = custResults.querySelector("[data-customer-pick]");
@@ -1964,21 +2075,12 @@ function subForm(sub, presetCustomerId){
     });
     custSearchIn.addEventListener("input", function(){
       var q = custSearchIn.value.trim();
+      if(custSearchTimer){
+        clearTimeout(custSearchTimer); custSearchTimer = null;
+      }
       if(q === selectedCustLabel){ renderCustResults(); return; }
       custIdIn.value = "";
-      var exact = state.customers.filter(function(c){
-        if(normalizeText(c.name) === normalizeText(q)) return true;
-        var qPhone = normalizePhone(q);
-        return qPhone.length >= 8 && qPhone.length <= 15 &&
-          normalizePhone(c.phone) === qPhone;
-      });
-      if(exact.length === 1){
-        custIdIn.value = exact[0].id;
-        selectedCustLabel = q;
-        custResults.innerHTML = "";
-        return;
-      }
-      renderCustResults();
+      custSearchTimer = setTimeout(runCustSearch, 150);
     });
   }
   var platIn = $("#sbPlatform"), accSel = $("#sbAccount"),
@@ -2319,7 +2421,7 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
     accountCost: renewSnap.cost,
     accountCostSet: renewSnap.set,
     paid:rPaidAmount,
-    payLog:rPaidAmount > 0 ? [{ date:todayStr(),
+    payLog:rPaidAmount > 0 ? [{ id:uid(), date:todayStr(),
       amount:rPaidAmount }] : [] });
   if(rs.customerId && typeof openCustomers !== "undefined")
     openCustomers[rs.customerId] = true;
@@ -3373,8 +3475,8 @@ document.addEventListener("submit", function(ev){
       release(); authError("فيه استيراد شغال."); return;
     }
     var pw = String(fd.get("password")||""), pw2 = String(fd.get("password2")||"");
-    if(pw.length < 6){ release(); authError("كلمة المرور 6 حروف على الأقل"); return; }
-    if(pw.length > 128){ release(); authError("كلمة المرور 128 حرف على الأكثر"); return; }
+    if(Array.from(pw).length < 6){ release(); authError("كلمة المرور 6 حروف على الأقل"); return; }
+    if(Array.from(pw).length > 128){ release(); authError("كلمة المرور 128 حرف على الأكثر"); return; }
     if(!pw.trim()){ release(); authError("كلمة المرور مينفعش تكون مسافات بس."); return; }
     if(pw !== pw2){ release(); authError("الكلمتين مش زي بعض."); return; }
     setupVault(pw).then(function(){
@@ -4443,7 +4545,12 @@ document.addEventListener("submit", function(ev){
       if(s){
         var oldPrice = num(s.price), oldPaid = num(s.paid);
         var wasPaidFull = oldPaid >= oldPrice && oldPrice > 0;
-        var platformChanged = s.platformId !== plat2.id;
+        /* المنصة اتحذفت واتعملت تاني بنفس الاسم: المعرّف جديد
+           لكنها نفس المنصة عند أحمد، فتعديل الاشتراك ما يفكش
+           ربط باقته/حسابه المحذوفين بصمت لمجرد تغير المعرّف */
+        var platformChanged = s.platformId !== plat2.id &&
+          !(typeof samePlatformName === "function" &&
+            samePlatformName(s.platformName || "", plat2.name || ""));
         /* باقة محذوفة واختيارها لسه زي ما هو على نفس المنصة:
            الربط والاسم والتكلفة يفضلوا، مش يتفكوا بصمت */
         var keepDeletedPlan = !plan && chosenPlanId &&
@@ -4590,7 +4697,7 @@ document.addEventListener("submit", function(ev){
                فترة الإنشاء/التجديد القديمة */
             if(num(s.paid) > oldPaid){
               if(!Array.isArray(last.payLog)) last.payLog = [];
-              last.payLog.push({ date:todayStr(),
+              last.payLog.push({ id:uid(), date:todayStr(),
                 amount:num(s.paid) - oldPaid });
             }
             if(platformChanged || planChanged) last.cost = editPlanCost;
@@ -4652,7 +4759,7 @@ document.addEventListener("submit", function(ev){
           accountCost: accountCostSnapshot(acc2).cost,
           accountCostSet: accountCostSnapshot(acc2).set,
           paid:isPaid?price:0,
-          payLog:isPaid&&price>0?[{date:todayStr(),amount:price}]:[] }]
+          payLog:isPaid&&price>0?[{id:uid(),date:todayStr(),amount:price}]:[] }]
       });
       openCustomers[customer.id] = true;
       save("اتضاف الاشتراك ✅ هيخلص " + fmtDate(end),
@@ -4778,8 +4885,8 @@ document.addEventListener("submit", function(ev){
         next2 = String(fd.get("next2")||"");
     var err = $("#pwError");
     function pwErr(m){ if(err) err.innerHTML = '<div class="error-box">'+esc(m)+"</div>"; }
-    if(next.length < 6){ release(); pwErr("الجديدة 6 حروف على الأقل"); return; }
-    if(next.length > 128){ release(); pwErr("الجديدة 128 حرف على الأكثر"); return; }
+    if(Array.from(next).length < 6){ release(); pwErr("الجديدة 6 حروف على الأقل"); return; }
+    if(Array.from(next).length > 128){ release(); pwErr("الجديدة 128 حرف على الأكثر"); return; }
     if(!next.trim()){ release(); pwErr("الجديدة مينفعش تكون مسافات بس."); return; }
     if(next !== next2){ release(); pwErr("الكلمتين الجداد مش زي بعض."); return; }
     var oldSalt = vaultRecord.salt, oldWrapped = vaultRecord.wrappedKey,
@@ -4992,7 +5099,7 @@ document.addEventListener("submit", function(ev){
         Math.max(0, num(subLastPeriod.paid)) + subRecorded;
       if(!Array.isArray(subLastPeriod.payLog))
         subLastPeriod.payLog = [];
-      subLastPeriod.payLog.push({ date:todayStr(),
+      subLastPeriod.payLog.push({ id:uid(), date:todayStr(),
         amount:subRecorded });
     }
     psub.paid = num(psub.paid) + subRecorded;

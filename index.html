@@ -356,11 +356,38 @@ function refreshLatestVersion(){
   /* فحص النسخة ما يعيدش رسم شاشة الإعدادات كلها، ومرة كل دقيقة بالكتير */
   if(Date.now() - lastVersionCheck < 60000){ updateVersionLines(); return; }
   lastVersionCheck = Date.now();
+  /* مهلة 10 ثواني تشمل قراءة الجسم وفحص ok: شبكة معلقة
+     كانت بتسيب الفحص مفتوحاً للأبد، وصفحة خطأ 500 كانت
+     بتتقرأ كنص نسخة. الرفض بمهلة ما يعيدش المحاولة على
+     نفس الشبكة المعلقة، وغيره يرجع للمسار من غير ?check */
+  function fetchSwText(url){
+    var ctl = null, timer = null, opts = { cache:"no-store" };
+    try{
+      if(typeof AbortController !== "undefined"){
+        ctl = new AbortController();
+        opts.signal = ctl.signal;
+      }
+    }catch(e){}
+    if(ctl && typeof setTimeout === "function")
+      timer = setTimeout(function(){
+        try{ ctl.abort(); }catch(e){}
+      }, 10000);
+    function done(){ if(timer) clearTimeout(timer); }
+    return fetch(url, opts).then(function(r){
+      if(!r.ok){ done(); return null; }
+      return r.text().then(function(t){ done(); return t; },
+        function(e){ done(); throw e; });
+    }, function(e){ done(); throw e; });
+  }
   try{
-    fetch("sw.js?check=" + Date.now(), { cache:"no-store" })
-      .catch(function(){ return fetch("sw.js", { cache:"no-store" }); })
-      .then(function(r){ return r.text(); })
+    fetchSwText("sw.js?check=" + Date.now())
+      .catch(function(e){
+        if(e && e.name === "AbortError") return null;
+        return fetchSwText("sw.js")
+          .catch(function(){ return null; });
+      })
       .then(function(t){
+        if(!t) return;
         var m = /CACHE\s*=\s*'([^']+)'/.exec(t) || /CACHE\s*=\s*"([^"]+)"/.exec(t);
         if(!m) return;
         var changed = window.APP_LATEST.cache !== m[1];
@@ -401,7 +428,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 2.87";
+  return "نسخة التطبيق: 2.94";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -525,7 +552,13 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
     var gap = now - lastUpdateCheck;
     if(gap >= 0 && gap < 60000) return;
     lastUpdateCheck = now;
-    try{ swReg.update(); }catch(e){}
+    /* update بترجع وعداً: رفضه (نت واقع) كان بيطلع
+       unhandled rejection. التحديث الجاي هيحاول تاني */
+    try{
+      var p = swReg.update();
+      if(p && typeof p.catch === "function")
+        p.catch(function(){});
+    }catch(e){}
   }
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) checkUpdate(); });
   window.addEventListener("focus", checkUpdate);

@@ -394,7 +394,54 @@ function financeCostBreakdown(range, onlyAccountId, periodsCache, platById){
     fallbackAccounts:fallbackAccounts, byService:byService,
     total:accountCost + standalone };
 }
+/* كاش حساب المالية: الرسم بيتكرر (تنقل ورجوع وتحديث شاشة)
+   والحساب من الصفر على كل الاشتراكات وفتراتها والمبيعات
+   والمصروفات كان بيكلّف مئات المللي ثانية مع بيانات كبيرة.
+   المفتاح الفترة (من/لحد/العنوان) + اليوم + عدّاد نسخة
+   البيانات من app1 (بيزيد مع كل حفظ وكل تطبيع كامل عند
+   الفتح/الاستيراد/تطبيق المزامنة) + هوية كائن الحالة نفسه
+   (استبدال الحالة بالاستيراد أو التراجع يبطل الكاش حتى لو
+   العدّاد ما اتحركش). أي تغيير بيانات بيعدي على حفظ أو
+   تطبيع، فالناتج المخزن هو نفسه اللي الحساب من الصفر
+   كان هيرجّعه بالظبط. الكاش بيتمسح مع القفل في app1 لأنه
+   فيه أسماء العملاء ومبالغهم. وبصمة أطوال رخيصة (أعداد
+   السجلات وفترات الاشتراكات وباقات المنصات) حارس إضافي:
+   تبديل أو إضافة أو حذف مجموعة من غير ما يعدي على حفظ
+   يبطل الكاش برضه */
+var _financeTotalsCache = null;
+function _financeDataFingerprint(){
+  if(!state) return "";
+  var hist = 0, plans = 0, subs = state.subscriptions || [],
+      plats = state.platforms || [];
+  for(var i = 0; i < subs.length; i++)
+    hist += (subs[i] && subs[i].history) ? subs[i].history.length : 0;
+  for(var j = 0; j < plats.length; j++)
+    plans += (plats[j] && plats[j].plans) ? plats[j].plans.length : 0;
+  return (state.customers || []).length + "," +
+    (state.accounts || []).length + "," + subs.length + "," +
+    hist + "," + (state.sales || []).length + "," +
+    (state.expenses || []).length + "," + plats.length + "," + plans;
+}
 function financeTotals(range){
+  range = range || financeRange(financePeriod);
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  var day = todayStr();
+  var fp = _financeDataFingerprint();
+  if(!_financeTotalsCache || _financeTotalsCache.ver !== ver ||
+     _financeTotalsCache.day !== day ||
+     _financeTotalsCache.stateRef !== state ||
+     _financeTotalsCache.fp !== fp)
+    _financeTotalsCache = { ver:ver, day:day, stateRef:state, fp:fp,
+      map:Object.create(null) };
+  var key = (range.from || "") + "|" + (range.to || "") + "|" +
+    (range.label || "");
+  var hit = _financeTotalsCache.map[key];
+  if(hit) return hit;
+  var out = financeTotalsCompute(range);
+  _financeTotalsCache.map[key] = out;
+  return out;
+}
+function financeTotalsCompute(range){
   range = range || financeRange(financePeriod);
   function inRange(d){ return financeInRange(range, d); }
   /* ذاكرة فترات وفهرس منصات لحساب المالية ده بس: سطور
@@ -677,10 +724,10 @@ function saleForm(){
   openModal("بيع جديد",
     '<form data-form="sale">' +
       '<div class="field"><label for="saService">الخدمة أو الباقة</label>' +
-        '<input id="saService" name="service" type="text" list="platList" required></div>' +
+        '<input id="saService" name="service" type="text" maxlength="200" list="platList" required></div>' +
       platformSuggestions() +
       '<div class="field"><label for="saCustomer">العميل</label>' +
-        '<input id="saCustomer" name="customerName" type="text" list="custNames"></div>' +
+        '<input id="saCustomer" name="customerName" type="text" maxlength="200" list="custNames"></div>' +
       customerDatalist() +
       '<div class="grid2">' +
         '<div class="field"><label for="saAmount">المبلغ</label>' +
@@ -691,7 +738,7 @@ function saleForm(){
       '<div class="field"><label for="saDate">التاريخ</label>' +
         '<input id="saDate" name="date" type="date" value="' + esc(todayStr()) + '"></div>' +
       '<div class="field"><label for="saNotes">ملاحظة</label>' +
-        '<textarea id="saNotes" name="notes"></textarea></div>' +
+        '<textarea id="saNotes" name="notes" maxlength="1000"></textarea></div>' +
       '<button class="btn btn-primary btn-big" type="submit">سجّل البيع</button>' +
     "</form>");
 }
@@ -713,7 +760,7 @@ function expenseForm(exp){
   openModal(isEdit ? "تعديل المصروف" : "مصروف جديد",
     '<form data-form="expense" data-id="' + esc(exp.id || "") + '">' +
       '<div class="field"><label for="exTitle">اسم المصروف</label>' +
-        '<input id="exTitle" name="title" type="text" required value="' +
+        '<input id="exTitle" name="title" type="text" maxlength="200" required value="' +
         esc(expenseTitle(exp)) + '"></div>' +
       '<div class="grid2">' +
         '<div class="field"><label for="exAmount">المبلغ</label>' +
@@ -724,10 +771,10 @@ function expenseForm(exp){
           esc(validDateStr(exp.date) ? exp.date : todayStr()) + '"></div>' +
       "</div>" +
       '<div class="field"><label for="exCategory">التصنيف</label>' +
-        '<input id="exCategory" name="category" type="text" value="' +
+        '<input id="exCategory" name="category" type="text" maxlength="100" value="' +
         esc(exp.category || "") + '"></div>' +
       '<div class="field"><label for="exNotes">ملاحظة</label>' +
-        '<textarea id="exNotes" name="notes">' + esc(exp.notes || "") + '</textarea></div>' +
+        '<textarea id="exNotes" name="notes" maxlength="1000">' + esc(exp.notes || "") + '</textarea></div>' +
       '<button class="btn btn-primary btn-big" type="submit">' +
         (isEdit ? "حفظ التعديل" : "سجّل المصروف") + '</button>' +
     "</form>");

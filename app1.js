@@ -13,6 +13,11 @@ var OLD_DB_NAME = ["sub","manager","-db"].join("");
 
 /* كل كلمات السر باينة على طول بطلب أحمد، من غير علامة عين */
 var vaultRecord = null, dataKey = null, state = null;
+/* عدّاد نسخة البيانات: بيزيد مع كل حفظ (persist) وكل تطبيع
+   كامل (فتح/استيراد/تطبيق مزامنة)، وكاش المالية في app5
+   بيتبني عليه فأي تغيير بيانات يبطل الكاش فوراً */
+var dataVersion = 0;
+function bumpDataVersion(){ dataVersion++; }
 var currentView = "home";
 var importing = false, idleTimer = null, confirmCallback = null, authMessage = "";
 /* حالة تحميل الخزنة: شاشة إنشاء كلمة سر جديدة متظهرش غير لو اتأكدنا
@@ -37,6 +42,10 @@ function uid(){
    بـURIError ويقفل الشاشة: يتشال قبل أي ترميز أو عرض */
 function cleanLoneSurrogates(s){
   s = String(s == null ? "" : s);
+  /* مفيش surrogates أصلاً (الغالبية العظمى): ترجع زي ما هي
+     من غير لف حرف حرف وبناء نص جديد، ودي بتتنادى على كل
+     نص في التطبيع والعرض والترميز */
+  if(!/[\uD800-\uDFFF]/.test(s)) return s;
   var out = "";
   for(var i = 0; i < s.length; i++){
     var c = s.charCodeAt(i);
@@ -554,7 +563,9 @@ function wrapDataKey(password, keyOverride){
    بعد اللي قبلها، فحفظين ورا بعض ميكتبوش فوق بعض بترتيب غلط،
    وحفظ قديم مبيكتبش فوق نسخة مستوردة جديدة. */
 var lastPersistedJson = null, persistChain = Promise.resolve(), vaultGeneration = 0;
+var persistQueued = null;
 function persist(preSnapshot){
+  bumpDataVersion();
   if(!state) return Promise.resolve();
   if(!dataKey || !vaultRecord)
     return Promise.reject(new Error("vault-locked"));
@@ -564,20 +575,48 @@ function persist(preSnapshot){
       ? preSnapshot : JSON.stringify(state), key = dataKey,
       gen = vaultGeneration;
   persistPending++;
+  function wrap(waiter){
+    return waiter.then(function(){
+      persistPending--;
+      /* المزامنة بعد الحفظ المحلي الناجح، وفشلها ما يعطّلش الحفظ */
+      if(typeof syncOnPersist === "function"){
+        try{ syncOnPersist(); }catch(e){}
+      }
+      if(lockPending && persistPending <= 0 && !importing) lockApp();
+    }, function(err){
+      persistPending--;
+      if(lockPending && persistPending <= 0 && !importing) lockApp();
+      throw err;
+    });
+  }
+  /* تجميع الحفظات المنتظرة: لقطة لسه ما بدأتش وجت أحدث
+     منها من نفس الجيل والمفتاح، الأحدث بس تتشفّر وتتكتب
+     ووعود القديمة تتحل بنتيجتها (تعديلها جوه الأحدث
+     أصلاً، وفشل الأحدث بيرجّع الكل بالـrollback الثلاثي).
+     تعديلات سريعة ورا بعض كانت طابور تشفيرات كاملة */
+  if(persistQueued && !persistQueued.started &&
+     persistQueued.gen === gen && persistQueued.key === key){
+    persistQueued.snapshot = snapshot;
+    return wrap(new Promise(function(res, rej){
+      persistQueued.waiters.push({ res:res, rej:rej });
+    }));
+  }
+  var entry = { snapshot:snapshot, key:key, gen:gen,
+    started:false, waiters:[] };
+  persistQueued = entry;
   var job = persistChain.then(function(){
+    entry.started = true;
+    if(persistQueued === entry) persistQueued = null;
     /* حارس الجيل بس: حفظ ما قبل الاستيراد بيقف لأن الاستيراد
-       بيزوّد vaultGeneration، لكن حفظين متداخلين من نفس
-       الجيل ما يوقعوش بعض — الأول بيبدّل vaultRecord بعد
-       كتابته، فشرط هوية السجل كان بيخلي التاني يفشل دايماً
-       vault-changed رغم إنه أحدث لقطة. السجل الجديد بيتبني
-       من vaultRecord الحالي وقت تنفيذ الشغل في السلسلة،
-       فبياخد أحدث salt/wrappedKey (تغيير كلمة مرور مثلاً) */
-    if(gen !== vaultGeneration || !vaultRecord)
+       بيزوّد vaultGeneration. السجل الجديد بيتبني من
+       vaultRecord الحالي وقت التنفيذ، فبياخد أحدث
+       salt/wrappedKey (تغيير كلمة مرور مثلاً) */
+    if(entry.gen !== vaultGeneration || !vaultRecord)
       throw new Error("vault-changed");
     var record = vaultRecord;
     var iv = crypto.getRandomValues(new Uint8Array(12));
-    var plain = new TextEncoder().encode(snapshot);
-    return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, key, plain).then(function(cipher){
+    var plain = new TextEncoder().encode(entry.snapshot);
+    return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, entry.key, plain).then(function(cipher){
       /* بنكتب نسخة جديدة من السجل، والسجل اللي في الذاكرة مبيتبدلش
          غير بعد ما الكتابة تنجح فعلاً، فلو فشلت مفيش نسخة شبح
          في الذاكرة مختلفة عن اللي على الجهاز. */
@@ -596,27 +635,21 @@ function persist(preSnapshot){
       next.data = b64encode(cipher);
       next.updatedAt = new Date().toISOString();
       return idbPut(VAULT_KEY, next).then(function(){
-        if(gen === vaultGeneration){
+        if(entry.gen === vaultGeneration){
           vaultRecord = next;
           /* لو اتقفل أثناء الحفظ، النص الصريح ميرجعش للذاكرة */
-          if(state) lastPersistedJson = snapshot;
+          if(state) lastPersistedJson = entry.snapshot;
         }
       });
     });
   });
   persistChain = job.catch(function(){});
-  return job.then(function(){
-    persistPending--;
-    /* المزامنة بعد الحفظ المحلي الناجح، وفشلها ما يعطّلش الحفظ */
-    if(typeof syncOnPersist === "function"){
-      try{ syncOnPersist(); }catch(e){}
-    }
-    if(lockPending && persistPending <= 0 && !importing) lockApp();
+  job.then(function(){
+    entry.waiters.forEach(function(w){ w.res(); });
   }, function(err){
-    persistPending--;
-    if(lockPending && persistPending <= 0 && !importing) lockApp();
-    throw err;
+    entry.waiters.forEach(function(w){ w.rej(err); });
   });
+  return wrap(job);
 }
 /* rollback معاملاتي ثلاثي: base آخر محفوظ، txn لقطة الحفظ الفاشل،
    current الحالة دلوقتي. اللي اتغيّر في txn ولسه زي ما هو بيترجع،
@@ -673,11 +706,19 @@ function rollbackFailedSave(base, txn, current){
   return merge(base, txn, current);
 }
 function saveAndRender(msg){
-  /* تطبيع قبل الحفظ: عميل جديد أو سجل جاي من مزامنة/نسخة قديمة
-     من غير كلمة مرور متابعة كان بيتحفظ من غيرها، فتبان فاضية في
-     تفاصيله بعد أي حفظ (إضافة اشتراك مثلاً). التطبيع هنا بيولّد
-     الناقصة وبيحفظها مع نفس الحفظ، والموجودة ما بتتغيرش */
-  if(state) normalizeState();
+  /* فحص موجّه قبل الحفظ لسبب التطبيع هنا أصلاً: عميل من غير
+     كلمة مرور متابعة صالحة كان بيتحفظ من غيرها فتبان فاضية
+     في تفاصيله بعد أي حفظ (إضافة اشتراك مثلاً). الفحص بيولّد
+     الناقصة بنفس البديل الثابت وبيحفظها مع نفس الحفظ،
+     والموجودة ما بتتغيرش. التطبيع الكامل (قص النصوص وإصلاح
+     المعرّفات وزرع الباقات وتوفيق الفترات وسقوف السجلات)
+     مكانه فتح التطبيق والاستيراد وتطبيق المزامنة بس، لأن
+     البيانات اللي بتوصل للحفظ من جوه التطبيق سليمة الشكل
+     أصلاً (النماذج بتتحقق، والعميل الجديد كلمته بتتولد وقت
+     إنشائه، والمنصة الجديدة باقاتها بتتزرع وقت إنشائها)،
+     وتكراره مع كل حفظ كان بيكلّف مئات المللي ثانية مع
+     بيانات كبيرة من غير ما يغيّر حاجة */
+  if(state) ensureCustomerPortalPasswords();
   var snapshotAtSave = null;
   try{ snapshotAtSave = state ? JSON.stringify(state) : null; }
   catch(e){
@@ -800,12 +841,28 @@ function planDurKey(pn){
   return (pn && pn.durUnit === "days" ? "days" : "months") + ":" +
     num(pn && pn.durValue);
 }
+/* سقف أختام المزامنة/الباقات: ختم مستقبلي عبثي من استيراد
+   أو ساعة جهاز غلط كان بيكسب الدمج وحمل الأسعار للأبد،
+   والتعديل المحلي بعده يتختم فوقه فيفضل المستقبل يكسب.
+   السقف دلوقتي (بالساعة المصححة لو معروفة) + 5 دقايق هامش،
+   زي سجلات القرارات بالظبط */
+function cappedStamp(v){
+  var n = num(v);
+  if(!isFinite(n) || !(n > 0)) return 0;
+  var limit = (typeof syncNowMs === "function"
+    ? syncNowMs() : Date.now()) + 5 * 60 * 1000;
+  /* أبعد من يوم لقدام مش ساعة جهاز غلط، ده ختم عبثي:
+     ما يبقاش دليل تصفير مقصود ولا يكسب دمجاً، فيرجع صفر
+     بدل ما يتقص لدلوقتي ويكسب مرة برضه */
+  if(n > limit + 24 * 60 * 60 * 1000) return 0;
+  return Math.min(n, limit);
+}
 function planDeletedAfter(platform, pn){
   var del = platform && platform.deletedPlans;
   if(!del || typeof del !== "object" || Array.isArray(del)) return false;
-  var pu = num(pn && pn._pu);
-  return num(del[pn && pn.id]) > pu ||
-    num(del["dur:" + planDurKey(pn)]) > pu;
+  var pu = cappedStamp(pn && pn._pu);
+  return cappedStamp(del[pn && pn.id]) > pu ||
+    cappedStamp(del["dur:" + planDurKey(pn)]) > pu;
 }
 /* أسعار الباقات ما تضيعش أبداً: منصة مكررة بنفس الاسم
    (بذرة جاهزة من نسخة/جهاز تاني بمعرّفات مختلفة) باقاتها
@@ -870,28 +927,52 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
         });
         if(sameId){
           if(!(num(sameId.price) > 0) &&
-             !(num(sameId._pu) > num(sp._pu))){
+             !(cappedStamp(sameId._pu) > cappedStamp(sp._pu))){
             sameId.price = num(sp.price);
-            if(num(sp._pu) > num(sameId._pu)) sameId._pu = num(sp._pu);
+            if(cappedStamp(sp._pu) > cappedStamp(sameId._pu))
+              sameId._pu = cappedStamp(sp._pu);
             changed = true;
           }
           return;
         }
         if(sameDurPriced) return;
         if(sameDurZero){
-          if(num(sameDurZero._pu) > num(sp._pu)) return;
+          if(cappedStamp(sameDurZero._pu) > cappedStamp(sp._pu))
+            return;
           sameDurZero.price = num(sp.price);
-          if(num(sp._pu) > num(sameDurZero._pu))
-            sameDurZero._pu = num(sp._pu);
+          if(cappedStamp(sp._pu) > cappedStamp(sameDurZero._pu))
+            sameDurZero._pu = cappedStamp(sp._pu);
           changed = true;
           return;
         }
-        var copy = { id:uid(), name:sp.name || "باقة",
+        /* معرّف حتمي من المنصة الهدف والباقة المصدر: نفس
+           الحمل على جهازين أو إعادة دمج نتيجتين متوازيتين
+           كان بيولّد uid عشوائياً كل مرة فتتكرر الباقة
+           المسعّرة بنفس المدة بمعرّفين. بنفس المعرّف
+           الحمل التاني يلاقيها sameId وما يكررهاش، وشاهد
+           حذفها (deletedPlans بنفس المعرّف) يمنع رجوعها */
+        var carrySeed = String(target.id || "") + "|" +
+          String(sp.id || "") + "|" + planDurKey(sp);
+        var carryH1 = 5381, carryH2 = 52711;
+        for(var carryI = 0; carryI < carrySeed.length; carryI++){
+          var carryCh = carrySeed.charCodeAt(carryI);
+          carryH1 = ((carryH1 << 5) - carryH1 + carryCh) | 0;
+          carryH2 = ((carryH2 << 5) + carryH2 ^ carryCh) | 0;
+        }
+        var carryId = "carry-" + (carryH2 >>> 0).toString(16) +
+          "-" + (carryH1 >>> 0).toString(16) + "-" +
+          carrySeed.length;
+        var carryDel = target.deletedPlans;
+        if(carryDel && typeof carryDel === "object" &&
+           !Array.isArray(carryDel) &&
+           cappedStamp(carryDel[carryId]) > cappedStamp(sp._pu))
+          return;
+        var copy = { id:carryId, name:sp.name || "باقة",
           durValue:num(sp.durValue) || 1,
           durUnit:sp.durUnit === "days" ? "days" : "months",
           price:num(sp.price), cost:num(sp.cost),
           seats:sp.seats == null ? null : sp.seats };
-        if(num(sp._pu) > 0) copy._pu = num(sp._pu);
+        if(cappedStamp(sp._pu) > 0) copy._pu = cappedStamp(sp._pu);
         target.plans.push(copy);
         changed = true;
       });
@@ -958,7 +1039,67 @@ function cleanCountryCode(raw){
   if(!d || d.charAt(0) === "0" || d.length > 4) return "20";
   return d;
 }
+/* كلمة مرور متابعة العميل (10-64 حرف، والمسافات جواها
+   مسموحة): الصلاحية على الصورة بعد قص الطرفين زي دخول
+   العميل، فمسافات فقط أو قصير بعد القص يتولد له بديل بدل
+   ما يتنشر باسورد فاضي. البديل ثابت 10 حروف (كبير وصغير
+   ورقم، من غير ملخبطه) من بذرة داخلية فيها معرّف العميل
+   غير المنشور: كلمة ناقصة/تالفة وصلت بالمزامنة لجهازين
+   البديل لازم يبقى نفسه على الجهازين، وإلا كل جهاز يولّد
+   واحدة عشوائية مختلفة والمنشور يتبدل بينهم وكلمة مرور
+   العميل تبطل وترجع. عميل جديد بيتعمل على جهاز واحد كلمة
+   مروره العشوائية زي ما هي من portalNewPassword.
+   المساعدات دي بره normalizeState عشان فحص الحفظ الموجّه
+   يستخدم نفس القاعدة ونفس البديل بالظبط */
+function _portalPwValidForRepair(v){
+  if(typeof v !== "string") return false;
+  var n = Array.from(v.trim()).length;
+  return n >= 10 && n <= 64;
+}
+function _portalPwHashForRepair(text){
+  var sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ",
+              "abcdefghjkmnpqrstuvwxyz", "23456789"];
+  var all = sets.join(""), out = [], h = 2166136261;
+  function next(){
+    h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+    return h >>> 0;
+  }
+  for(var i = 0; i < text.length; i++){
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  out.push(sets[0][next() % sets[0].length],
+           sets[1][next() % sets[1].length],
+           sets[2][next() % sets[2].length]);
+  while(out.length < 10) out.push(all[next() % all.length]);
+  for(var j = out.length - 1; j > 0; j--){
+    var k = next() % (j + 1), t = out[j];
+    out[j] = out[k]; out[k] = t;
+  }
+  return out.join("");
+}
+function _deterministicPortalPassword(c){
+  return _portalPwHashForRepair(
+    "socialdeals-portal-code6-repair-v1|" +
+    c.id + "|" + phoneDigitsOnly(c.phone) + "|0");
+}
+/* فحص الحفظ الموجّه: لف على العملاء بس، الناقصة/غير الصالحة
+   تتولد لها نفس البديلة الثابتة بتاعة التطبيع الكامل، وحقول
+   الكود السري القديمة تتمسح زي التطبيع بالظبط */
+function ensureCustomerPortalPasswords(){
+  if(!state || !Array.isArray(state.customers)) return;
+  state.customers.forEach(function(c){
+    if(!c || typeof c !== "object" || Array.isArray(c)) return;
+    if(!c.id) c.id = uid();
+    if(!_portalPwValidForRepair(c.portalPassword))
+      c.portalPassword = _deterministicPortalPassword(c);
+    delete c.portalCode;
+    delete c.portalLegacyCode;
+    delete c.portalCodeMigratedAt;
+  });
+}
 function normalizeState(){
+  bumpDataVersion();
   if(!state || typeof state !== "object" || Array.isArray(state)) state = {};
   if(!state.settings || typeof state.settings !== "object" || Array.isArray(state.settings))
     state.settings = {};
@@ -1002,7 +1143,9 @@ function normalizeState(){
      الكاملة عشان الإيموجي ما يتقطعش نصين، والسقوف أوسع من
      أي إدخال حقيقي فما بتقطعش بيانات شرعية */
   function cap(v, n){
-    var s = str(v);
+    /* عوازل اتجاه خبيثة في اسم مستورد/متزامن ما تعكسش
+       النص في الشاشة ولا في رسالة واتساب ولا التقويم */
+    var s = str(v).replace(/[\u202A-\u202E\u206A-\u206F]/g, "");
     return s.length > n ? Array.from(s).slice(0, n).join("") : s;
   }
   /* سقف مبلغ زي النشر: 1e308 من استيراد جمعُه Infinity
@@ -1075,6 +1218,15 @@ function normalizeState(){
     return (h2 >>> 0).toString(16) + "-" + (h1 >>> 0).toString(16) +
       "-" + text.length;
   }
+  /* معرّف أطول من سقف النصوص الغريبة: تقصيره ببصمة حتمية
+     من النص الكامل، فمعرّفان بيختلفوا في آخر حرف ما
+     يتصادموش بعد القص، وحقل ربط شايل نفس المعرّف الطويل
+     بيتحول لنفس القيمة فالرابط يفضل سليم */
+  function longIdCap(v){
+    var t = String(v);
+    return t.length > 5000
+      ? t.slice(0, 100) + "-" + idHash(t) : t;
+  }
   function repairIds(list){
     var rawIds = Object.create(null),
       dupGroups = Object.create(null), keepers = [];
@@ -1132,7 +1284,7 @@ function normalizeState(){
          دمج المزامنة على مستوى الباقة، فتصفير/تعديل مقصود
          أحدث يكسب، ونسخة قديمة بصفر ما تمسحش سعر. الغائب
          يفضل غائب عشان الترقية ما تختمش كل المنصات مرة واحدة */
-      if(num(pl._pu) > 0) pl._pu = num(pl._pu);
+      if(cappedStamp(pl._pu) > 0) pl._pu = cappedStamp(pl._pu);
       else delete pl._pu;
       return pl;
     });
@@ -1142,7 +1294,7 @@ function normalizeState(){
        !Array.isArray(p.deletedPlans)){
       var cleanDel = {};
       Object.keys(p.deletedPlans).forEach(function(k){
-        var ts = num(p.deletedPlans[k]);
+        var ts = cappedStamp(p.deletedPlans[k]);
         if(ts > 0 && k.length <= 500) cleanDel[k] = ts;
       });
       var delKeys = Object.keys(cleanDel);
@@ -1170,56 +1322,16 @@ function normalizeState(){
   if(typeof st.portalUrl !== "string" || st.portalUrl.length > 2000 ||
      !/^https:\/\//.test(st.portalUrl))
     st.portalUrl = "https://ahmedmohros1-del.github.io/submanager/portal.html";
-  /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه
-     (10-64 حرف، والمسافات جواها مسموحة). */
-  function portalPasswordValid(v){
-    /* على الصورة بعد قص الطرفين زي دخول العميل: مسافات
-       فقط أو قصير بعد القص يتولد له بديل بدل ما يتنشر
-       باسورد فاضي */
-    if(typeof v !== "string") return false;
-    var n = Array.from(v.trim()).length;
-    return n >= 10 && n <= 64;
-  }
-  function portalPasswordHash(text){
-    /* بديل ثابت 10 حروف (كبير وصغير ورقم، من غير ملخبطه)
-       من بذرة داخلية فيها معرّف العميل غير المنشور */
-    var sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ",
-                "abcdefghjkmnpqrstuvwxyz", "23456789"];
-    var all = sets.join(""), out = [], h = 2166136261;
-    function next(){
-      h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
-      return h >>> 0;
-    }
-    for(var i = 0; i < text.length; i++){
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    out.push(sets[0][next() % sets[0].length],
-             sets[1][next() % sets[1].length],
-             sets[2][next() % sets[2].length]);
-    while(out.length < 10) out.push(all[next() % all.length]);
-    for(var j = out.length - 1; j > 0; j--){
-      var k = next() % (j + 1), t = out[j];
-      out[j] = out[k]; out[k] = t;
-    }
-    return out.join("");
-  }
-  /* كلمة مرور ناقصة/تالفة وصلت بالمزامنة لجهازين: البديل لازم
-     يبقى نفسه على الجهازين، وإلا كل جهاز يولّد واحدة عشوائية
-     مختلفة والمنشور يتبدل بينهم وكلمة مرور العميل تبطل وترجع.
-     التوليد ثابت من معرّف العميل ورقمه (المعرّف مش منشور)،
-     وعميل جديد بيتعمل على جهاز واحد كلمة مروره العشوائية زي
-     ما هي من portalNewPassword */
-  function deterministicPortalPassword(c){
-    return portalPasswordHash("socialdeals-portal-code6-repair-v1|" +
-      c.id + "|" + phoneDigitsOnly(c.phone) + "|0");
-  }
+  /* دخول العميل برقمه وكلمة مروره معاً، وكلمة المرور خاصة بيه:
+     صلاحيتها وبديلها الثابت في _portalPwValidForRepair
+     و_deterministicPortalPassword بره، نفس اللي فحص الحفظ
+     الموجّه بيستخدمهم */
   state.customers = repairIds(objs(state.customers)).map(function(c){
     c.name = cap(c.name, 200).trim() || "عميل";
     c.phone = cap(c.phone, 32); c.notes = cap(c.notes, 1000);
-    if(!portalPasswordValid(c.portalPassword)){
+    if(!_portalPwValidForRepair(c.portalPassword)){
       /* الناقصة أو الأقصر من 10 تتولد لها بديلة 10 حروف */
-      c.portalPassword = deterministicPortalPassword(c);
+      c.portalPassword = _deterministicPortalPassword(c);
     }
     /* حقول الكود السري القديمة تتمسح من البيانات خالص دايماً.
        تصادم نفس الرقم الدولي ونفس كلمة المرور بين عميلين ما
@@ -1329,8 +1441,14 @@ function normalizeState(){
             continue;
           var pDate = validDateValue(pp.date);
           var pAmt = nonNeg(pp.amount);
-          if(pDate && pAmt > 0)
-            payOut.push({ date:pDate, amount:pAmt });
+          if(pDate && pAmt > 0){
+            var payRow = { date:pDate, amount:pAmt };
+            /* معرّف الدفعة يفضل محفوظ: دمج جهازين بيفرّق بيه
+               بين دفعتين متزامنتين ونفس الدفعة المتزامنة */
+            if(pp.id != null && String(pp.id) !== "")
+              payRow.id = String(pp.id).slice(0, 100);
+            payOut.push(payRow);
+          }
         }
         /* سجل قبض أكبر من مدفوع فترته (استيراد/بيانات قديمة):
            يتقص عند المدفوع زي سجل دفعات البيع، وإلا «مين دفع»
@@ -1340,7 +1458,11 @@ function normalizeState(){
           if(payLeft <= 0) return;
           var amt = Math.min(pp.amount, payLeft);
           payLeft -= amt;
-          if(amt > 0) payCapped.push({ date:pp.date, amount:amt });
+          if(amt > 0){
+            var cappedRow = { date:pp.date, amount:amt };
+            if(pp.id) cappedRow.id = pp.id;
+            payCapped.push(cappedRow);
+          }
         });
         h.payLog = payCapped;
       } else delete h.payLog;
@@ -1538,7 +1660,7 @@ function normalizeState(){
       status:r.status === "pwno" ? "pwno" : "pw",
       decidedAt:isFinite(at) && at > 0
         ? Math.min(at, logNow) : 0,
-      requestedAt:num(r.requestedAt) > 0 ? num(r.requestedAt) : 0 };
+      requestedAt:cappedStamp(r.requestedAt) };
     capStamp(row, r);
     row._ord = ord;
     var prev = pwNoticeById[id];
@@ -1589,8 +1711,9 @@ function normalizeState(){
   state.templates = repairIds(objs(state.templates)).map(function(t){
     Object.keys(t).forEach(function(k){
       if(typeof t[k] === "string" && t[k].length > 5000)
-        t[k] = Array.from(cleanLoneSurrogates(t[k]))
-          .slice(0, 5000).join("");
+        t[k] = k === "id" ? longIdCap(t[k])
+          : Array.from(cleanLoneSurrogates(t[k]))
+            .slice(0, 5000).join("");
     });
     return t;
   });
@@ -1612,6 +1735,10 @@ function normalizeState(){
     Object.keys(rec).forEach(function(k){
       if(k === "plans" || k === "history" ||
          k === "deletedPlans") return;
+      /* سجل قبض الفترة حقل معروف بسقوفه (أحدث 2000 دفعة
+         ومتقيد بمدفوع الفترة فوق): حذفه ككائن ضخم كان
+         بيضيّع تواريخ القبض الفعلية بصمت */
+      if(k === "payLog") return;
       /* كلمة مرور المالك/المزامنة ما تتقصش أبداً: قصّها
          عند 5000 كان بيفصل المزامنة عن كلمة الدخول بصمت.
          طولها بيتحكم فيه وقت الإنشاء/التغيير بس */
@@ -1619,8 +1746,10 @@ function normalizeState(){
       if(exempt && exempt[k]) return;
       var v = rec[k];
       if(typeof v === "string" && v.length > 5000)
-        rec[k] = Array.from(cleanLoneSurrogates(v))
-          .slice(0, 5000).join("");
+        rec[k] = (k === "id" || k === "sid" || /Id$/.test(k))
+          ? longIdCap(v)
+          : Array.from(cleanLoneSurrogates(v))
+            .slice(0, 5000).join("");
       else if(v && typeof v === "object"){
         var len = 0;
         try{ len = JSON.stringify(v).length; }catch(e){ len = 0; }
@@ -1637,6 +1766,58 @@ function normalizeState(){
     sales:1, salePayLog:1, templates:1, renewalLog:1,
     pwNoticeLog:1, orphanRenewals:1, _sync:1 });
   capUnknown(st);
+  /* أختام السجلات الرئيسية وبيانات المزامنة: نفس سقف
+     سجلات القرارات، فختم مستقبلي عبثي ما يكسبش الدمج
+     ولا سباق باسورد العميل ولا حمل الأسعار للأبد، و_by
+     بسقف 80 حرف زي capStamp */
+  function capRecordStamps(rec){
+    if(!rec || typeof rec !== "object") return;
+    if(rec._u != null){
+      var u = cappedStamp(rec._u);
+      if(u > 0) rec._u = u; else delete rec._u;
+    }
+    if(rec._by != null) rec._by = cap(rec._by, 80);
+    if(rec.portalPasswordU != null){
+      var pu2 = cappedStamp(rec.portalPasswordU);
+      if(pu2 > 0) rec.portalPasswordU = pu2;
+      else delete rec.portalPasswordU;
+    }
+    if(rec._fu && typeof rec._fu === "object" &&
+       !Array.isArray(rec._fu))
+      Object.keys(rec._fu).forEach(function(k){
+        rec._fu[k] = cappedStamp(rec._fu[k]);
+      });
+  }
+  [state.platforms, state.customers, state.accounts,
+   state.subscriptions, state.expenses, state.sales,
+   state.salePayLog, state.templates].forEach(function(list){
+    (list || []).forEach(capRecordStamps);
+  });
+  if(state._sync && typeof state._sync === "object" &&
+     !Array.isArray(state._sync)){
+    var syncMeta = state._sync;
+    ["settingsU", "pendingSettingsU"].forEach(function(k){
+      if(syncMeta[k] != null) syncMeta[k] = cappedStamp(syncMeta[k]);
+    });
+    if(syncMeta.settingsFU && typeof syncMeta.settingsFU ===
+       "object" && !Array.isArray(syncMeta.settingsFU))
+      Object.keys(syncMeta.settingsFU).forEach(function(k){
+        syncMeta.settingsFU[k] = cappedStamp(syncMeta.settingsFU[k]);
+      });
+    ["tomb", "baseU", "pendingU"].forEach(function(mapName){
+      var byColl = syncMeta[mapName];
+      if(!byColl || typeof byColl !== "object" ||
+         Array.isArray(byColl)) return;
+      Object.keys(byColl).forEach(function(c){
+        var inner = byColl[c];
+        if(!inner || typeof inner !== "object" ||
+           Array.isArray(inner)) return;
+        Object.keys(inner).forEach(function(id){
+          inner[id] = cappedStamp(inner[id]);
+        });
+      });
+    });
+  }
   [state.platforms, state.customers, state.accounts,
    state.subscriptions, state.expenses, state.sales,
    state.salePayLog, state.templates].forEach(function(list){
@@ -2506,6 +2687,8 @@ function lockApp(){
     financeViewTotals = null;
     if(typeof financeViewPeriod !== "undefined") financeViewPeriod = "";
   }
+  if(typeof _financeTotalsCache !== "undefined")
+    _financeTotalsCache = null;
   if(typeof portalDocIdCache !== "undefined") portalDocIdCache = {};
   if(typeof portalDocIdClearQueue === "function")
     portalDocIdClearQueue();
@@ -2540,6 +2723,20 @@ function lockApp(){
     portalS.lastCheckAt = 0;
     portalS.lastIdValidateAt = 0;
     portalS.rerun = false;
+    /* كاش مستندات العملاء مفاتيحه رقم|باسورد وقيمه مستند
+       العميل كامل: يتمسح مع القفل زي باقي الكاشات */
+    portalS.docCache = {};
+  }
+  /* كاشات تطبيع فيها أسماء العملاء والمنصات كمفاتيح */
+  if(typeof _custNormCache !== "undefined"){
+    _custNormCache = Object.create(null);
+    if(typeof _custNormCacheSize !== "undefined")
+      _custNormCacheSize = 0;
+  }
+  if(typeof _platNormCache !== "undefined"){
+    _platNormCache = Object.create(null);
+    if(typeof _platNormCacheSize !== "undefined")
+      _platNormCacheSize = 0;
   }
   if(typeof resetListShowAll === "function") resetListShowAll();
   /* حالة فتح الكروت/الإجراءات واستيراد معلّق: تتمسح مع القفل،
@@ -2649,13 +2846,79 @@ function syncModalLock(){
   try{ document.body.classList.toggle("modal-open",
     !!$("#modalRoot").innerHTML); }catch(e){}
 }
+/* مسودة النافذة في sessionStorage (من غير كلمات سر): قتل
+   العملية والنافذة مفتوحة ما يضيّعش المكتوب، والقفل
+   المقصود بيمسحها في closeModal. التجميع والتخزين مؤجلين
+   300 مللي ثانية بعد آخر حرف بدل كل حرف (خانة ملاحظة كبيرة
+   كانت بتتجمع وتتخزن كاملة مع كل ضغطة)، والحفظ الأخير
+   بيحصل فوراً قبل تبديل النافذة أو قفلها للي تحتها أو
+   الرجوع أو إخفاء التطبيق/قتل الصفحة، فالإغلاق السريع ما
+   يضيّعش آخر حروف اتكتبت */
+var _modalDraftTimer = null, _modalDraftPending = null;
+var _modalCurrentTitle = null;
+function _modalDraftCollect(title){
+  var root = $("#modalRoot");
+  if(!root) return;
+  try{
+    var fields = {};
+    root.querySelectorAll("input[id],select[id],textarea[id]")
+      .forEach(function(el){
+        if(el.type !== "hidden" && !/pw|password/i.test(el.id))
+          fields[el.id] = el.value;
+      });
+    sessionStorage.setItem("sdModalDraft",
+      JSON.stringify({ title:title, fields:fields }));
+  }catch(e){}
+}
+function _modalDraftFlush(){
+  if(_modalDraftTimer){
+    clearTimeout(_modalDraftTimer); _modalDraftTimer = null;
+  }
+  if(!_modalDraftPending) return;
+  var pending = _modalDraftPending;
+  _modalDraftPending = null;
+  var root = $("#modalRoot");
+  /* النافذة اللي اتكتب فيها لسه هي المعروضة بس: لو اتبدلت
+     أو اتقفلت قصداً فمسودتها اتحفظت أو اتمسحت قبل التبديل،
+     وتجميع خانات نافذة تانية تحت عنوانها غلط */
+  if(root && root.firstChild === pending.node)
+    _modalDraftCollect(pending.title);
+}
+function _modalDraftCancel(){
+  if(_modalDraftTimer){
+    clearTimeout(_modalDraftTimer); _modalDraftTimer = null;
+  }
+  _modalDraftPending = null;
+}
+function _modalDraftSchedule(title){
+  var root = $("#modalRoot");
+  _modalDraftPending = { title:title,
+    node: root ? root.firstChild : null };
+  if(_modalDraftTimer) clearTimeout(_modalDraftTimer);
+  _modalDraftTimer = setTimeout(_modalDraftFlush, 300);
+}
+function _bindModalDraftInput(root, title){
+  root.oninput = function(){ _modalDraftSchedule(title); };
+}
+window.addEventListener("pagehide", _modalDraftFlush);
+document.addEventListener("visibilitychange", function(){
+  if(document.hidden) _modalDraftFlush();
+});
 function modalRestoreTop(){
   var top = modalStack.pop();
   if(!top) return false;
+  /* مسودة النافذة اللي فوق تتحفظ قبل ما تتشال من الشاشة */
+  _modalDraftFlush();
   var root = $("#modalRoot");
   root.innerHTML = "";
   if(top.node) root.appendChild(top.node);
   confirmCallback = top.cb || null;
+  /* الكتابة في النافذة اللي رجعت تتسجل مسودتها بعنوانها هي،
+     مش بعنوان النافذة اللي كانت فوقها */
+  _modalCurrentTitle = top.title != null ? top.title : null;
+  if(_modalCurrentTitle != null)
+    _bindModalDraftInput(root, _modalCurrentTitle);
+  else root.oninput = null;
   syncModalLock();
   var items = modalFocusables();
   if(items.length){ try{ items[0].focus(); }catch(e){} }
@@ -2666,6 +2929,9 @@ function modalRestoreTop(){
    تقفل نافذة اتفتحت بعدها أو تسيب ضغطة رجوع ميتة */
 var modalPopPending = false;
 window.addEventListener("popstate", function(ev){
+  /* الرجوع بيقفل النافذة: آخر حروف اتكتبت تتخزن مسودة قبل
+     ما تتشال، زي ما كانت بتتخزن مع كل حرف */
+  _modalDraftFlush();
   if(modalPopPending){
     modalPopPending = false;
     /* نافذة جديدة اتفتحت بعد القفل اليدوي وقبل وصول
@@ -2701,12 +2967,17 @@ window.addEventListener("popstate", function(ev){
 function openModal(title, bodyHtml, replace){
   var root = $("#modalRoot");
   if(!root.innerHTML) modalOpener = document.activeElement;
+  /* مسودة النافذة الحالية تتحفظ قبل ما خاناتها تتشال أو
+     تتغطى بنافذة فوقها، فآخر حروف ما تضيعش مع التأجيل */
+  _modalDraftFlush();
   if(root.innerHTML && !replace){
     /* اللي تحت تفضل زي ما هي بخاناتها المكتوبة، والرجوع
        يرجّعها. replace لإعادة فتح نفس النافذة (عرض الكل) */
-    modalStack.push({ node:root.firstChild, cb:confirmCallback });
+    modalStack.push({ node:root.firstChild, cb:confirmCallback,
+      title:_modalCurrentTitle });
     confirmCallback = null;
   }
+  _modalCurrentTitle = title;
   if(!root.innerHTML && !modalHistOpen &&
      !modalPopPending){
     try{ history.pushState({ sdModal:1 }, ""); modalHistOpen = true; }
@@ -2719,9 +2990,8 @@ function openModal(title, bodyHtml, replace){
       bodyHtml +
     "</div></div>";
   syncModalLock();
-  /* مسودة النافذة في sessionStorage (من غير كلمات سر):
-     قتل العملية والنافذة مفتوحة ما يضيّعش المكتوب،
-     والقفل المقصود بيمسحها في closeModal */
+  /* استرجاع المسودة المحفوظة لنفس العنوان، والكتابة بعدها
+     بتتأجل مسودتها 300 مللي ثانية (_modalDraftSchedule) */
   try{
     var draft = JSON.parse(sessionStorage.getItem("sdModalDraft") || "null");
     if(draft && draft.title === title && draft.fields){
@@ -2731,18 +3001,7 @@ function openModal(title, bodyHtml, replace){
            !/pw|password/i.test(id)) el.value = draft.fields[id];
       });
     }
-    root.oninput = function(){
-      try{
-        var fields = {};
-        root.querySelectorAll("input[id],select[id],textarea[id]")
-          .forEach(function(el){
-            if(el.type !== "hidden" && !/pw|password/i.test(el.id))
-              fields[el.id] = el.value;
-          });
-        sessionStorage.setItem("sdModalDraft",
-          JSON.stringify({ title:title, fields:fields }));
-      }catch(e){}
-    };
+    _bindModalDraftInput(root, title);
   }catch(e){}
   var first = $(".modal input, .modal select, .modal textarea");
   if(first && window.innerWidth > 640) first.focus();
@@ -2758,6 +3017,9 @@ function closeModal(all){
      الكل (حفظ/تنقل/قفل التطبيق) */
   if(!all && modalStack.length){ modalRestoreTop(); return; }
   modalStack = [];
+  /* قفل مقصود: المسودة تتمسح والمؤجل ما يرجّعهاش بعد القفل */
+  _modalDraftCancel();
+  _modalCurrentTitle = null;
   try{ sessionStorage.removeItem("sdModalDraft"); }catch(e){}
   $("#modalRoot").innerHTML = ""; confirmCallback = null;
   syncModalLock(); modalRestoreFocus();
@@ -2924,6 +3186,10 @@ function waRenewLink(customer, sub){
     (owed > 0 ? "\nوعليك باقي من قبل: " + money(owed) : "") +
     (credit > 0
       ? "\nوعندك رصيد دفع زيادة: " + money(credit) : "");
+  /* عوازل اتجاه خبيثة في اسم منصة (استيراد/مزامنة) ما
+     تعكسش نص الرسالة عند العميل؛ عزل التاريخ المقصود
+     \u2066..\u2069 يفضل زي ما هو */
+  text = text.replace(/[\u202A-\u202E\u206A-\u206F]/g, "");
   return "https://wa.me/" + n + "?text=" + encUri(text);
 }
 
@@ -2944,14 +3210,17 @@ function calendarDetails(a, usedOverride){
 function compactDate(s){ return String(s||"").replace(/-/g,""); }
 function googleCalendarUrl(a, usedOverride){
   return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
-    "&text=" + encUri(calendarTitle(a)) +
+    "&text=" + encUri(calendarTitle(a)
+      .replace(/[\u202A-\u202E\u206A-\u206F]/g, "")) +
     "&dates=" + compactDate(a.end) + "/" + compactDate(addDays(a.end,1)) +
-    "&details=" + encUri(calendarDetails(a, usedOverride));
+    "&details=" + encUri(calendarDetails(a, usedOverride)
+      .replace(/[\u202A-\u202E\u206A-\u206F]/g, ""));
 }
 function icsEscape(text){
   /* حروف تحكم خام في ملف ICS ممكن تخلي الاستيراد يرفضه كله */
   return cleanLoneSurrogates(text)
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"")
+    .replace(/[\u202A-\u202E\u206A-\u206F]/g,"")
     .replace(/\\/g,"\\\\")
     .replace(/\r\n|\r|\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,");
 }

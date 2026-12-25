@@ -15,6 +15,7 @@
    عشان العميل يجدّد من تطبيقه وأحمد يأكد الدفع من هنا. */
 "use strict";
 
+var portalToggleBusy = false;
 var portalS = { lastFingerprint:"", statusText:"", busy:false, rerun:false,
   lastCustomerCount:0, lastCheckAt:0, docIdsDirty:false,
   retryTimer:null, failRetries:0, lastIdValidateAt:0,
@@ -46,8 +47,17 @@ function portalNewPassword(){
   }
   var out = [pick(sets[0]), pick(sets[1]), pick(sets[2])];
   while(out.length < 10) out.push(pick(all));
+  function randBelow(n){
+    var limit = 256 - (256 % n), b = new Uint8Array(1);
+    do{
+      if(window.crypto && crypto.getRandomValues)
+        crypto.getRandomValues(b);
+      else b[0] = Math.floor(Math.random() * 256);
+    }while(b[0] >= limit);
+    return b[0] % n;
+  }
   for(var i = out.length - 1; i > 0; i--){
-    var j = all.indexOf(pick(all)) % (i + 1), t = out[i];
+    var j = randBelow(i + 1), t = out[i];
     out[i] = out[j]; out[j] = t;
   }
   return out.join("");
@@ -803,6 +813,9 @@ function portalCustomerData(c, subsList, platById, planNameByKey,
 function portalDesiredDocs(){
   if(!portalEnabled()){
     portalS.lastCustomerCount = 0;
+    /* المتابعة موقوفة: كاش المستندات ما يفضلش بمفاتيح
+       رقم|باسورد وبيانات العملاء */
+    portalS.docCache = {};
     return Promise.resolve({});
   }
   var jobs = [], entries = [], byKey = Object.create(null);
@@ -962,12 +975,46 @@ function portalDesiredDocs(){
         return copy;
       });
   });
+  /* كاش مستند لكل عميل ببصمة مدخلاته: تعديل عميل واحد ما
+     يعيدش بناء مستندات الكل. البصمة من كل ما المستند
+     بيتبني منه (العميل واشتراكاته ومنصاتها وباقي بيعه
+     وإشعاراته وطرق الدفع والعملة والنهاردة)، وأي نقص
+     فيها كان خطراً فالمجموعات كاملة. المستند المعاد
+     استعماله ما بيتمسش بعد بنائه */
+  if(!portalS.docCache) portalS.docCache = {};
+  if(Object.keys(portalS.docCache).length >
+     publishable.length * 2 + 20) portalS.docCache = {};
+  var docCachePay = portalPaySettings();
+  var docCacheToday = typeof todayStr === "function"
+    ? todayStr() : "";
   function buildJobs(){
     publishable.forEach(function(e){
-      var data = portalCustomerData(e.c,
-        subsByCustomer[e.c.id] || [], platById, planNameByKey,
-        salesBalanceByCustomer[e.c.id] || 0,
-        noticesByCustomer[e.c.id] || []);
+      var subs = subsByCustomer[e.c.id] || [];
+      var notices = noticesByCustomer[e.c.id] || [];
+      var salesBal = salesBalanceByCustomer[e.c.id] || 0;
+      var fp = "";
+      try{
+        fp = syncHash(JSON.stringify({
+          c:e.c, subs:subs,
+          plats:subs.map(function(x){
+            return platById[x.platformId] || null; }),
+          salesBal:salesBal, notices:notices,
+          pay:docCachePay, today:docCacheToday,
+          currency:(state.settings &&
+            state.settings.currency) || "",
+          countryCode:(state.settings &&
+            state.settings.countryCode) || ""
+        }));
+      }catch(err){ fp = ""; }
+      var cached = fp ? portalS.docCache[e.key] : null;
+      var data;
+      if(cached && cached.fp === fp){
+        data = cached.data;
+      }else{
+        data = portalCustomerData(e.c, subs, platById,
+          planNameByKey, salesBal, notices);
+        if(fp) portalS.docCache[e.key] = { fp:fp, data:data };
+      }
       jobs.push(portalDocId(e.phone, e.password).then(function(id){
         return { id:id, data:data };
       }));
@@ -1018,6 +1065,23 @@ function portalFsDecode(v){
   }
   return null;
 }
+/* رد سرد 200 بجسم تالف (JSON ما اتفكش فjson فاضية، أو
+   علامة corrupt من syncFetch، أو documents مش مصفوفة)
+   مش قائمة فارغة: اعتباره فاضياً كان بيخفي طلبات التجديد
+   المعروضة، وبيعيد فحص تغييرات كلمة المرور كل 2.5 ثانية
+   من غير تهدئة، وبيخلي النشر يصالح على «مفيش منشور»
+   فيكتب commit بـexists:false على مستندات موجودة فعلاً.
+   غياب documents وحده شرعي في Firestore (مجموعة فارغة
+   بترجع {})، وغير كدا نرمي خطأ فتدخل تهدئة الفشل
+   القائمة والقائمة المعروضة تفضل زي ما هي */
+function portalListDocs(r, what){
+  if(!r || r.corrupt || !r.json ||
+     typeof r.json !== "object" || Array.isArray(r.json) ||
+     (r.json.documents !== undefined &&
+      !Array.isArray(r.json.documents)))
+    throw new Error(what + "-corrupt");
+  return r.json.documents || [];
+}
 function portalListRemote(password, meta){
   var docs = {};
   if(meta){ meta.updatedAt = {}; meta.docUpdateTime = {}; }
@@ -1031,7 +1095,7 @@ function portalListRemote(password, meta){
       (token ? "&pageToken=" + encodeURIComponent(token) : "");
     return syncApi(password, path, { method:"GET" }).then(function(r){
       if(!r.ok) throw new Error("portal-list-" + r.status);
-      ((r.json && r.json.documents) || []).forEach(function(d){
+      portalListDocs(r, "portal-list").forEach(function(d){
         var parts = String(d.name || "").split("/");
         var id = parts[parts.length - 1];
         var data = {}, f = d.fields || {};
@@ -1072,7 +1136,7 @@ function portalListRemoteMasked(password){
       (token ? "&pageToken=" + encodeURIComponent(token) : "");
     return syncApi(password, path, { method:"GET" }).then(function(r){
       if(!r.ok) throw new Error("portal-list-masked-" + r.status);
-      ((r.json && r.json.documents) || []).forEach(function(d){
+      portalListDocs(r, "portal-list-masked").forEach(function(d){
         var parts = String(d.name || "").split("/");
         var id = parts[parts.length - 1];
         var f = d.fields || {};
@@ -2219,7 +2283,7 @@ function portalProcessPwChanges(password){
     return syncApi(password, path, { method:"GET" })
       .then(function(r){
         if(!r || !r.ok) throw new Error("pwchanges-list");
-        docs = docs.concat((r.json && r.json.documents) || []);
+        docs = docs.concat(portalListDocs(r, "pwchanges-list"));
         var next = r.json && r.json.nextPageToken;
         if(!next) return docs;
         if(seenTokens[next] || pagesLeft <= 1){
@@ -2660,7 +2724,7 @@ function portalProcessRenewals(password){
     return syncApi(password, path, { method:"GET" })
       .then(function(r){
         if(!r || !r.ok) throw new Error("renewals-list");
-        docs = docs.concat((r.json && r.json.documents) || []);
+        docs = docs.concat(portalListDocs(r, "renewals-list"));
         var next = r.json && r.json.nextPageToken;
         if(!next) return docs;
         /* أكتر من 2000 طلب (20 صفحة) أو توكين مكرر:
@@ -2746,12 +2810,19 @@ function portalProcessRenewals(password){
          والسعر (النقدي والكامل) متطابق: طلب من غير
          معلومات دفع (نسخة قديمة/رصيد غطّى) أو بسعر مختلف
          (باقة أغلى نفس المدة) ممكن يكون دفعاً تاني حقيقياً،
-         فما يتمسحش صامتاً — يتعرض وأحمد يقرر */
-      var dup = payKey(entry) !== "||" && winners.some(function(w){
+         فما يتمسحش صامتاً — يتعرض وأحمد يقرر. استثناء
+         السعر النقدي صفر: مفيش دفع نقدي أصلاً فمفيش
+         معلومات دفع تتكتب، ورد ضائع وإعادة إرسال كانوا
+         بيطلعوا كارتين قابلين للتأكيد مرتين لنفس التجديد،
+         فتطابق الاشتراك والانتهاء المطلوب والمدة والسعر
+         الكامل (تحت) كفاية لاعتباره مكرراً */
+      var dup = (payKey(entry) !== "||" ||
+          num(entry.price) === 0) && winners.some(function(w){
         return w.sid === entry.sid &&
           (w.requestedEnd || "") === (entry.requestedEnd || "") &&
           w.months === entry.months &&
-          payKey(w) === payKey(entry) &&
+          (payKey(w) === payKey(entry) ||
+            num(entry.price) === 0) &&
           num(w.price) === num(entry.price) &&
           num(w.fullPrice) === num(entry.fullPrice);
       });
@@ -2999,7 +3070,12 @@ function portalRenewalHistoryHtml(){
   var custById = portalByIdMap(state.customers),
     subById = portalByIdMap(state.subscriptions),
     platNowBySid = Object.create(null);
+  var hasHistorySearch = !!(typeof renewSearch === "string" &&
+    renewSearch.trim());
   var approved = approvedAll.filter(function(r){
+    /* من غير بحث مفيش نص بحث يتبني لكل سجل: الفرز والقص
+       بس، وبناء extras لآلاف الموافقات كان بيبطأ كل رسم */
+    if(!hasHistorySearch) return true;
     var cust = portalMapById(custById, r.customerId);
     var sub = portalMapById(subById, r.sid);
     var platKey = typeof r.sid + ":" + String(r.sid);
@@ -3275,8 +3351,12 @@ function portalRenewalsCardHtml(){
         '<button class="btn btn-sm btn-primary" type="button" ' +
           'data-action="renewal-confirm" data-id="' + esc(entry.id) +
           '"' + (acting ? " disabled" : "") + ">" +
-          (accWarn.warnings.length &&
-           portalRenewalWarned[entry.id] === accWarn.key
+          ((accWarn.warnings.length &&
+            portalRenewalWarned[entry.id] === accWarn.key) ||
+           (entry.requestedEnd &&
+            entry.requestedEnd !== String(sub.end || "") &&
+            portalRenewalWarned[entry.id] ===
+              "end|" + entry.requestedEnd + "|" + (sub.end || ""))
             ? "جدّد رغم كده" : "دفع ✅ تجديد") + "</button>" +
         '<button class="btn btn-sm btn-danger" type="button" ' +
           'data-action="renewal-reject" data-id="' + esc(entry.id) +
@@ -3323,6 +3403,30 @@ function portalConfirmRenewal(id){
     return c.id === entry.customerId; })[0];
   var warnSub = (state.subscriptions || []).filter(function(x){
     return x.id === entry.sid; })[0];
+  /* الانتهاء اللي العميل طلب عنده غير انتهاء الاشتراك
+     الحالي: الاشتراك اتجدد أو اتعدل بعد الطلب، وتأكيد
+     الطلب ده هيزود مدة تانية فوقه (مكرر وصل متأخر مثلاً).
+     الكارت بيبين التحذير، وأول ضغطة هنا تحذّر والتانية
+     تأكّد، زي تحذير الحساب الرئيسي تحت */
+  if(warnSub && entry.requestedEnd &&
+     entry.requestedEnd !== String(warnSub.end || "") &&
+     String(warnSub.status || "") !== "cancelled"){
+    var endWarnKey = "end|" + entry.requestedEnd + "|" +
+      (warnSub.end || "");
+    if(portalRenewalWarned[id] === endWarnKey &&
+       Date.now() - num(portalRenewalWarnedAt[id]) < 600)
+      return Promise.resolve(false);
+    if(portalRenewalWarned[id] !== endWarnKey){
+      portalRenewalWarned[id] = endWarnKey;
+      portalRenewalWarnedAt[id] = Date.now();
+      toast("⚠️ الانتهاء اتغير: كان " +
+        fmtDate(entry.requestedEnd) + " وبقى " +
+        fmtDate(warnSub.end || "") +
+        " — لو متأكد اضغط «دفع ✅ تجديد» تاني");
+      if(typeof render === "function") render();
+      return Promise.resolve(false);
+    }
+  }
   if(warnCust && warnSub && warnSub.customerId === warnCust.id &&
      String(warnSub.status || "") !== "cancelled"){
     var warnEnd = typeof renewalEndForMonths === "function"
@@ -3787,13 +3891,22 @@ document.addEventListener("click", function(ev){
     render();
   }
   else if(action === "portal-toggle"){
+    /* ضغطة مزدوجة سريعة ما تقلبش التشغيل إيقاف، والنشر
+       بعد نجاح الحفظ بس: فشل الحفظ بيرجع الحالة محلياً
+       فالمنشور ما يتمسحش من وراه */
+    if(portalToggleBusy) return;
     var turningOn = !portalEnabled();
     var apply = function(){
+      if(portalToggleBusy) return;
+      portalToggleBusy = true;
       state.settings.portalEnabled = turningOn;
       portalS.lastFingerprint = "";
       saveAndRender(turningOn ? "اشتغلت متابعة العملاء ✅"
-                              : "وقفت متابعة العملاء");
-      portalPublishExplicit();
+                              : "وقفت متابعة العملاء")
+      .then(function(ok){
+        portalToggleBusy = false;
+        if(ok) portalPublishExplicit();
+      });
     };
     if(turningOn) apply();
     else openConfirm("إيقاف",

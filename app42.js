@@ -64,7 +64,7 @@
       /* اشتراك لسه هيبدأ مش «بيخلص قريب» حتى لو مدته قصيرة */
       var startDiff = s.start ? diffFromToday(s.start) : NaN;
       var d = diffFromToday(s.end);
-      if(isFinite(startDiff) && startDiff > 0 && d >= startDiff) return;
+      if(isFinite(startDiff) && startDiff > 0) return;
       if(!isFinite(d) || d > 5) return;
       var c = custById[s.customerId] || null;
       /* نفس subPlatformName بس من الفهرس بدل بحث خطي لكل اشتراك */
@@ -196,7 +196,9 @@
       var age = debtDate ? -diffFromToday(debtDate) : 0;
       if(!isFinite(age) || age < 14) return;
       addDebt(s.customerId ? "id:" + s.customerId
-        : "cust:" + (state.customers || []).indexOf(c),
+        : "name:" + (typeof normalizeText === "function"
+            ? normalizeText(s.customerName || "")
+            : String(s.customerName || "").trim().toLowerCase()),
         c ? c.name : s.customerName, r);
     });
     debtRows.forEach(function(row){

@@ -66,11 +66,11 @@
     openModal("تعديل البيع",
       '<form data-form="edit-sale" data-id="' + esc(id) + '">' +
         '<div class="field"><label for="esService">الخدمة أو الباقة</label>' +
-          '<input id="esService" name="service" type="text" list="platList" required value="' + esc(sale.service || "") + '">' +
+          '<input id="esService" name="service" type="text" maxlength="200" list="platList" required value="' + esc(sale.service || "") + '">' +
           (typeof platformSuggestions === "function"
             ? platformSuggestions() : "") + '</div>' +
         '<div class="field"><label for="esCustomer">العميل</label>' +
-          '<input id="esCustomer" name="customerName" type="text" list="custNames" value="' + esc(sale.customerName || "") + '">' +
+          '<input id="esCustomer" name="customerName" type="text" maxlength="200" list="custNames" value="' + esc(sale.customerName || "") + '">' +
           (typeof customerDatalist === "function"
             ? customerDatalist() : "") + '</div>' +
         '<div class="grid2">' +
@@ -310,7 +310,7 @@
     openModal("تعديل اسم المنصة",
       '<form data-form="rename-platform" data-id="' + esc(id) + '">' +
         '<div class="field"><label for="rpName">اسم المنصة</label>' +
-          '<input id="rpName" name="platform" type="text" required value="' +
+          '<input id="rpName" name="platform" type="text" maxlength="200" required value="' +
           esc(plat.name || "") + '"></div>' +
         '<button class="btn btn-primary btn-big" type="submit">حفظ</button>' +
       "</form>");

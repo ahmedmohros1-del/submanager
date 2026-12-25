@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.80 (mysub-000180) -->
+<!-- My Subscriptions 1.83 (mysub-000183) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -287,6 +287,10 @@ var currentLogin = null;
 var lookupSeq = 0;
 var lookupBusy = false;
 var pwBusy = false;
+/* تهدئة التحديث التلقائي بعد 429/5xx: الفحص كل 8 ثواني
+   على خادم بيرد بحد طلبات كان بيغرق الحد أكتر. التحديث
+   اليدوي والدخول ما يتأثروش، وحدث online بيصفّرها */
+var autoRefreshCooldownUntil = 0;
 /* حفظ قديم بالكود لوحده ومن غير رقم اتمسح: رسالة عند الفتح */
 var migratedNoPhone = false;
 /* العناصر مرة واحدة عند الفتح بدل البحث عنها في كل دخول وتحديث */
@@ -537,9 +541,14 @@ function noteServerClock(resp, startedAt){
     if(!d) return;
     var serverMs = Date.parse(d);
     var rttMs = startedAt ? Date.now() - startedAt : 0;
-    if(isFinite(serverMs) && rttMs <= 4000){
+    if(isFinite(serverMs)){
       var diff = serverMs + Math.round(rttMs / 2) - Date.now();
-      serverClockOffset = Math.abs(diff) > 2000 ? diff : 0;
+      /* شبكة بطيئة (RTT فوق 4 ثواني) ما تمنعش تصحيح فرق
+         ضخم: خطأ RTT بالثواني ما يفرقش جنب ساعة غلط
+         بدقائق أو سنين، ومن غير التصحيح قرار الرفض ما
+         يفكش علامة معلّقة مختومة بوقت مستقبلي */
+      if(rttMs <= 4000 || Math.abs(diff) > 60 * 1000)
+        serverClockOffset = Math.abs(diff) > 2000 ? diff : 0;
     }
   }catch(e){}
 }
@@ -1290,9 +1299,14 @@ function collectDecisionNotices(data){
       var noticeAt = Number(n.at) || 0;
       /* قرار بوقت صفر برضه قرار وصل: يمسح العلامة فيرجع
          زرار التجديد بدل حبس العميل لحد سقف العلامة */
+      /* ختم العلامة في المستقبل بالنسبة للساعة المصححة
+         بأكتر من الهامش: ساعة الجهاز كانت غلط وقت الإرسال
+         فالختم غير موثوق، والقرار الواصل لنفس الاشتراك
+         يمسحها بدل حبس العميل لحد سقف العلامة */
       if(key in pending && (noticeAt === 0 ||
          (isFinite(pendTs) &&
-          noticeAt >= pendTs - 10 * 60 * 1000))){
+          (pendTs > portalNowMs() + 10 * 60 * 1000 ||
+           noticeAt >= pendTs - 10 * 60 * 1000)))){
         delete pending[key];
         pendingChanged = true;
       }
@@ -1519,7 +1533,7 @@ function decisionNoticesHtml(data){
   return collectDecisionNotices(data).map(function(n){
     var platform = textValue(n.platform).trim();
     var plan = textValue(n.plan).trim();
-    if(platform && plan) platform += " — " + plan;
+    platform = [platform, plan].filter(Boolean).join(" — ");
     var text = n.s === "pw" ? "تم تغيير الباسورد" :
       n.s === "pwno"
         ? "طلب التغيير ما اتنفذش، حاول تاني" :
@@ -1584,6 +1598,7 @@ function pwNoticeArrived(n){
     if(storedPw &&
        storedPw.phoneIntl === currentLogin.phoneIntl &&
        (!Number(n.at) ||
+        storedPw.ts > portalNowMs() + 10 * 60 * 1000 ||
         storedPw.ts <= Number(n.at) + 10 * 60 * 1000))
       clearPendingPasswordStore(currentLogin.phoneIntl);
   }
@@ -1593,6 +1608,7 @@ function pwNoticeArrived(n){
     var noticeAt = Number(n.at) || 0;
     /* طلب أحدث اتبعت بعد الرفض ما يخسرش معلّقه */
     if(!noticeAt || !pendTs ||
+       pendTs > portalNowMs() + 10 * 60 * 1000 ||
        pendTs <= noticeAt + 10 * 60 * 1000){
       currentLogin.pendingPassword = null;
       currentLogin.pendingPasswordTs = null;
@@ -2776,9 +2792,17 @@ function fetchDoc(id, timeoutMs){
     if(r.status === 404) return null;
     if(r.status === 403) throw new Error("not-enabled");
     if(!r.ok) throw new Error("fetch-" + r.status);
-    return r.json();
-  }).then(function(json){
-    if(!json) return null;
+    return r.json().then(function(json){ return { json:json }; });
+  }).then(function(wrap){
+    /* null هنا من 404 بس: مستند مش موجود فعلاً. رد 200
+       بجسم null/false/مصفوفة مش «الباسورد اتغير»، ده جسم
+       تالف، واعتباره غياباً كان بيمسح الجلسة والنسخة
+       المحفوظة. بيرجع علامة تالف فتتعامل معاملة المستند
+       التالف الشكل: الجلسة تفضل والبحث يكمل عن بديل */
+    if(!wrap) return null;
+    var json = wrap.json;
+    if(!json || typeof json !== "object" || Array.isArray(json))
+      return { malformedDoc:true };
     var data = {}, f = json.fields || {};
     Object.keys(f).forEach(function(k){ data[k] = decode(f[k]); });
     return data;
@@ -3030,6 +3054,12 @@ function lookupDetailed(phone, password, known, deadline){
     }
     return attempt(knownDocId).then(function(r){
       if(r.data) return finishAttempt(r);
+      /* خطأ خادم/شبكة (429/5xx/قطع): الحكم ما يتغيرش
+         بإعادة حساب المعرف وضربة خادم تانية على نفس
+         العطل، فبننهي فوراً والخطأ يطلع زي ما هو.
+         إعادة الحساب تحت ل404 والتالف بس، حيث المعرف
+         المحفوظ نفسه ممكن يكون هو الغلط */
+      if(r.error) return finishAttempt(r);
       /* فشل بالمعرف المحفوظ: اتأكد منه بإعادة الحساب قبل ما
          نحكم إن الباسورد اتغير، عشان معرف تالف في الحفظ ما
          يقفلش دخول سليم. لو طلع هو نفسه الحكم يقف: المستند
@@ -3071,6 +3101,7 @@ function cleanPhoneValue(v){
   return (typeof v === "string" ||
     (typeof v === "number" && isFinite(v))) ? String(v) : "";
 }
+var lastSavedLoginText = "";
 function saveLogin(phone, phoneIntl, password, docId, cid, pendingPassword,
     pendingPasswordTs){
   try{
@@ -3099,15 +3130,19 @@ function saveLogin(phone, phoneIntl, password, docId, cid, pendingPassword,
       saved.pendingPassword = pending;
       saved.pendingPasswordTs = pendingPasswordStamp(pendingPasswordTs);
     }
+    var savedText = JSON.stringify(saved);
+    if(savedText === lastSavedLoginText) return true;
     try{
-      localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+      localStorage.setItem(SAVE_KEY, savedText);
+      lastSavedLoginText = savedText;
       return true;
     }catch(e){
       /* تخزين مليان: فضّي كاشات وحاول تاني */
       try{
         localStorage.removeItem(CACHE_KEY);
         localStorage.removeItem("mysubscriptions-expiry-seen");
-        localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+        localStorage.setItem(SAVE_KEY, savedText);
+        lastSavedLoginText = savedText;
         return true;
       }catch(e2){
         /* الجديد ما اتحفظش: القديم ما يفضلش هو المحفوظ،
@@ -3181,16 +3216,29 @@ function savedLogin(){
    الخروج أو تغيير الباسورد بيمسحها */
 var CACHE_KEY = "mysubscriptions-cached-data";
 var CONTACT_KEY = "mysubscriptions-admin-contact";
+var lastCachedDataText = "", lastCachedDataAt = 0;
 function saveCachedData(phoneIntl, docIdValue, data){
   try{
     if(!/^\d{8,15}$/.test(String(phoneIntl || "")) ||
        !/^[0-9a-f]{64}$/.test(String(docIdValue || "")) ||
        !validCustomerData(data)) return;
-    localStorage.setItem(CACHE_KEY, JSON.stringify({
+    /* نفس البيانات كل فحص دوري: ما نكتبش localStorage
+       على الفاضي، والختم يتجدد كل 5 دقائق بس عشان
+       النسخة ما تتقادمش */
+    var bodyText = JSON.stringify({
       phoneIntl:phoneIntl, docId:docIdValue,
       cid:(typeof data.cid === "string" &&
         /^[0-9a-f]{16}$/.test(data.cid)) ? data.cid : null,
-      ts:Date.now(), data:data }));
+      data:data });
+    var nowMs = Date.now();
+    if(bodyText === lastCachedDataText &&
+       nowMs - lastCachedDataAt >= 0 &&
+       nowMs - lastCachedDataAt < 5 * 60 * 1000) return;
+    var parsedBody = JSON.parse(bodyText);
+    parsedBody.ts = nowMs;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(parsedBody));
+    lastCachedDataText = bodyText;
+    lastCachedDataAt = nowMs;
   }catch(e){}
 }
 function loadCachedData(){
@@ -3206,6 +3254,7 @@ function loadCachedData(){
   return null;
 }
 function clearCachedData(){
+  lastCachedDataText = ""; lastCachedDataAt = 0;
   try{ localStorage.removeItem(CACHE_KEY); }catch(e){}
 }
 /* مسح نسخة عميل بعينه بس: تغيير باسورد عميل ما يمسحش
@@ -3229,10 +3278,14 @@ function isNetworkError(e){
   if(!e) return false;
   var msg = String(e.message || "");
   /* fetch-429 (حد طلبات) يعرض النسخة المحفوظة زي قطع
-     النت، للعرض بس: isNetworkError ما بتستعملش غير هنا */
+     النت، للعرض بس: isNetworkError ما بتستعملش غير هنا.
+     JSON تالف في رد 200 (SyntaxError من r.json) و401
+     عابر كمان: مش دليل إن الباسورد اتغير، فالنسخة
+     المحفوظة تتعرض بدل رسالة اتصال على شاشة فاضية */
   return msg === "timeout" || msg === "fetch-429" ||
+    msg === "fetch-401" ||
     /^fetch-5\d\d$/.test(msg) ||
-    e.name === "TypeError" ||
+    e.name === "TypeError" || e.name === "SyntaxError" ||
     /failed to fetch|network|load failed/i.test(msg);
 }
 /* عرض النسخة المحفوظة بعد فشل نت: التحقق بالباسورد نفسه
@@ -3294,12 +3347,22 @@ function tryShowCached(opts){
 /* رقم تواصل الإدارة لزرار «نسيت الباسورد»: رقم المحفظة أو
    طرق الدفع المنشورة، بيتحفظ لوحده (رقم شغل الإدارة، مش
    بيانات عميل) فالزرار يشتغل قبل الدخول حتى بعد الخروج */
+var lastAdminContactText = null;
 function saveAdminContact(data){
   try{
     var pay = payInfo(data);
-    if(!pay){ localStorage.removeItem(CONTACT_KEY); return; }
-    localStorage.setItem(CONTACT_KEY, JSON.stringify(
-      { wallet:pay.wallet, instapay:pay.instapay }));
+    if(!pay){
+      if(lastAdminContactText !== ""){
+        localStorage.removeItem(CONTACT_KEY);
+        lastAdminContactText = "";
+      }
+      return;
+    }
+    var contactText = JSON.stringify(
+      { wallet:pay.wallet, instapay:pay.instapay });
+    if(contactText === lastAdminContactText) return;
+    localStorage.setItem(CONTACT_KEY, contactText);
+    lastAdminContactText = contactText;
   }catch(e){}
 }
 function intlPhoneValue(raw){
@@ -3310,6 +3373,9 @@ function intlPhoneValue(raw){
   var d = digitsOnly(raw);
   if(d.indexOf("00") === 0) d = d.slice(2);
   if(/^01\d{9}$/.test(d)) return "20" + d.slice(1);
+  /* مشترك مصري من غير صفر (1012345678) مش كود أمريكا 1
+     وصفر محلي: نفس حارس Social Deals */
+  if(/^1\d{9}$/.test(d)) return "20" + d;
   /* صفر محلي بعد كود الدولة (+20 011…): يتشال، وإلا رقم
      واتساب الإدارة يطلع 20011… وما يوصلش. إيطاليا 39
      مستثناة: صفر 06 جزء من الرقم نفسه */
@@ -3352,7 +3418,13 @@ function adminWhatsAppNumber(){
 function forgotPasswordUrl(){
   var num = adminWhatsAppNumber();
   if(!num) return "";
-  var mine = digitsOnly(elPhone.value);
+  /* الرقم في نص الرسالة بس لو شكله رقم نضيف: امتداد أو
+     حروف كانت أرقامها بتتلزق في الرقم المكتوب للإدارة */
+  var mineRaw = String(elPhone.value || "").trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "");
+  var mine = /^[+0-9٠-٩۰-۹０-９\s\-().]+$/.test(mineRaw)
+    ? digitsOnly(mineRaw) : "";
+  if(mine.length > 15) mine = "";
   var text = "نسيت كلمة المرور" +
     (mine.length >= 8 ? "، رقمي " + mine : "");
   return "https://wa.me/" + num + "?text=" +
@@ -3366,6 +3438,8 @@ function showAllButtonHtml(cancelledCount){
       : "عرض الكل (" + cancelledCount + " ملغي)") + '</button>';
 }
 function clearLogin(){
+  lastCachedDataText = ""; lastCachedDataAt = 0;
+  lastSavedLoginText = "";
   try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
   clearCachedData();
   showAllSubs = false;
@@ -3615,6 +3689,7 @@ function doLookup(phone, password, _remember, fromSaved,
       keepPending = pendingPassword;
       keepPendingTs = pendingPasswordTs;
     }
+    autoRefreshCooldownUntil = 0;
     currentLogin = { phone:phoneStr, phoneIntl:result.phoneIntl,
       password:usedPassword, docId:result.docId,
       cid:(typeof data.cid === "string" &&
@@ -3649,6 +3724,12 @@ function doLookup(phone, password, _remember, fromSaved,
   }).catch(function(e){
     if(seq !== lookupSeq) return false;
     resetLookupButtons();
+    /* حد طلبات أو عطل خادم: التحديث التلقائي يهدى 45
+       ثانية بدل ضرب الخادم كل 8 ثواني وهو واقع،
+       واليدوي يفضل شغال وonline بيصفّر التهدئة */
+    if(e && (e.message === "fetch-429" ||
+       /^fetch-5\d\d$/.test(String(e.message || ""))))
+      autoRefreshCooldownUntil = Date.now() + 45000;
     /* النت واقع: النسخة المحفوظة تتعرض لو الباسورد بيطابق
        صاحبها، غير كدا رسالة الاتصال العادية */
     if(isNetworkError(e)){
@@ -3860,6 +3941,12 @@ function autoRefresh(){
   /* ساعة رجعت لورا: الفرق السالب مش خنق، التحديث يشتغل */
   var refreshGap = Date.now() - lastAutoRefreshAt;
   if(refreshGap >= 0 && refreshGap < 4000) return;
+  /* تهدئة 429/5xx لسه شغالة: ما نضربش الخادم كل 8 ثواني
+     وهو بيرد بحد طلبات أو واقع. ساعة رجعت لورا بكتير
+     التهدئة تتلغي بدل ما التحديث يقف على طول */
+  if(autoRefreshCooldownUntil &&
+     Date.now() < autoRefreshCooldownUntil &&
+     autoRefreshCooldownUntil - Date.now() <= 60000) return;
   /* الخنق من آخر تحديث ناجح بس: محاولة فشلت (النت كان
      واقع) ما تمنعش online/pageshow اللي بعدها من إعادة
      المحاولة على طول */
@@ -3875,7 +3962,11 @@ function autoRefresh(){
 if(typeof window.addEventListener === "function"){
   window.addEventListener("pagehide", blurActive);
   window.addEventListener("pageshow", autoRefresh);
-  window.addEventListener("online", autoRefresh);
+  /* النت رجع: تهدئة 429/5xx تتصفر والتحديث يشتغل على طول */
+  window.addEventListener("online", function(){
+    autoRefreshCooldownUntil = 0;
+    autoRefresh();
+  });
   window.addEventListener("popstate", renewPopstate);
   /* غلاف الأندرويد بينادي دي في onResume: الرجوع من
      الشاشات الأخيرة ممكن ما يطلقش أي حدث في الصفحة */
