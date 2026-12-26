@@ -421,8 +421,7 @@
     /* تعديل البيع لتاريخ لسه مجاش: تحذير أول ضغطة بنفس التاريخ
        زي تسجيل بيع جديد، عشان البيع ما يختفيش من مالية شهره
        بغلطة تاريخ */
-    if(date > todayStr() && form.dataset.futureConfirmed !== date){
-      form.dataset.futureConfirmed = date;
+    if(date > todayStr() && !warnConfirmedReady(form, "futureConfirmed", date)){
       toast("⚠️ تاريخ البيع " + fmtDate(date) +
         " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       return;

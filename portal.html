@@ -74,7 +74,7 @@
     color:var(--red)}
   .decision-ok{flex:none;border:1.5px solid currentColor;
     background:transparent;color:inherit;border-radius:10px;
-    padding:6px 14px;min-height:40px;font-weight:800;
+    padding:6px 14px;min-height:44px;font-weight:800;
     font-family:inherit;cursor:pointer}
   .btn-renew{width:100%;margin-top:11px;min-height:48px;border:1.5px solid var(--brand);
     background:transparent;color:var(--brand);border-radius:14px;font-weight:800;
@@ -147,9 +147,9 @@
     background:var(--surface2);min-height:48px;font-size:16px;color:inherit;font-family:inherit;margin-top:9px}
   .renew-payer:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
 
-  .forgot-link{display:block;text-align:center;margin-top:13px;
-    color:var(--brand);font-weight:700;text-decoration:none;
-    padding:8px;min-height:40px}
+  .forgot-link{display:flex;align-items:center;justify-content:center;
+    text-align:center;margin-top:13px;color:var(--brand);
+    font-weight:700;text-decoration:none;padding:8px;min-height:44px}
   .renew-dates{margin-top:11px;background:var(--amber-soft);
     border:1px solid var(--amber);color:var(--amber);border-radius:13px;
     padding:9px 12px;font-weight:700;text-align:center}
@@ -259,7 +259,12 @@ function digitsOnly(raw){
     .replace(/\D/g, "");
 }
 function textValue(v, fallback){
-  if(typeof v === "string") return v;
+  /* عوازل اتجاه وحروف تحكم من مستند منشور تالف ما
+     توصلش للعرض، والسطر الجديد يبقى مسافة */
+  if(typeof v === "string") return v
+    .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\u0000-\u001F\u007F]/g, "");
   if(typeof v === "number" && isFinite(v)) return String(v);
   return fallback || "";
 }
@@ -413,6 +418,47 @@ function validNewPassword(pw){
    لو غلط بسنين ما تمسحش علامة «طلبك وصل» ولا المعلّق */
 var serverClockOffset = 0;
 function portalNowMs(){ return Date.now() + serverClockOffset; }
+/* «النهاردة» بتوقيت القاهرة دايماً زي تطبيق صاحب الاشتراك:
+   جهاز عميل توقيته غير القاهرة حوالين نص الليل كان بيشوف
+   معاينة تجديد وباقي أيام بيوم مختلف عن تأكيد الإدارة.
+   بترجع تاريخاً محلياً بنفس يوم القاهرة عشان المقارنة مع
+   تواريخ الاشتراكات تفضل زي ما هي، وبتتكاش بدقيقة اللحظة
+   المصححة. لو Intl مش متاحة بيرجع لتوقيت الجهاز */
+var _portalCairoFmt = null,
+  _portalCairoCache = { bucket:null, str:"" };
+function portalTodayStr(){
+  var ms = portalNowMs();
+  var bucket = Math.floor(ms / 60000);
+  if(_portalCairoCache.bucket === bucket)
+    return _portalCairoCache.str;
+  try{
+    if(!_portalCairoFmt)
+      _portalCairoFmt = new Intl.DateTimeFormat("en-CA",
+        { timeZone:"Africa/Cairo", year:"numeric",
+          month:"2-digit", day:"2-digit" });
+    var y = "", m = "", d = "";
+    _portalCairoFmt.formatToParts(new Date(ms))
+      .forEach(function(p){
+        if(p.type === "year") y = p.value;
+        else if(p.type === "month") m = p.value;
+        else if(p.type === "day") d = p.value;
+      });
+    if(y && m && d){
+      while(y.length < 4) y = "0" + y;
+      _portalCairoCache = { bucket:bucket,
+        str:y + "-" + m + "-" + d };
+      return _portalCairoCache.str;
+    }
+  }catch(e){}
+  var n = new Date(ms);
+  function p2(v){ return (v < 10 ? "0" : "") + v; }
+  return n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" +
+    p2(n.getDate());
+}
+function portalTodayDate(){
+  var p = portalTodayStr().split("-");
+  return new Date(+p[0], +p[1] - 1, +p[2]);
+}
 function noteServerClock(resp, startedAt){
   try{
     var d = resp && resp.headers && resp.headers.get &&
@@ -628,6 +674,9 @@ function renewPopstate(){
   }
   if(kind === "pw"){
     pwHistoryPushed = false;
+    /* إرسال شغال: الرجوع ما يخفيش النموذج فتضيع رسالة
+       النتيجة جواه، وطبقة رجوع جديدة للضغطة الجاية */
+    if(pwBusy){ pushPwHistory(); return; }
     if(elPwForm.style.display !== "none") hidePwForm(true, true);
     return;
   }
@@ -668,7 +717,8 @@ function payInfo(data){
       .trim();
     if(/^[0-9+()][0-9\s\-().\/]*$/.test(t))
       t = t.replace(/[\s\-().\/]/g, "");
-    return t;
+    /* أطول من 64: يتفرّغ بدل عرض/نسخ قيمة مقصوصة غلط */
+    return t.length <= 64 ? t : "";
   }
   var info = { name:textValue(pay.name)
       .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\r\n]/g, "").trim(),
@@ -1173,6 +1223,22 @@ function collectDecisionNotices(data){
        زرار التجديد، خصوصاً بعد الرفض اللي التاريخ فيه
        ما اتغيرش فالعلامة كانت هتحبس العميل لحد سقفها */
     var key = n.sid ? pendingRenewalKey(n.sid) : null;
+    /* قرار من غير sid (طلب ما اتقراش عند الإدارة واترفض):
+       علامات «طلبك وصل» الأقدم من القرار تتمسح، وإلا
+       العميل يتحبس لحد سقف العلامة رغم الرفض */
+    if(!key && (n.s === "ok" || n.s === "no")){
+      if(!pending) pending = loadPendingRenewals();
+      Object.keys(pending).forEach(function(k){
+        var pTs = pending[k] && Number(pending[k].ts);
+        var nAt = Number(n.at) || 0;
+        if(nAt === 0 || (isFinite(pTs) &&
+           (pTs > portalNowMs() + 10 * 60 * 1000 ||
+            nAt >= pTs - 10 * 60 * 1000))){
+          delete pending[k];
+          pendingChanged = true;
+        }
+      });
+    }
     if(key){
       if(!pending) pending = loadPendingRenewals();
       /* إشعار قديم أول مرة يتشاف ما يمسحش علامة طلب
@@ -1381,12 +1447,8 @@ function dismissExpiryAlert(key){
   sessionExpiryAlerts = sessionExpiryAlerts.filter(function(a){
     return a.key !== key; });
   /* «تمام» هي اللي تعلّم التنبيه اتشاف النهاردة */
-  var nowD = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  function p2d(n){ return (n < 10 ? "0" : "") + n; }
   var seenMap = loadExpirySeen();
-  seenMap[key] = nowD.getFullYear() + "-" +
-    p2d(nowD.getMonth() + 1) + "-" + p2d(nowD.getDate());
+  seenMap[key] = portalTodayStr();
   var seenKeys = Object.keys(seenMap);
   if(seenKeys.length > 200){
     seenKeys.sort(function(a, b){
@@ -1577,7 +1639,8 @@ function sendRenewal(phoneIntl, password, sid, months, price, payFrom, end,
     ? payFrom.method : "";
   var payer = cleanPayerPhone(payFrom && payFrom.payer);
   var to = payFrom && typeof payFrom.to === "string"
-    ? payFrom.to.trim().slice(0, 32) : "";
+    ? payFrom.to.trim() : "";
+  if(to.length > 64) to = "";
   /* تجديد من غير دفع (الرصيد غطّى السعر): مفيش دفع أصلاً
      فمفيش طريقة/رقم، والطلب يوصل للتأكيد زي أي طلب */
   if(cleanPrice > 0 && (!method || !payer || !to))
@@ -1742,10 +1805,7 @@ function renewNewEnd(sub, months){
   if(!months) return null;
   /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
      العميل لو غلط بسنين */
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(),
-    now.getDate());
+  var today = portalTodayDate();
   var endD = parseDateStrict(sub && sub.end);
   /* يوم الانتهاء نفسه لسه شغال: الامتداد من نهايته بيوم
      التثبيت، مش من النهاردة فيضيع التثبيت وينقص أيام */
@@ -1760,10 +1820,7 @@ function renewNewEnd(sub, months){
 function renewDatesText(sub, months){
   /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
      العميل لو غلط بسنين */
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(),
-    now.getDate());
+  var today = portalTodayDate();
   var endD = parseDateStrict(sub && sub.end);
   var text = "الانتهاء الحالي: " + fmtDateValue(endD);
   var newD = renewNewEnd(sub, months);
@@ -2027,6 +2084,32 @@ function renewNext(){
   if(!option || !validMonths(option.m) ||
      validCashPrice(option.p, option.f) == null)
     return false;
+  /* تحديث يدوي واللوحة مفتوحة جاب سعر/رقم استلام جديد:
+     خطوة الدفع ما تتعرضش بالقديم والعميل يحوّل غلط،
+     اللوحة تتحدث للمراجعة الأول زي قبل الإرسال بالظبط */
+  if(lastData){
+    var check = renewMaterialCheck(renewState, lastData, null);
+    if(check.changed){
+      if(!check.sub || check.selected < 0 ||
+         !check.options.length || !check.pay){
+        applyRenewChanged(renewState, check, lastData, currentLogin);
+        return false;
+      }
+      /* نفس المدة موجودة بسعر/رقم جديد: خطوة الدفع
+         تتعرض بالجديد مع تنبيه مراجعة، مش بالقديم */
+      renewState.sub = check.sub;
+      renewState.end = check.sub.end;
+      renewState.options = check.options;
+      renewState.pay = check.pay;
+      renewState.selected = check.selected;
+      renewState.currency =
+        textValue(lastData.currency, "جنيه") || "جنيه";
+      renewState.step = 2;
+      var rendered = renderRenewStep();
+      showRenewMsg("البيانات اتغيرت، راجع التفاصيل والسعر");
+      return rendered;
+    }
+  }
   renewState.step = 2;
   return renderRenewStep();
 }
@@ -2131,6 +2214,9 @@ function renewMaterialCheck(state, data, payFrom){
   }
   var changed = String(sub.end || "") !== String(state.end || "") ||
     !pay || selected < 0 ||
+    (state.pay && pay && (pay.instapay !== state.pay.instapay ||
+      pay.wallet !== state.pay.wallet ||
+      pay.name !== state.pay.name)) ||
     options[selected].p !== chosen.p ||
     (options[selected].f || null) !== (chosen.f || null) ||
     (textValue(data && data.currency, "جنيه") || "جنيه") !==
@@ -2164,6 +2250,10 @@ function applyRenewChanged(state, check, data, session){
   state.end = check.sub.end;
   state.options = check.options;
   state.pay = check.pay;
+  /* المدة المختارة اتحذفت: ما تتبدلش تلقائياً بمدة تانية
+     جوه خطوة الدفع فيبعت العميل طلب مدة ما دفعهاش،
+     نرجع لخطوة اختيار المدة يختار بنفسه ويضغط «دفع» */
+  if(check.selected < 0) state.step = 1;
   state.selected = check.selected >= 0 ? check.selected : 0;
   state.currency = textValue(data && data.currency, "جنيه") ||
     "جنيه";
@@ -2460,9 +2550,7 @@ function fmtDate(s){
 function daysLeft(end){
   var endD = parseDateStrict(end);
   if(!endD) return null;
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var today = portalTodayDate();
   return Math.round((endD - today) / 86400000);
 }
 function statusBadge(sub){
@@ -2535,8 +2623,7 @@ function render(data, isCached){
      وطلبات التجديد المعلقة المحلية */
   try{
     var sig = JSON.stringify(data) + "|" +
-      new Date(typeof portalNowMs === "function"
-        ? portalNowMs() : Date.now()).toDateString() + "|" +
+      portalTodayStr() + "|" +
       JSON.stringify(loadPendingRenewals()) + "|" +
       (showAllSubs ? "all" : "vis") + "|" +
       (showingCachedData ? showingCachedAt : 0) + "|" +
@@ -2560,10 +2647,7 @@ function render(data, isCached){
     : digitsOnly(currentLogin && currentLogin.phone);
   var html = '<p class="sub" dir="ltr" style="margin-top:18px">' +
     esc(phone) + '</p>';
-  var todayD = (function(){
-    var n = new Date(typeof portalNowMs === "function"
-      ? portalNowMs() : Date.now());
-    return new Date(n.getFullYear(), n.getMonth(), n.getDate()); })();
+  var todayD = portalTodayDate();
   var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
   var cancelledCount = subEntries.filter(function(e){
@@ -3181,6 +3265,17 @@ function clearLogin(){
   showingCachedData = false;
   showingCachedAt = 0;
   currentLogin = null;
+  /* خروج قسري (الباسورد اتغير) ولوحة التجديد مفتوحة: تتقفل
+     وطبقة رجوعها تتحرر زي زر الخروج اليدوي، وإلا الرجوع
+     على شاشة الدخول بيبدّل خطوة اللوحة بدل الخروج. الرسم
+     المؤجل والتحديث المعلّق بيتصفّروا عشان القفل ما يرسمش
+     بيانات الجلسة اللي لسه خارجة */
+  deferredRender = false;
+  if(typeof pendingAutoRefresh !== "undefined")
+    pendingAutoRefresh = false;
+  if(typeof closeRenew === "function"){
+    try{ closeRenew(); }catch(e){}
+  }
   docIdCache = {};
   docIdCacheCount = 0;
   lookupBusy = false;

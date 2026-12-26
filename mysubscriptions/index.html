@@ -1,116 +1,70 @@
 <!doctype html>
-<!-- My Subscriptions 1.84 (mysub-000184) -->
+<!-- My Subscriptions 1.88 (mysub-000188) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#0e7a5f" />
-<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<title>My Subscriptions — اشتراكاتي</title>
+<title>متابعة اشتراكي — Social Deals</title>
 <style>
   :root{
-    --bg:#e9f1ed; --surface:#ffffff; --surface2:#f3f8f5; --ink:#14211c; --muted:#5d6f68;
-    --line:#dce7e0; --brand:#0e7a5f; --brand-deep:#074a38; --brand-soft:#e0f2ea;
-    --gold:#f5b731;
+    --bg:#eef3f1; --surface:#ffffff; --surface2:#f4f8f6; --ink:#16211d; --muted:#5d6f68;
+    --line:#d9e4de; --brand:#0e7a5f; --brand-soft:#e0f2ea;
     --amber:#b45309; --amber-soft:#fef3d8; --red:#b3261e; --red-soft:#fdecea;
-    --shadow:0 14px 40px rgba(10,50,38,.16);
+    --shadow:0 6px 24px rgba(18,45,36,.10);
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --bg:#0b120f; --surface:#16201b; --surface2:#1c2923; --ink:#e9f2ed; --muted:#9db3a8;
-      --line:#293a32; --brand:#2fbf96; --brand-deep:#0a3d2e; --brand-soft:#14352a;
+      --bg:#0d1412; --surface:#17211d; --surface2:#1d2a25; --ink:#e8f1ec; --muted:#9db3a8;
+      --line:#2a3a33; --brand:#2fbf96; --brand-soft:#14352a;
       --amber:#f2b04a; --amber-soft:#3a2c10; --red:#ff8a80; --red-soft:#3d1a17;
-      --shadow:0 14px 40px rgba(0,0,0,.5);
+      --shadow:0 6px 24px rgba(0,0,0,.45);
     }
   }
   *{box-sizing:border-box}
-  body{margin:0;color:var(--ink);font-size:14.5px;line-height:1.6;
-    font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic","Noto Sans Arabic",system-ui,sans-serif;
-    background:
-      radial-gradient(560px 320px at 85% -60px, rgba(14,122,95,.20), transparent 65%),
-      radial-gradient(480px 300px at 0% 110%, rgba(245,183,49,.12), transparent 65%),
-      var(--bg)}
-  .wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:22px 14px 34px}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);
-    width:100%;max-width:430px;overflow:hidden}
-  .hero{background:linear-gradient(135deg,var(--brand-deep),var(--brand) 70%,#0b6e57);
-    color:#fff;text-align:center;padding:30px 22px 26px;position:relative}
-  .hero::after{content:"";position:absolute;inset:auto -60px -90px auto;width:220px;height:220px;
-    border-radius:50%;background:rgba(255,255,255,.08)}
-  .logo{width:74px;height:74px;margin:0 auto 12px;display:block;position:relative;z-index:1}
-  .hero h1{font-size:21px;margin:0;letter-spacing:.2px;position:relative;z-index:1}
-  .hero p{margin:5px 0 0;font-size:13.5px;color:rgba(255,255,255,.86);position:relative;z-index:1}
-  .body{padding:22px 20px 24px}
-  .field{margin-bottom:15px}
-  .field label{display:block;font-weight:700;margin-bottom:7px;font-size:13.5px}
-  .field input{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:15px;
-    background:var(--surface2);min-height:54px;font-size:17px;color:inherit;font-family:inherit;
-    letter-spacing:.6px;transition:border-color .15s, box-shadow .15s}
-  .field input::placeholder{color:var(--muted);letter-spacing:0;font-size:14.5px}
-  .field input:focus{outline:none;border-color:var(--brand);
-    box-shadow:0 0 0 4px var(--brand-soft)}
-  .btn{width:100%;min-height:55px;border:0;color:#fff;border-radius:16px;padding:12px 16px;
-    font-weight:800;font-size:15.5px;cursor:pointer;font-family:inherit;
-    background:linear-gradient(135deg,var(--brand),#0b6e57);
-    box-shadow:0 8px 20px rgba(14,122,95,.32);transition:transform .08s, opacity .15s}
-  .btn:active{transform:scale(.985)}
-  @media (prefers-color-scheme:dark){.btn{color:#05231a}}
-  .btn[disabled]{opacity:.65;cursor:wait;box-shadow:none}
-  .btn[disabled]::after{content:"";display:inline-block;width:15px;height:15px;margin-inline-start:9px;
-    vertical-align:-2px;border-radius:50%;border:2.5px solid currentColor;border-top-color:transparent;
-    animation:spin .7s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  .actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
-  .btn-ghost{background:var(--brand-soft);color:var(--brand);box-shadow:none;min-height:50px;flex:1 1 100px}
-  .btn-change{flex:1.5 1 140px;font-size:13.5px}
-  .btn-danger{background:transparent;color:var(--red);border:1.5px solid var(--red);
-    box-shadow:none;min-height:50px;flex:1 1 80px;font-size:13.5px}
-  #pwForm{margin-top:16px}
-  .pw-actions{display:flex;gap:10px}
-  .notice{background:var(--brand-soft);border:1px solid var(--brand);color:var(--brand);
-    border-radius:14px;padding:11px 14px;margin:0 0 14px;display:none;font-weight:600}
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.6;
+    font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic","Noto Sans Arabic",system-ui,sans-serif}
+  .wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+    padding:24px 20px;width:100%;max-width:430px}
+  h1{text-align:center;font-size:19px;margin:0 0 6px}
+  .sub{text-align:center;color:var(--muted);font-size:13.5px;margin:0 0 18px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-weight:700;margin-bottom:6px}
+  .field input{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;
+    background:var(--surface2);min-height:48px;font-size:16px;color:inherit;font-family:inherit}
+  .field input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+  .btn{width:100%;min-height:52px;border:1.5px solid var(--brand);background:var(--brand);color:#fff;
+    border-radius:14px;padding:10px 16px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit}
+  @media (prefers-color-scheme:dark){.btn{color:#06231a}}
+  .btn[disabled]{opacity:.55;cursor:wait}
   .error{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
-    border-radius:14px;padding:11px 14px;margin:0 0 14px;display:none;font-weight:600}
-  .greet{display:flex;align-items:center;gap:12px;margin:22px 2px 4px}
-  .avatar{width:46px;height:46px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;
-    background:linear-gradient(135deg,var(--brand),#0b6e57);color:#fff;font-weight:800;font-size:19px;
-    box-shadow:0 6px 16px rgba(14,122,95,.3)}
-  .greet>span{min-width:0}
-  .greet-name{font-weight:800;font-size:16.5px;line-height:1.35;
-    overflow-wrap:break-word;overflow-wrap:anywhere}
-  .greet-sub{color:var(--muted);font-size:12.5px}
-  .empty{border:1.5px dashed var(--line);border-radius:18px;padding:26px 16px;margin-top:14px;
-    text-align:center;color:var(--muted);background:var(--surface2)}
-  .empty .big{font-size:30px;display:block;margin-bottom:6px}
-  .sub-card{border:1px solid var(--line);border-radius:19px;padding:16px;margin-top:13px;
-    background:var(--surface2);position:relative;overflow:hidden}
-  .sub-card::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;
-    background:linear-gradient(180deg,var(--brand),var(--gold))}
-  .sub-head{display:flex;align-items:center;gap:11px}
-  .tile{width:44px;height:44px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;
-    background:var(--brand-soft);color:var(--brand);font-weight:800;font-size:18px}
+    border-radius:12px;padding:10px 14px;margin:12px 0;display:none}
+  .sub-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--surface2)}
+  .sub-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .sub-head>span{min-width:0}
-  .platform{font-weight:800;font-size:15.5px;line-height:1.35;
+  .platform{font-weight:800;font-size:15px;
     overflow-wrap:break-word;overflow-wrap:anywhere}
-  .plan{color:var(--muted);font-size:12.5px;font-weight:600;
-    overflow-wrap:break-word;overflow-wrap:anywhere}
-  .badge{margin-inline-start:auto;border-radius:999px;padding:4px 11px;font-size:12.5px;
-    font-weight:800;text-align:center;flex:0 1 auto;
+  .sub,.meta{overflow-wrap:break-word;overflow-wrap:anywhere}
+  .badge{border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;
+    text-align:center;flex:0 1 auto;
     overflow-wrap:break-word;overflow-wrap:anywhere}
   .badge-green{background:var(--brand-soft);color:var(--brand)}
   .badge-amber{background:var(--amber-soft);color:var(--amber)}
   .badge-red{background:var(--red-soft);color:var(--red)}
-  .bar{height:7px;border-radius:99px;background:var(--line);margin:14px 0 11px;overflow:hidden}
-  .bar i{display:block;height:100%;border-radius:99px;
-    background:linear-gradient(90deg,var(--gold),var(--brand))}
-  .dates{display:flex;gap:10px}
-  .date{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:8px 11px}
-  .date small{display:block;color:var(--muted);font-size:11.5px;font-weight:700}
-  .date b{font-size:13px}
-  .pay{margin-top:11px;border-radius:13px;padding:9px 12px;font-weight:800;font-size:13.5px;text-align:center}
-  .pay-owed{background:var(--red-soft);color:var(--red)}
-  .pay-done{background:var(--brand-soft);color:var(--brand)}
+  .meta{color:var(--muted);font-size:12.5px;margin:4px 0 0}
+  .owed{color:var(--red);font-weight:800}
+  .actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .btn-ghost{background:var(--brand-soft);color:var(--brand);
+    border-color:var(--brand-soft);min-height:50px;flex:1 1 100px}
+  .btn-change{flex:1.5 1 140px;font-size:13.5px}
+  .btn-danger{background:transparent;color:var(--red);
+    border-color:var(--red);min-height:50px;flex:1 1 80px;font-size:13.5px}
+  #pwForm{margin-top:16px}
+  .pw-actions{display:flex;gap:10px}
+  .notice{background:var(--brand-soft);border:1px solid var(--brand);color:var(--brand);
+    border-radius:12px;padding:10px 14px;margin:12px 0;display:none;font-weight:600}
   .decision-notice{display:flex;align-items:center;gap:10px;
     background:var(--brand-soft);border:1.5px solid var(--brand);
     color:var(--brand);border-radius:14px;padding:11px 13px;
@@ -121,14 +75,13 @@
     color:var(--red)}
   .decision-ok{flex:none;border:1.5px solid currentColor;
     background:transparent;color:inherit;border-radius:10px;
-    padding:6px 14px;min-height:40px;font-weight:800;
+    padding:6px 14px;min-height:44px;font-weight:800;
     font-family:inherit;cursor:pointer}
   .btn-renew{width:100%;margin-top:11px;min-height:48px;border:1.5px solid var(--brand);
     background:transparent;color:var(--brand);border-radius:14px;font-weight:800;
     font-size:14.5px;cursor:pointer;font-family:inherit}
-  .btn-renew-urgent{background:linear-gradient(135deg,var(--brand),#0b6e57);color:#fff;
-    border:0;box-shadow:0 8px 20px rgba(14,122,95,.32)}
-  @media (prefers-color-scheme:dark){.btn-renew-urgent{color:#05231a}}
+  .btn-renew-urgent{background:var(--brand);color:#fff}
+  @media (prefers-color-scheme:dark){.btn-renew-urgent{color:#06231a}}
   .renew-pending{margin-top:11px;background:var(--brand-soft);color:var(--brand);
     border-radius:14px;padding:11px;text-align:center;font-weight:800}
   .renew-panel{margin-top:11px;border:1px solid var(--line);background:var(--surface);
@@ -195,9 +148,9 @@
     background:var(--surface2);min-height:48px;font-size:16px;color:inherit;font-family:inherit;margin-top:9px}
   .renew-payer:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
 
-  .forgot-link{display:block;text-align:center;margin-top:13px;
-    color:var(--brand);font-weight:700;text-decoration:none;
-    padding:8px;min-height:40px}
+  .forgot-link{display:flex;align-items:center;justify-content:center;
+    text-align:center;margin-top:13px;color:var(--brand);
+    font-weight:700;text-decoration:none;padding:8px;min-height:44px}
   .renew-dates{margin-top:11px;background:var(--amber-soft);
     border:1px solid var(--amber);color:var(--amber);border-radius:13px;
     padding:9px 12px;font-weight:700;text-align:center}
@@ -210,37 +163,22 @@
     font-size:14.5px;cursor:pointer;font-family:inherit}
 
 
-  /* راحة التصميم (أحمد 2026-12-24): خط 15.5، انحناء موحد 16،
-     تاريخا الاشتراك سطر واحد، زر التجديد أخضر مليان. */
+  /* راحة التصميم (أحمد 2026-12-24): زي تطبيق العميل */
   body{font-size:15.5px}
   .card,.sub-card,.renew-panel{border-radius:16px}
-  .hero p{font-size:14.5px}
-  .field label{font-size:14.5px}
-  .greet-sub,.plan,.renew-plan{font-size:13.5px}
   .platform{font-size:16.5px}
-  .badge{font-size:13.5px}
-  .dates-line{margin-top:11px;color:var(--muted);font-weight:700;
-    font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
-  .dates-line b{color:var(--ink)}
-  .pay{font-size:14.5px;border-radius:12px}
+  .badge,.meta,.renew-plan{font-size:13.5px}
   .btn-renew{background:var(--brand);color:#fff;border-color:var(--brand);
-    font-size:15.5px;min-height:52px;border-radius:14px}
+    font-size:15.5px;min-height:52px}
   @media (prefers-color-scheme:dark){.btn-renew{color:#05231a}}
   .renew-title{font-size:16.5px}
-  .decision-ok{min-height:44px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
-    <div class="hero">
-      <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
-        <path d="M78 30 A34 34 0 1 0 84 52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
-        <path d="M34 52 L46 64 L70 38" fill="none" stroke="#f5b731" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <h1>My Subscriptions</h1>
-    </div>
-    <div class="body">
+    <h1>متابعة اشتراكي 🔗</h1>
+    <p class="sub"></p>
     <form id="loginForm" novalidate>
       <div class="field">
         <label for="phone">رقم الواتساب</label>
@@ -275,14 +213,12 @@
         <button class="btn btn-danger" id="pwCancelBtn" type="button">إلغاء</button>
       </div>
     </form>
-    </div>
   </div>
 </div>
 <script>
 "use strict";
 var API_KEY = "AIzaSyAy3bdTU6B0mcJo6U9Y3uIY_NgBbyVF_P4";
 var PROJECT = "social-deals-4ccee";
-var SAVE_KEY = "mysubscriptions-login";
 var currentLogin = null;
 var lookupSeq = 0;
 var lookupBusy = false;
@@ -291,8 +227,6 @@ var pwBusy = false;
    على خادم بيرد بحد طلبات كان بيغرق الحد أكتر. التحديث
    اليدوي والدخول ما يتأثروش، وحدث online بيصفّرها */
 var autoRefreshCooldownUntil = 0;
-/* حفظ قديم بالكود لوحده ومن غير رقم اتمسح: رسالة عند الفتح */
-var migratedNoPhone = false;
 /* العناصر مرة واحدة عند الفتح بدل البحث عنها في كل دخول وتحديث */
 var elPhone = document.getElementById("phone");
 var elPassword = document.getElementById("password");
@@ -312,60 +246,9 @@ var elPwSubmit = document.getElementById("pwSubmitBtn");
 var elPwCancel = document.getElementById("pwCancelBtn");
 var elForgot = document.getElementById("forgotLink");
 
-var ESC_MAP = {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
-/* أول حرف كامل: الإيموجي ما يتقطعش نصين في الأفاتار.
-   العلم (حرفين إقليميين) والإيموجي المربوط بـZWJ وعلامات
-   التشكيل ولون البشرة كلها جزء من نفس الحرف البصري،
-   فتتاخد معاه بدل ما يبان نص علم أو أول شخص بس */
-function firstChar(text){
-  var clean = String(text || "").replace(/^\s+/, "");
-  if(!clean) return "";
-  try{
-    if(typeof Intl !== "undefined" && Intl.Segmenter){
-      var seg = new Intl.Segmenter(undefined,
-        { granularity:"grapheme" }).segment(clean);
-      var first = seg[Symbol.iterator]().next();
-      if(first && first.value && first.value.segment)
-        return first.value.segment;
-    }
-  }catch(e){}
-  var chars = Array.from(clean);
-  if(!chars.length) return "";
-  function cp(ch){ return ch.codePointAt(0); }
-  function isRegional(ch){
-    var n = cp(ch); return n >= 0x1F1E6 && n <= 0x1F1FF;
-  }
-  function isExtender(ch){
-    var n = cp(ch);
-    return (n >= 0x0300 && n <= 0x036F) ||   /* علامات تشكيل */
-      (n >= 0x0483 && n <= 0x0489) ||
-      (n >= 0x0591 && n <= 0x05BD) || (n >= 0x064B && n <= 0x065F) ||
-      n === 0x0670 || (n >= 0x06D6 && n <= 0x06DC) ||
-      (n >= 0x0E31 && n <= 0x0E3A) || (n >= 0x0E47 && n <= 0x0E4E) ||
-      (n >= 0x1AB0 && n <= 0x1AFF) || (n >= 0x1DC0 && n <= 0x1DFF) ||
-      (n >= 0x20D0 && n <= 0x20FF) ||       /* منها علامة الـkeycap */
-      (n >= 0xFE00 && n <= 0xFE0F) ||       /* محددات الشكل */
-      (n >= 0xFE20 && n <= 0xFE2F) ||
-      (n >= 0x1F3FB && n <= 0x1F3FF) ||     /* لون البشرة */
-      (n >= 0xE0020 && n <= 0xE007F);       /* أعلام فرعية */
-  }
-  var out = chars[0], i = 1;
-  if(isRegional(chars[0]) && chars[1] && isRegional(chars[1])){
-    return out + chars[1];
-  }
-  while(i < chars.length){
-    if(isExtender(chars[i])){ out += chars[i]; i++; continue; }
-    /* رابط ZWJ: اللي بعده جزء من نفس الإيموجي */
-    if(cp(chars[i]) === 0x200D && chars[i + 1]){
-      out += chars[i] + chars[i + 1]; i += 2; continue;
-    }
-    break;
-  }
-  return out;
-}
 function esc(s){
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
-    return ESC_MAP[c];
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
   });
 }
 function digitsOnly(raw){
@@ -377,7 +260,12 @@ function digitsOnly(raw){
     .replace(/\D/g, "");
 }
 function textValue(v, fallback){
-  if(typeof v === "string") return v;
+  /* عوازل اتجاه وحروف تحكم من مستند منشور تالف ما
+     توصلش للعرض، والسطر الجديد يبقى مسافة */
+  if(typeof v === "string") return v
+    .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\u0000-\u001F\u007F]/g, "");
   if(typeof v === "number" && isFinite(v)) return String(v);
   return fallback || "";
 }
@@ -395,23 +283,31 @@ function moneyText(v){
   if(n === 0) n = 0;
   return n.toLocaleString("en-US", {maximumFractionDigits:2});
 }
-var COUNTRY_CODES = ["20","966","971","965","974","973","968","962","961","964",
-  "963","970","967","218","213","216","212","249","222","252",
+/* مستند تالف الشكل ما يتحسبش دخول ناجح، وما يقفلش بديل
+   سليم تحت مرشح رقم تاني، زي My Subscriptions */
+function validCustomerData(data){
+  /* الاسم ما بيظهرش عند العميل (فوق رقم الواتساب) والعرض
+     بيفلتر العناصر التالفة: مستند ناقص الاسم أو فيه عنصر
+     تالف ما يقفلش الدخول كله */
+  return !!(data && Array.isArray(data.subs));
+}
+/* صيغ الرقم المحتملة بالصيغة الدولية: العميل ممكن يكتب المحلي
+   01… أو الدولي +20…، والتطبيق بينشر بالصيغة الدولية */
+var COUNTRY_CODES = ["20","966","971","965","974","973","968","962","961",
+  "964","963","970","967","218","213","216","212","249","222","252",
   "253","269"];
-/* أكواد دول تانية شائعة: كود الدولة في إعدادات Social Deals
-   ممكن يكون أي دولة (ألمانيا 49 مثلاً)، فالرقم المحلي أو
-   الصفر المحلي بعد كود الدولة لازم يوصلوا لصيغتها الدولية
-   كمان، مش الدول العربية بس. دول آخر الاحتمالات وبالتوازي */
+/* أكواد دول تانية شائعة زي My Subscriptions: كود دولة
+   Social Deals ممكن يكون أي دولة (ألمانيا 49 مثلاً) */
 var EXTRA_COUNTRY_CODES = ["1","7","27","30","31","32","33","34","36","39",
   "40","41","43","44","45","46","47","48","49","51","52","54","55","56",
   "57","61","62","63","64","65","66","81","82","84","86","90","91","92",
   "94","98","233","234","254","255","351","352","353","354","356","358","359","370","371","372",
   "374","375","380","381","382","385","386","387","389","420","421","593","880","886","977",
   "992","993","994","995","996","998"];
-/* المرشح الأرجح الأول لوحده (مصر للرقم المحلي، والصيغة الدولية زي
-   ما اتكتبت)، وباقي الاحتمالات آخر حاجة على دفعات متوازية صغيرة.
-   الدخول بالرقم وكلمة المرور معاً، فكل مرشح رقم بيتحسب له معرف
-   مستند بـPBKDF2 تقيل، والترتيب ده بيخلي الأرجح ينجح من أول مرة */
+/* نفس ترتيب My Subscriptions: المرشح الأرجح الأول، وباقي
+   الاحتمالات آخر حاجة على دفعات متوازية صغيرة. الدخول
+   بالرقم وكلمة المرور معاً، فكل مرشح رقم بيتحسب له معرف
+   مستند بـPBKDF2 تقيل */
 function phoneCandidateGroups(raw){
   var d = digitsOnly(raw), primary = [], rest = [];
   if(d.indexOf("00") === 0) d = d.slice(2);
@@ -423,9 +319,6 @@ function phoneCandidateGroups(raw){
      قبل حلقة تصحيح الصفر اللي كانت بتبلعه على إنه كود دولة 1
      وفرع الـ10 أرقام ما يوصلش أبداً */
   if(d.length === 10 && d.charAt(0) === "1") add(primary, "20" + d);
-  /* صفر محلي بعد كود دولة عربية (+20 010…): الصيغة المنشورة من
-     غيره الأول، والصيغة زي ما اتكتبت بعدها عشان أي مستند قديم
-     اتنشر بيها يفضل يوصل لحد ما يتنشر من جديد */
   /* أطول كود دولة الأول، والباقي لحد 11 رقم: الألماني
      +49 0151… باقيه 11 رقم، وسقف 10 كان بيخليه ما يوصلش
      للمنشور 49151… أبداً */
@@ -434,7 +327,9 @@ function phoneCandidateGroups(raw){
   .forEach(function(cc){
     if(d.indexOf(cc + "0") === 0){
       var r = d.slice(cc.length + 1);
-      if(r.length >= 7 && r.length <= 11){ add(primary, cc + r); corrected = true; }
+      if(r.length >= 7 && r.length <= 11){
+        add(primary, cc + r); corrected = true;
+      }
     }
   });
   if(corrected){
@@ -451,9 +346,6 @@ function phoneCandidateGroups(raw){
     if(d.indexOf("015") === 0) add(rest, "49" + d.slice(1));
     if(d.indexOf("010") === 0) add(rest, "82" + d.slice(1));
   }else if(d.charAt(0) === "0" && d.length >= 8){
-    /* الرقم المحلي (055…) ما بيقولش دولته، وSocial Deals بينشره
-       بكود الدولة المضبوط عنده. مصر الأول (الأغلب) لوحدها، وباقي
-       الدول آخر احتمال. كلمة المرور لازم تطابق في كل حالة */
     add(primary, "20" + d.slice(1));
     add(rest, d);
     /* بدايات مميزة تتحط بدري في الاحتمالات بدل آخر القائمة:
@@ -475,17 +367,13 @@ function phoneCandidateGroups(raw){
     add(rest, d);
   }else{
     add(primary, d);
-    /* رقم محلي أجنبي من غير صفر وكود دولة (عُماني 91234567،
-       قطري 55123456، سعودي 551234567): دول كتير أرقامها
-       المحلية كده أصلاً. الصيغة زي ما اتكتبت الأول، وبعدها
-       احتمالات أكواد الدول، وإلا العميل ما يوصلش رغم إنه
-       كاتب رقمه صح */
     if(d.length >= 7 && d.length <= 10)
       COUNTRY_CODES.concat(EXTRA_COUNTRY_CODES)
         .forEach(function(cc){ add(rest, cc + d); });
   }
   function plausible(x){ return x.length >= 8 && x.length <= 15; }
-  return { primary:primary.filter(plausible), rest:rest.filter(plausible) };
+  return { primary:primary.filter(plausible),
+    rest:rest.filter(plausible) };
 }
 function phoneCandidates(raw){
   var g = phoneCandidateGroups(raw);
@@ -510,16 +398,13 @@ function normalizePassword(raw){
     .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
     .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); });
 }
-/* باسورد العميل 10-64 حرف في كل حتة، والمسافات جواه
-   مسموحة. مفيش استثناء لأقصر من 10 */
 function validPassword(pw){
   if(typeof pw !== "string") return false;
   var n = Array.from(pw).length;
   return n >= 10 && n <= 64;
 }
-/* الجديدة بتتحسب بحروف حقيقية مش وحدات UTF-16: 5 إيموجي
-   طولها البرمجي 10 لكنها 5 حروف بس، فما تعديش حد الـ10.
-   الدخول بالحالية زي ما هو عشان ما نقفلش على عميل قائم */
+/* الجديدة بحروف حقيقية مش وحدات UTF-16: 5 إيموجي طولها
+   البرمجي 10 لكنها 5 حروف بس. الدخول بالحالية زي ما هو */
 function validNewPassword(pw){
   if(typeof pw !== "string") return false;
   var n = Array.from(pw).length;
@@ -534,6 +419,47 @@ function validNewPassword(pw){
    لو غلط بسنين ما تمسحش علامة «طلبك وصل» ولا المعلّق */
 var serverClockOffset = 0;
 function portalNowMs(){ return Date.now() + serverClockOffset; }
+/* «النهاردة» بتوقيت القاهرة دايماً زي تطبيق صاحب الاشتراك:
+   جهاز عميل توقيته غير القاهرة حوالين نص الليل كان بيشوف
+   معاينة تجديد وباقي أيام بيوم مختلف عن تأكيد الإدارة.
+   بترجع تاريخاً محلياً بنفس يوم القاهرة عشان المقارنة مع
+   تواريخ الاشتراكات تفضل زي ما هي، وبتتكاش بدقيقة اللحظة
+   المصححة. لو Intl مش متاحة بيرجع لتوقيت الجهاز */
+var _portalCairoFmt = null,
+  _portalCairoCache = { bucket:null, str:"" };
+function portalTodayStr(){
+  var ms = portalNowMs();
+  var bucket = Math.floor(ms / 60000);
+  if(_portalCairoCache.bucket === bucket)
+    return _portalCairoCache.str;
+  try{
+    if(!_portalCairoFmt)
+      _portalCairoFmt = new Intl.DateTimeFormat("en-CA",
+        { timeZone:"Africa/Cairo", year:"numeric",
+          month:"2-digit", day:"2-digit" });
+    var y = "", m = "", d = "";
+    _portalCairoFmt.formatToParts(new Date(ms))
+      .forEach(function(p){
+        if(p.type === "year") y = p.value;
+        else if(p.type === "month") m = p.value;
+        else if(p.type === "day") d = p.value;
+      });
+    if(y && m && d){
+      while(y.length < 4) y = "0" + y;
+      _portalCairoCache = { bucket:bucket,
+        str:y + "-" + m + "-" + d };
+      return _portalCairoCache.str;
+    }
+  }catch(e){}
+  var n = new Date(ms);
+  function p2(v){ return (v < 10 ? "0" : "") + v; }
+  return n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" +
+    p2(n.getDate());
+}
+function portalTodayDate(){
+  var p = portalTodayStr().split("-");
+  return new Date(+p[0], +p[1] - 1, +p[2]);
+}
 function noteServerClock(resp, startedAt){
   try{
     var d = resp && resp.headers && resp.headers.get &&
@@ -749,6 +675,9 @@ function renewPopstate(){
   }
   if(kind === "pw"){
     pwHistoryPushed = false;
+    /* إرسال شغال: الرجوع ما يخفيش النموذج فتضيع رسالة
+       النتيجة جواه، وطبقة رجوع جديدة للضغطة الجاية */
+    if(pwBusy){ pushPwHistory(); return; }
     if(elPwForm.style.display !== "none") hidePwForm(true, true);
     return;
   }
@@ -789,7 +718,8 @@ function payInfo(data){
       .trim();
     if(/^[0-9+()][0-9\s\-().\/]*$/.test(t))
       t = t.replace(/[\s\-().\/]/g, "");
-    return t;
+    /* أطول من 64: يتفرّغ بدل عرض/نسخ قيمة مقصوصة غلط */
+    return t.length <= 64 ? t : "";
   }
   var info = { name:textValue(pay.name)
       .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\r\n]/g, "").trim(),
@@ -935,10 +865,9 @@ function loadPendingRenewals(){
       map = parsed;
   }catch(e){}
   var originalPending = snapshotStoredMap(map);
-  /* تنضيف الخريطة كلها عند التحميل، مش مفتاح العميل الحالي
-     بس: منتهي (90 يوم) أو تالف من أي عميل/اشتراك يتمسح,
-     وسقف عدد للأحدث بس، فالخريطة ما تكبرش بلا حد في
-     localStorage مع عملاء كتير على نفس الجهاز */
+  /* تنضيف الخريطة كلها عند التحميل زي My Subscriptions:
+     منتهي (90 يوم) أو تالف من أي عميل/اشتراك يتمسح،
+     وسقف 100 للأحدث بس */
   var now = portalNowMs(), kept = [], changed = false;
   Object.keys(map).forEach(function(key){
     var entry = map[key];
@@ -1295,6 +1224,22 @@ function collectDecisionNotices(data){
        زرار التجديد، خصوصاً بعد الرفض اللي التاريخ فيه
        ما اتغيرش فالعلامة كانت هتحبس العميل لحد سقفها */
     var key = n.sid ? pendingRenewalKey(n.sid) : null;
+    /* قرار من غير sid (طلب ما اتقراش عند الإدارة واترفض):
+       علامات «طلبك وصل» الأقدم من القرار تتمسح، وإلا
+       العميل يتحبس لحد سقف العلامة رغم الرفض */
+    if(!key && (n.s === "ok" || n.s === "no")){
+      if(!pending) pending = loadPendingRenewals();
+      Object.keys(pending).forEach(function(k){
+        var pTs = pending[k] && Number(pending[k].ts);
+        var nAt = Number(n.at) || 0;
+        if(nAt === 0 || (isFinite(pTs) &&
+           (pTs > portalNowMs() + 10 * 60 * 1000 ||
+            nAt >= pTs - 10 * 60 * 1000))){
+          delete pending[k];
+          pendingChanged = true;
+        }
+      });
+    }
     if(key){
       if(!pending) pending = loadPendingRenewals();
       /* إشعار قديم أول مرة يتشاف ما يمسحش علامة طلب
@@ -1405,7 +1350,7 @@ if(typeof window !== "undefined" && window.addEventListener){
     }
   });
 }
-/* صياغة عدد الأيام واحدة في التنبيه والشارة: يوم واحد/
+/* صياغة عدد الأيام واحدة مع My Subscriptions: يوم واحد/
    يومين/3-10 أيام/أكتر من 10 يوم */
 function daysCountText(n){
   n = Math.abs(Math.round(Number(n) || 0));
@@ -1503,12 +1448,8 @@ function dismissExpiryAlert(key){
   sessionExpiryAlerts = sessionExpiryAlerts.filter(function(a){
     return a.key !== key; });
   /* «تمام» هي اللي تعلّم التنبيه اتشاف النهاردة */
-  var nowD = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  function p2d(n){ return (n < 10 ? "0" : "") + n; }
   var seenMap = loadExpirySeen();
-  seenMap[key] = nowD.getFullYear() + "-" +
-    p2d(nowD.getMonth() + 1) + "-" + p2d(nowD.getDate());
+  seenMap[key] = portalTodayStr();
   var seenKeys = Object.keys(seenMap);
   if(seenKeys.length > 200){
     seenKeys.sort(function(a, b){
@@ -1615,7 +1556,8 @@ function pwNoticeArrived(n){
      currentLogin.pendingPassword){
     var pendTs = Number(currentLogin.pendingPasswordTs) || 0;
     var noticeAt = Number(n.at) || 0;
-    /* طلب أحدث اتبعت بعد الرفض ما يخسرش معلّقه */
+    /* طلب أحدث اتبعت بعد الرفض ما يخسرش معلّقه، إلا لو
+       ختمه في المستقبل بساعة جهاز غلط فهو غير موثوق */
     if(!noticeAt || !pendTs ||
        pendTs > portalNowMs() + 10 * 60 * 1000 ||
        pendTs <= noticeAt + 10 * 60 * 1000){
@@ -1698,7 +1640,8 @@ function sendRenewal(phoneIntl, password, sid, months, price, payFrom, end,
     ? payFrom.method : "";
   var payer = cleanPayerPhone(payFrom && payFrom.payer);
   var to = payFrom && typeof payFrom.to === "string"
-    ? payFrom.to.trim().slice(0, 32) : "";
+    ? payFrom.to.trim() : "";
+  if(to.length > 64) to = "";
   /* تجديد من غير دفع (الرصيد غطّى السعر): مفيش دفع أصلاً
      فمفيش طريقة/رقم، والطلب يوصل للتأكيد زي أي طلب */
   if(cleanPrice > 0 && (!method || !payer || !to))
@@ -1796,6 +1739,8 @@ function copyFallback(text){
     return !!ok;
   }catch(e){ return false; }
   finally{
+    /* execCommand أو select رموا: الخانة المؤقتة ما تفضلش
+       ملزوقة في الصفحة */
     if(area && area.parentNode) area.parentNode.removeChild(area);
   }
 }
@@ -1861,10 +1806,7 @@ function renewNewEnd(sub, months){
   if(!months) return null;
   /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
      العميل لو غلط بسنين */
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(),
-    now.getDate());
+  var today = portalTodayDate();
   var endD = parseDateStrict(sub && sub.end);
   /* يوم الانتهاء نفسه لسه شغال: الامتداد من نهايته بيوم
      التثبيت، مش من النهاردة فيضيع التثبيت وينقص أيام */
@@ -1879,10 +1821,7 @@ function renewNewEnd(sub, months){
 function renewDatesText(sub, months){
   /* النهاردة بالساعة المصححة من الخادم، مش ساعة جهاز
      العميل لو غلط بسنين */
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(),
-    now.getDate());
+  var today = portalTodayDate();
   var endD = parseDateStrict(sub && sub.end);
   var text = "الانتهاء الحالي: " + fmtDateValue(endD);
   var newD = renewNewEnd(sub, months);
@@ -2115,10 +2054,8 @@ function closeRenew(fromPopstate, keepHistory, focusBack){
     deferredRender = false;
     if(lastData) render(lastData);
   }
-  /* تحديث اتأجل واللوحة مفتوحة بيتنفذ دلوقتي. القفل
-     لفتح لوحة اشتراك تاني (keepHistory من openRenew) ما
-     يحدّثش في النص: العلم يفضل للقفلة الأخيرة */
-  if(pendingAutoRefresh && !keepHistory && !renewBusy){
+  if(typeof pendingAutoRefresh !== "undefined" &&
+     pendingAutoRefresh && !keepHistory && !renewBusy){
     pendingAutoRefresh = false;
     if(typeof autoRefresh === "function") autoRefresh();
   }
@@ -2148,6 +2085,32 @@ function renewNext(){
   if(!option || !validMonths(option.m) ||
      validCashPrice(option.p, option.f) == null)
     return false;
+  /* تحديث يدوي واللوحة مفتوحة جاب سعر/رقم استلام جديد:
+     خطوة الدفع ما تتعرضش بالقديم والعميل يحوّل غلط،
+     اللوحة تتحدث للمراجعة الأول زي قبل الإرسال بالظبط */
+  if(lastData){
+    var check = renewMaterialCheck(renewState, lastData, null);
+    if(check.changed){
+      if(!check.sub || check.selected < 0 ||
+         !check.options.length || !check.pay){
+        applyRenewChanged(renewState, check, lastData, currentLogin);
+        return false;
+      }
+      /* نفس المدة موجودة بسعر/رقم جديد: خطوة الدفع
+         تتعرض بالجديد مع تنبيه مراجعة، مش بالقديم */
+      renewState.sub = check.sub;
+      renewState.end = check.sub.end;
+      renewState.options = check.options;
+      renewState.pay = check.pay;
+      renewState.selected = check.selected;
+      renewState.currency =
+        textValue(lastData.currency, "جنيه") || "جنيه";
+      renewState.step = 2;
+      var rendered = renderRenewStep();
+      showRenewMsg("البيانات اتغيرت، راجع التفاصيل والسعر");
+      return rendered;
+    }
+  }
   renewState.step = 2;
   return renderRenewStep();
 }
@@ -2252,6 +2215,9 @@ function renewMaterialCheck(state, data, payFrom){
   }
   var changed = String(sub.end || "") !== String(state.end || "") ||
     !pay || selected < 0 ||
+    (state.pay && pay && (pay.instapay !== state.pay.instapay ||
+      pay.wallet !== state.pay.wallet ||
+      pay.name !== state.pay.name)) ||
     options[selected].p !== chosen.p ||
     (options[selected].f || null) !== (chosen.f || null) ||
     (textValue(data && data.currency, "جنيه") || "جنيه") !==
@@ -2285,6 +2251,10 @@ function applyRenewChanged(state, check, data, session){
   state.end = check.sub.end;
   state.options = check.options;
   state.pay = check.pay;
+  /* المدة المختارة اتحذفت: ما تتبدلش تلقائياً بمدة تانية
+     جوه خطوة الدفع فيبعت العميل طلب مدة ما دفعهاش،
+     نرجع لخطوة اختيار المدة يختار بنفسه ويضغط «دفع» */
+  if(check.selected < 0) state.step = 1;
   state.selected = check.selected >= 0 ? check.selected : 0;
   state.currency = textValue(data && data.currency, "جنيه") ||
     "جنيه";
@@ -2528,15 +2498,6 @@ elResult.addEventListener("click", function(ev){
   hit = findDataAttr(ev.target, "data-renew");
   if(hit) openRenew(parseInt(hit.value, 10));
 });
-elResult.addEventListener("input", function(ev){
-  if(ev && ev.target && ev.target.id === "renew-payer"){
-    try{ sessionStorage.removeItem("msPayerDraft");
-      sessionStorage.setItem("msPayerDraft:" +
-        ((currentLogin && currentLogin.phoneIntl) || ""),
-        ev.target.value); }
-    catch(e){}
-  }
-});
 /* Enter في خانة رقم الدافع يبعت زي «تم الدفع» */
 elResult.addEventListener("keydown", function(ev){
   if(ev && (ev.key === "Enter" || ev.keyCode === 13) &&
@@ -2579,46 +2540,37 @@ function parseDateStrict(s){
      d.getMonth() !== +p[1] - 1 || d.getDate() !== +p[2]) return null;
   return d;
 }
-/* التاريخ بأرقام بس زي 20-12-2026، من غير أسماء شهور */
-var fmtCache = Object.create(null), fmtCacheCount = 0;
-function fmtDate(s, d){
-  if(typeof s !== "string") return "—";
-  if(fmtCache[s]) return fmtCache[s];
-  d = d || parseDateStrict(s);
+function fmtDate(s){
+  var d = parseDateStrict(s);
   if(!d) return "—";
   function p2(n){ return (n < 10 ? "0" : "") + n; }
-  var out = "\u2066" + p2(d.getDate()) + "-" +
-    p2(d.getMonth() + 1) + "-" + padYear(d.getFullYear()) + "\u2069";
-  if(fmtCacheCount >= 500){
-    fmtCache = Object.create(null); fmtCacheCount = 0;
-  }
-  fmtCache[s] = out;
-  fmtCacheCount++;
-  return out;
+  /* عزل اتجاه التاريخ عشان ما يتعكسش جوه الكلام العربي */
+  return "\u2066" + p2(d.getDate()) + "-" + p2(d.getMonth() + 1) +
+    "-" + padYear(d.getFullYear()) + "\u2069";
 }
-function statusBadge(sub, endD, today, startD){
+function daysLeft(end){
+  var endD = parseDateStrict(end);
+  if(!endD) return null;
+  var today = portalTodayDate();
+  return Math.round((endD - today) / 86400000);
+}
+function statusBadge(sub){
   if(sub.status === "cancelled")
     return '<span class="badge badge-red">ملغي</span>';
-  if(!endD) return '<span class="badge badge-amber">تاريخ مش مظبوط</span>';
-  /* اشتراك لسه ما بدأش: «باقي 50 يوم» بتتقرأ إنه شغال،
-     فالشارة تقول هيبدأ إمتى بدل فاضل على نهايته كام */
-  if(startD && startD > today && endD >= today && startD <= endD){
-    var startsIn = Math.round((startD - today) / 86400000);
+  var d = daysLeft(sub.end);
+  if(d == null) return '<span class="badge badge-amber">تاريخ مش مظبوط</span>';
+  /* اشتراك لسه ما بدأش: الشارة تقول هيبدأ إمتى بدل
+     «باقي كذا يوم» اللي بتتقرأ إنه شغال */
+  var startsIn = daysLeft(sub.start);
+  if(startsIn != null && startsIn > 0 && d >= 0 && startsIn <= d)
     return '<span class="badge badge-green">' +
       (startsIn === 1 ? "يبدأ بكرة" : "يبدأ بعد " + daysCountText(startsIn)) +
       '</span>';
-  }
-  var d = Math.round((endD - today) / 86400000);
   if(d < 0) return '<span class="badge badge-red">خلص من ' + daysCountText(d) + '</span>';
   if(d === 0) return '<span class="badge badge-amber">هيخلص النهاردة</span>';
   if(d === 1) return '<span class="badge badge-amber">هيخلص بكرة</span>';
   if(d <= 7) return '<span class="badge badge-amber">باقي ' + daysCountText(d) + '</span>';
   return '<span class="badge badge-green">باقي ' + daysCountText(d) + '</span>';
-}
-function progressPct(startD, endD, today){
-  if(!startD || !endD || endD <= startD) return null;
-  var pct = Math.round((today - startD) / (endD - startD) * 100);
-  return Math.max(0, Math.min(100, pct));
 }
 var lastRenderSig = "";
 /* الملغي مستخبي ورا «عرض الكل»، والنسخة المحفوظة باينة
@@ -2668,12 +2620,11 @@ function render(data, isCached){
     return;
   }
   /* تحديث دوري من غير جديد: ما نعيدش الرسم على الفاضي
-     ولا نهز الشاشة. البصمة فيها البيانات واليوم وطلبات
-     التجديد المعلقة المحلية عشان أي تغيير حقيقي يترسم */
+     زي My Subscriptions. البصمة فيها البيانات واليوم
+     وطلبات التجديد المعلقة المحلية */
   try{
     var sig = JSON.stringify(data) + "|" +
-      new Date(typeof portalNowMs === "function"
-        ? portalNowMs() : Date.now()).toDateString() + "|" +
+      portalTodayStr() + "|" +
       JSON.stringify(loadPendingRenewals()) + "|" +
       (showAllSubs ? "all" : "vis") + "|" +
       (showingCachedData ? showingCachedAt : 0) + "|" +
@@ -2687,103 +2638,80 @@ function render(data, isCached){
   var rawSubs = Array.isArray(data.subs) ? data.subs : [];
   var subs = rawSubs.filter(
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
-  /* فوق يظهر رقم الواتساب بدل الاسم (أمر أحمد): المصري
-     بصيغته المحلية 01...، وغيره بالصيغة الدولية */
+  var currency = textValue(data.currency, "جنيه") || "جنيه";
+  var shownRemaining = 0;
+  /* فوق رقم الواتساب بدل الاسم (أمر أحمد): المصري محلي */
   var phoneIntl = digitsOnly(currentLogin && currentLogin.phoneIntl);
   var phone = /^20\d{10}$/.test(phoneIntl)
     ? "0" + phoneIntl.slice(2)
     : phoneIntl ? "+" + phoneIntl
     : digitsOnly(currentLogin && currentLogin.phone);
-  var currency = textValue(data.currency, "جنيه") || "جنيه";
-  var shownRemaining = 0;
-  var now = new Date(typeof portalNowMs === "function"
-    ? portalNowMs() : Date.now());
-  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  var parts = ['<div class="greet"><span class="avatar">☎</span><span>' +
-    '<span class="greet-name" dir="ltr">' + esc(phone) +
-    '</span></span></div>'];
-  var subEntries = sortedSubEntries(rawSubs, today);
+  var html = '<p class="sub" dir="ltr" style="margin-top:18px">' +
+    esc(phone) + '</p>';
+  var todayD = portalTodayDate();
+  var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
   var cancelledCount = subEntries.filter(function(e){
     return e.sub.status === "cancelled"; }).length;
   var visibleEntries = showAllSubs ? subEntries
     : subEntries.filter(function(e){
         return e.sub.status !== "cancelled"; });
-  parts.push(offlineNoteHtml());
-  parts.push(decisionNoticesHtml(data));
-  parts.push(expiryAlertsHtml(data,
-    subEntries.map(function(e){ return e.sub; }), today, pay,
-    subEntries.map(function(e){ return e.index; })));
-  if(!subs.length)
-    parts.push('<div class="empty"><span class="big">📭</span>مفيش اشتراكات</div>');
+  html += offlineNoteHtml();
+  html += decisionNoticesHtml(data);
+  html += expiryAlertsHtml(data,
+    subEntries.map(function(e){ return e.sub; }), todayD, pay,
+    subEntries.map(function(e){ return e.index; }));
+  if(!subs.length) html += '<p class="sub">مفيش اشتراكات</p>';
   else if(!visibleEntries.length)
-    parts.push('<div class="empty"><span class="big">📭</span>مفيش اشتراكات شغالة</div>');
-  /* كل اشتراك: تاريخاه بيتحللوا مرة واحدة ويتشاركوا بين
-     الشارة وشريط التقدم والعرض، بدل خمس مرات */
-  for(var i = 0; i < visibleEntries.length; i++){
-    var sub = visibleEntries[i].sub;
+    html += '<p class="sub">مفيش اشتراكات شغالة</p>';
+  html += visibleEntries.map(function(entry){
+    var sub = entry.sub, i = entry.index;
     var remaining = moneyValue(sub.remaining);
     shownRemaining += remaining;
-    var startD = parseDateStrict(sub.start);
-    var endD = parseDateStrict(sub.end);
-    var pct = progressPct(startD, endD, today);
-    var platform = textValue(sub.platform, "اشتراك") || "اشتراك";
     var plan = textValue(sub.plan);
-    parts.push('<div class="sub-card">' +
-      '<div class="sub-head"><span class="tile">' + esc(firstChar(platform)) + '</span>' +
-      '<span><span class="platform">' + esc(platform) + '</span>' +
-      (plan ? '<br><span class="plan">' + esc(plan) + '</span>' : "") +
-      '</span>' + statusBadge(sub, endD, today, startD) + '</div>' +
-      (pct == null ? "" : '<div class="bar"><i style="width:' + pct + '%"></i></div>') +
-      '<div class="dates-line">بدأ <b>' + esc(fmtDate(sub.start, startD)) +
-      '</b> • هيخلص <b>' + esc(fmtDate(sub.end, endD)) + '</b></div>' +
+    return '<div class="sub-card">' +
+      '<div class="sub-head"><span class="platform">' +
+      esc(textValue(sub.platform, "اشتراك") || "اشتراك") +
+      (plan ? ' <span class="meta">' + esc(plan) + '</span>' : "") +
+      '</span>' + statusBadge(sub) + '</div>' +
+      '<p class="meta">بدأ ' + esc(fmtDate(sub.start)) +
+      ' • هيخلص ' + esc(fmtDate(sub.end)) + '</p>' +
       (remaining > 0
-        ? '<div class="pay pay-owed">الباقي: ' + esc(moneyText(remaining)) + ' ' +
-          esc(currency) + '</div>'
+        ? '<p class="meta owed">الباقي: ' + esc(moneyText(remaining)) + ' ' +
+          esc(currency) + '</p>'
         : '') +
       (moneyValue(sub.credit) > 0
-        ? '<div class="pay">رصيد ليك: ' +
-          esc(moneyText(moneyValue(sub.credit))) + ' ' + esc(currency) +
-          '</div>'
+        ? '<p class="meta">رصيد ليك: ' +
+          esc(moneyText(moneyValue(sub.credit))) + ' ' + esc(currency) + '</p>'
         : '') +
-      renewButtonHtml(sub, visibleEntries[i].index,
-        !!endD && (!startD || startD <= today) &&
-        Math.round((endD - today) / 86400000) <= 7, pay) +
-      '</div>');
-  }
-  parts.push(showAllButtonHtml(cancelledCount));
-  /* إجمالي الباقي من كل الاشتراكات، حتى اللي اتقصت من
-     القائمة عشان حجم المستند: يبان بس لو أكبر من مجموع
-     المعروض، فمفيش سطر زيادة في الحالة العادية */
+      renewButtonHtml(sub, i, (function(){
+        var d = daysLeft(sub.end), startsIn = daysLeft(sub.start);
+        return d != null && d <= 7 &&
+          !(startsIn != null && startsIn > 0 && startsIn <= d);
+      })(), pay) +
+      '</div>';
+  }).join("");
+  html += showAllButtonHtml(cancelledCount);
   var totalBalance = moneyValue(data.balance);
   if(totalBalance > shownRemaining + 0.005)
-    parts.push('<div class="pay pay-owed">إجمالي الباقي: ' +
-      esc(moneyText(totalBalance)) + ' ' + esc(currency) + '</div>');
-  elResult.innerHTML = parts.join("");
+    html += '<p class="meta owed">إجمالي الباقي: ' +
+      esc(moneyText(totalBalance)) + ' ' + esc(currency) + '</p>';
+  elResult.innerHTML = html;
   elActions.style.display = "flex";
   /* نموذج الدخول هيختفي: التركيز ما يقعش على body */
   try{
     if(elForm.contains && elForm.contains(document.activeElement) &&
        elRefresh.focus) elRefresh.focus();
   }catch(e){}
-  /* بعد الدخول النموذج يختفي: العميل شايف اشتراكه بس، مش خانات
-     الدخول باينة فوقه. الخروج بيرجّع النموذج */
+  /* بعد الدخول النموذج يختفي: العميل شايف اشتراكه بس.
+     الخروج بيرجّع النموذج */
   elForm.style.display = "none";
-}
-/* نفس تحقق portal.html: مستند تالف الشكل ما يتحسبش دخول
-   ناجح، وما يقفلش بديل سليم تحت مرشح رقم تاني */
-function validCustomerData(data){
-  /* الاسم ما بيظهرش عند العميل (فوق رقم الواتساب) والعرض
-     بيفلتر العناصر التالفة: مستند ناقص الاسم أو فيه عنصر
-     تالف ما يقفلش الدخول كله */
-  return !!(data && Array.isArray(data.subs));
 }
 function fetchDoc(id, timeoutMs){
   var url = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
     "/databases/(default)/documents/portal/" + id + "?key=" + API_KEY;
-  /* مهلة للطلب: شبكة واقفة من غيرها بتعلّق الدخول والتحديث
-     للأبد والزرار يفضل معطّل. وno-store عشان التحديث يجيب
-     الجديد فعلاً وما يخزّنش بيانات العميل في كاش الـWebView */
+  /* مهلة 15 ثانية زي My Subscriptions: شبكة واقفة من غيرها
+     بتعلّق الدخول وزراره للأبد */
   var controller = null, timer = null;
   var opts = { cache:"no-store" };
   try{
@@ -2816,8 +2744,7 @@ function fetchDoc(id, timeoutMs){
     Object.keys(f).forEach(function(k){ data[k] = decode(f[k]); });
     return data;
   });
-  /* مهلة خلصت أصلاً: ارفض على طول بدل مؤقّت 1 مللي ثانية
-     وطلب شبكة جديد بعد ما البحث كله عدى حدّه */
+  /* مهلة خلصت أصلاً: ارفض على طول بدل مؤقّت 1 مللي ثانية */
   if(timeoutMs != null && timeoutMs <= 0){
     try{ if(controller) controller.abort(); }catch(e){}
     return Promise.reject(new Error("timeout"));
@@ -3022,14 +2949,6 @@ function lookupDetailed(phone, password, known, deadline){
     /^\d{8,15}$/.test(known.phoneIntl) ? known.phoneIntl : null;
   var knownDocId = known && typeof known.docId === "string" &&
     /^[0-9a-f]{64}$/.test(known.docId) ? known.docId : null;
-  /* رقم دولي معروف مش من احتمالات الرقم المكتوب (حفظ
-     تالف أو رقم اتبدل): ما يتحبسش البحث عليه هو ومعرفه،
-     يتشال ويتعاد اشتقاقه من الرقم نفسه */
-  if(knownPhoneIntl &&
-     phoneCandidates(phone).indexOf(knownPhoneIntl) < 0){
-    knownPhoneIntl = null;
-    knownDocId = null;
-  }
   if(knownPhoneIntl){
     function attempt(id){
       var left = deadline - Date.now();
@@ -3109,112 +3028,6 @@ function lookup(phone, password){
 function cleanPhoneValue(v){
   return (typeof v === "string" ||
     (typeof v === "number" && isFinite(v))) ? String(v) : "";
-}
-var lastSavedLoginText = "";
-function saveLogin(phone, phoneIntl, password, docId, cid, pendingPassword,
-    pendingPasswordTs){
-  try{
-    var cleanPhone = cleanPhoneValue(phone);
-    var cleanPassword = normalizePassword(password);
-    if(!digitsOnly(cleanPhone) || !validPassword(cleanPassword)){
-      localStorage.removeItem(SAVE_KEY);
-      return false;
-    }
-    var saved = { phone:cleanPhone, password:cleanPassword };
-    /* الرقم الدولي ما يتحفظش غير لو من احتمالات الرقم
-       نفسه، وإلا إعادة الفتح تحبس الدخول على رقم غلط.
-       والمعرف مشتق منه فبيتشال معاه */
-    var intlOk = typeof phoneIntl === "string" &&
-      /^\d{8,15}$/.test(phoneIntl) &&
-      phoneCandidates(cleanPhone).indexOf(phoneIntl) >= 0;
-    if(intlOk) saved.phoneIntl = phoneIntl;
-    if(intlOk && typeof docId === "string" &&
-       /^[0-9a-f]{64}$/.test(docId))
-      saved.docId = docId;
-    if(typeof cid === "string" && /^[0-9a-f]{16}$/.test(cid))
-      saved.cid = cid;
-    var pending = normalizePassword(pendingPassword);
-    if(validPassword(pending) && pending !== cleanPassword &&
-       freshPendingPassword(pending, pendingPasswordTs)){
-      saved.pendingPassword = pending;
-      saved.pendingPasswordTs = pendingPasswordStamp(pendingPasswordTs);
-    }
-    var savedText = JSON.stringify(saved);
-    if(savedText === lastSavedLoginText) return true;
-    try{
-      localStorage.setItem(SAVE_KEY, savedText);
-      lastSavedLoginText = savedText;
-      return true;
-    }catch(e){
-      /* تخزين مليان: فضّي كاشات وحاول تاني */
-      try{
-        localStorage.removeItem(CACHE_KEY);
-        localStorage.removeItem("mysubscriptions-expiry-seen");
-        localStorage.setItem(SAVE_KEY, savedText);
-        lastSavedLoginText = savedText;
-        return true;
-      }catch(e2){
-        /* الجديد ما اتحفظش: القديم ما يفضلش هو المحفوظ،
-           وإلا إعادة الفتح تدخل بعميل تاني */
-        try{ localStorage.removeItem(SAVE_KEY); }catch(e3){}
-        return false;
-      }
-    }
-  }catch(e){ return false; }
-}
-function savedLogin(){
-  try{
-    var raw = localStorage.getItem(SAVE_KEY);
-    if(!raw) return null;
-    var parsed = JSON.parse(raw);
-    if(!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      return null;
-    /* رقم تالف النوع يبقى فاضي بدل عرض [object Object] */
-    var phone = cleanPhoneValue(parsed.phone);
-    var cid = (typeof parsed.cid === "string" &&
-      /^[0-9a-f]{16}$/.test(parsed.cid)) ? parsed.cid : null;
-    if(parsed.password == null && parsed.code != null){
-      /* حفظ قديم بكود قصير: ما عادش باسورد صالح (الحد 10)،
-         فالحفظ يتمسح والعميل يدخل بالرقم والباسورد */
-      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-      migratedNoPhone = true;
-      return null;
-    }
-    var password = normalizePassword(parsed.password);
-    /* حفظ تالف ما يتمسحش: يترفض بس، والنشر أو الدخول اليدوي
-       السليم الجاي يكتب فوقه */
-    if(!validPassword(password) || !digitsOnly(phone)) return null;
-    var pending = normalizePassword(parsed.pendingPassword);
-    var pendingTs = null;
-    if(validPassword(pending) && pending !== password){
-      var rawTs = Number(parsed.pendingPasswordTs);
-      if(!isFinite(rawTs) || rawTs <= 0){
-        /* حفظ قديم من غير وقت طلب: يتختم دلوقتي ويتحفظ
-           الختم من أول قراية */
-        pendingTs = Date.now();
-        try{
-          parsed.pendingPasswordTs = pendingTs;
-          localStorage.setItem(SAVE_KEY, JSON.stringify(parsed));
-        }catch(e){}
-      }else pendingTs = Math.min(rawTs, Date.now());
-    }
-    /* رقم دولي محفوظ مش من احتمالات الرقم المحفوظ نفسه
-       يتشال (ومعرفه معاه) ويتعاد اشتقاقه وقت الدخول،
-       بدل ما يتحبس البحث على مستند مش بتاع الرقم ده */
-    var savedIntl = (typeof parsed.phoneIntl === "string" &&
-      /^\d{8,15}$/.test(parsed.phoneIntl) &&
-      phoneCandidates(phone).indexOf(parsed.phoneIntl) >= 0)
-      ? parsed.phoneIntl : null;
-    return { phone:phone,
-      phoneIntl:savedIntl,
-      password:password,
-      docId:(savedIntl && typeof parsed.docId === "string" &&
-        /^[0-9a-f]{64}$/.test(parsed.docId)) ? parsed.docId : null,
-      cid:cid,
-      pendingPassword:pendingTs ? pending : null,
-      pendingPasswordTs:pendingTs };
-  }catch(e){}
-  return null;
 }
 /* ===== نسخة محفوظة لوقت قطع النت =====
    بعد كل دخول ناجح آخر بيانات معروضة بتتحفظ محلياً مربوطة
@@ -3312,7 +3125,7 @@ function tryShowCached(opts){
     return Promise.resolve(false);
   /* فيه طلب تغيير باسورد معلّق: النسخة المحفوظة بالباسورد
      القديم ما تتعرضش ولا تفضل، لحد ما الجديد يتفعّل
-     وتيجي بيانات جديدة بيه */
+     وتيجي نسخة جديدة بيه */
   if(opts.pendingPassword){
     clearCachedDataFor(cache.phoneIntl, cache.docId);
     return Promise.resolve(false);
@@ -3448,13 +3261,22 @@ function showAllButtonHtml(cancelledCount){
 }
 function clearLogin(){
   lastCachedDataText = ""; lastCachedDataAt = 0;
-  lastSavedLoginText = "";
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
   clearCachedData();
   showAllSubs = false;
   showingCachedData = false;
   showingCachedAt = 0;
   currentLogin = null;
+  /* خروج قسري (الباسورد اتغير) ولوحة التجديد مفتوحة: تتقفل
+     وطبقة رجوعها تتحرر زي زر الخروج اليدوي، وإلا الرجوع
+     على شاشة الدخول بيبدّل خطوة اللوحة بدل الخروج. الرسم
+     المؤجل والتحديث المعلّق بيتصفّروا عشان القفل ما يرسمش
+     بيانات الجلسة اللي لسه خارجة */
+  deferredRender = false;
+  if(typeof pendingAutoRefresh !== "undefined")
+    pendingAutoRefresh = false;
+  if(typeof closeRenew === "function"){
+    try{ closeRenew(); }catch(e){}
+  }
   docIdCache = {};
   docIdCacheCount = 0;
   lookupBusy = false;
@@ -3500,8 +3322,7 @@ function hidePwForm(fromPopstate, focusBack){
     try{ elChange.focus(); }catch(e){}
   }
 }
-/* الدخول الناجح بيتحفظ دايماً من غير اختيار،
-   وfromSaved معناها دخول تلقائي بالمحفوظ أو تحديث الجلسة */
+/* fromSaved معناها تحديث الجلسة الحالية بنفس بياناتها */
 function doLookup(phone, password, _remember, fromSaved,
     knownDocId, knownCid, knownPhoneIntl){
   var seq = ++lookupSeq;
@@ -3509,34 +3330,15 @@ function doLookup(phone, password, _remember, fromSaved,
   password = normalizePassword(password);
   var pendingPassword = null, pendingPhoneIntl = null,
     pendingPasswordTs = null;
-  if(fromSaved){
-    /* بصمة العميل والمعرف والرقم الدولي والمعلّق من الجلسة
-       أو الحفظ لو اللي نادى ما بعتهمش: نفس الباسورد بس،
-       عشان ما نطلبش دخول تاني على الفاضي */
-    var source = null;
-    if(currentLogin && currentLogin.password === password)
-      source = currentLogin;
-    else{
-      var sv = savedLogin();
-      if(sv && sv.password === password) source = sv;
-    }
-    if(source){
-      pendingPassword = source.pendingPassword || null;
-      pendingPasswordTs = source.pendingPasswordTs || null;
-      if(!knownCid) knownCid = source.cid || null;
-      if(!knownDocId) knownDocId = source.docId || null;
-      if(!knownPhoneIntl) knownPhoneIntl = source.phoneIntl || null;
-      if(!digitsOnly(phoneStr)) phoneStr = source.phone || phoneStr;
-    }
-    pendingPhoneIntl = knownPhoneIntl || null;
-  }else{
-    /* دخول يدوي بالباسورد الحالي وفيه طلب تغيير معلّق لنفس
-       العميل: المعلّق يفضل عشان يتجرب في التحديث الجاي */
-    var saved = savedLogin();
-    if(saved && saved.password === password && saved.pendingPassword){
-      pendingPassword = saved.pendingPassword;
-      pendingPasswordTs = saved.pendingPasswordTs || null;
-      pendingPhoneIntl = saved.phoneIntl;
+  if(currentLogin && currentLogin.password === password){
+    pendingPassword = currentLogin.pendingPassword || null;
+    pendingPasswordTs = currentLogin.pendingPasswordTs || null;
+    pendingPhoneIntl = currentLogin.phoneIntl || null;
+    if(fromSaved){
+      if(!knownCid) knownCid = currentLogin.cid || null;
+      if(!knownDocId) knownDocId = currentLogin.docId || null;
+      if(!knownPhoneIntl) knownPhoneIntl = currentLogin.phoneIntl || null;
+      if(!digitsOnly(phoneStr)) phoneStr = currentLogin.phone || phoneStr;
     }
   }
   /* المعلّق ما بينتهيش مهما عدى عليه: يتجرّب لحد ما
@@ -3564,9 +3366,6 @@ function doLookup(phone, password, _remember, fromSaved,
   }
   elError.style.display = "none";
   function invalid(msg){
-    /* مدخلات ناقصة أثناء دخول تلقائي شغال: البحث القديم
-       هيتتجاهل لما يوصل، فالأزرار ترجع هنا بدل ما تفضل
-       معطّلة */
     resetLookupButtons();
     showError(msg);
     return Promise.resolve(false);
@@ -3581,8 +3380,7 @@ function doLookup(phone, password, _remember, fromSaved,
       : "كلمة المرور 10 حروف أو أكثر");
   lookupBusy = true;
   elSubmit.disabled = true;
-  elSubmit.textContent = "…";
-  /* زرار التحديث يبان إنه شغال، بدل ضغطات من غير أي رد باين */
+  elSubmit.textContent = "بيحمّل…";
   elRefresh.disabled = true;
   elChange.disabled = true;
   /* مهلة واحدة صارمة للدخول كله 15 ثانية، مش لكل مرحلة:
@@ -3603,7 +3401,7 @@ function doLookup(phone, password, _remember, fromSaved,
     /* طلب التغيير ممكن يكون اتفعّل عند صاحب الاشتراك: جرّب
        الجديد الأول بمهلة أقصر تسيب وقت للقديم، ولو لسه ما
        اتفعّلش (أو وقع بشبكة) كمّل بالقديم من غير ما تقفل
-       على العميل ولا تمسح دخوله */
+       على العميل */
     var pendingDeadline = Math.min(deadline, Date.now() + 8000);
     attempt = lookupDetailed(phoneStr, pendingPassword,
       { phoneIntl:knownPhoneIntl, docId:null }, pendingDeadline)
@@ -3625,26 +3423,17 @@ function doLookup(phone, password, _remember, fromSaved,
     attempt = attemptCurrent();
   }
   return attempt.then(function(outcome){
-    /* رد بحث أقدم وصل بعد بحث أحدث: الأحدث هو اللي يبان،
-       والقديم ما يغطيش عليه ولا يغيّر الدخول الحالي */
+    /* رد بحث أقدم وصل بعد بحث أحدث: الأحدث هو اللي يبان */
     if(seq !== lookupSeq) return false;
     resetLookupButtons();
     var result = outcome.result, data = result.data;
     var usedPassword = outcome.usedPassword;
-    /* الرقم اتعاد استخدامه لعميل تاني بعد ما الدخول اتحفظ:
-       بصمة العميل مختلفة، فده مش صاحب الدخول المحفوظ وما
-       يعرضش بيانات التاني. الدخول اليدوي نفسه يفضل شغال
-       لصاحبه الجديد */
-    /* مستند من غير بصمة (نشر قديم بعد إعادة استخدام الرقم)
-       مش إثبات إنه نفس العميل: عدم تطابق زي بصمة مختلفة */
+    /* الرقم اتعاد استخدامه لعميل تاني: بصمة مختلفة، فده مش
+       صاحب الجلسة وما يعرضش بيانات التاني */
     if(data && fromSaved &&
        (knownCid ? data.cid !== knownCid
                  : (typeof data.cid === "string" &&
                     /^[0-9a-f]{16}$/.test(data.cid)))){
-      /* دخول محفوظ من غير بصمة والمستند بقى له بصمة: مش
-         متأكدين إنه نفس العميل (الرقم ممكن يكون اتعاد
-         استخدامه)، فما نعرضش بياناته تلقائياً. دخول يدوي
-         واحد يربط البصمة وبعدها يفضل محفوظ */
       elResult.innerHTML = "";
       elActions.style.display = "none";
       elForm.style.display = "";
@@ -3656,11 +3445,8 @@ function doLookup(phone, password, _remember, fromSaved,
                          : "ادخل كلمة المرور تاني");
       return false;
     }
-    /* كل المستندات اللي وصلت تالفة ومفيش بديل سليم:
-       مش دليل إن الباسورد اتغير، فالدخول المحفوظ ما يتمسحش
-       (النشر السليم الجاي يرجّع الدخول زي ما كان)، ومفيش
-       حفظ جديد لدخول ما نجحش. تحديث جلسة شغالة يسيب
-       المعروض زي ما هو ويعرض الخطأ فوقه */
+    /* مستند تالف الشكل ما يتعرضش كأنه عميل من غير اشتراكات،
+       ومش دليل إن الباسورد اتغير فالجلسة ما تتمسحش */
     if((data && !validCustomerData(data)) ||
        (!data && result.malformed)){
       if(!currentLogin){
@@ -3677,16 +3463,13 @@ function doLookup(phone, password, _remember, fromSaved,
       elForm.style.display = "";
       hidePwForm();
       if(fromSaved){
-        /* الباسورد اتغير عند صاحب الاشتراك والدخول المحفوظ
-           بقى غلط نهائياً: امسحه وارجع لشاشة الدخول عشان ما
-           يفضلش يحاول بالقديم كل فتحة. الرقم يفضل مكتوب
-           والباسورد يتمسح عشان يكتب الجديد */
+        /* الباسورد اتغير عند صاحب الاشتراك: الرقم يفضل
+           مكتوب والباسورد يتمسح عشان يكتب الجديد */
         clearLogin();
         elPhone.value = phoneStr;
         elPassword.value = "";
         showError("كلمة المرور اتغيرت، ادخل الجديدة.");
       }else{
-        /* دخول يدوي غلط ما بيتحفظش وما يبوّظش حفظ قديم سليم */
         showError("الرقم أو كلمة المرور غلط");
       }
       return false;
@@ -3705,9 +3488,6 @@ function doLookup(phone, password, _remember, fromSaved,
         /^[0-9a-f]{16}$/.test(data.cid)) ? data.cid : (knownCid || null),
       pendingPassword:keepPending,
       pendingPasswordTs:keepPendingTs };
-    var loginSaved = saveLogin(phoneStr, result.phoneIntl,
-      usedPassword, result.docId, currentLogin.cid,
-      keepPending, keepPendingTs);
     elPhone.value = phoneStr;
     elPassword.value = usedPassword;
     /* طلب تغيير معلّق لسه ما اتفعّلش: النسخة المحفوظة
@@ -3722,10 +3502,10 @@ function doLookup(phone, password, _remember, fromSaved,
         storedPendingAfter.phoneIntl === result.phoneIntl &&
         storedPendingAfter.pendingPassword === usedPassword))
       clearPendingPasswordStore(result.phoneIntl);
-    else if(keepPending && loginSaved)
+    else if(keepPending &&
+            typeof saveLogin === "function")
       /* المعلّق بقى محفوظاً مع الدخول نفسه، فنسخته
-         المنفصلة ما تفضلش بعد خروج عادي. لو حفظ الدخول
-         فشل النسخة المنفصلة تفضل هي الأمان */
+         المنفصلة ما تفضلش بعد خروج عادي */
       clearPendingPasswordStore(result.phoneIntl);
     saveAdminContact(data);
     render(data, false);
@@ -3780,14 +3560,13 @@ if(elForgot && elForgot.addEventListener)
   });
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
-  /* بحث شغال أصلاً (دخول تلقائي أو تحديث): إرسال تاني
-     بالEnter ما يعملش بحث مكرر فوقه */
+  /* بحث شغال أصلاً: إرسال تاني بالEnter ما يعملش بحث
+     مكرر فوقه، زي My Subscriptions */
   if(lookupBusy || pwBusy) return;
   doLookup(elPhone.value, elPassword.value);
 });
 elRefresh.addEventListener("click", function(){
   refreshWasFocused = document.activeElement === elRefresh;
-  /* ضغطات تحديث ورا بعض ما تعملش بحوث متوازية على الفاضي */
   if(currentLogin && !lookupBusy && !pwBusy)
     doLookup(currentLogin.phone, currentLogin.password, false, true,
       currentLogin.docId, currentLogin.cid, currentLogin.phoneIntl);
@@ -3798,8 +3577,6 @@ elLogout.addEventListener("click", function(){
   displayedData = null;
   closeRenew();
   clearDecisionNotices();
-  /* خروج أثناء تحديث شغال: الرد اللي جاي هيتتجاهل، فارجع
-     بالأزرار لحالتها بدل ما زرار الدخول يفضل معطّل للأبد */
   resetLookupButtons();
   elPhone.value = "";
   elPassword.value = "";
@@ -3889,18 +3666,14 @@ elPwForm.addEventListener("submit", function(ev){
         portalNowMs());
       return;
     }
-    /* الجديد يتحفظ معلّق: التحديث وإعادة الفتح يجرّبوه الأول،
+    /* الجديد يفضل معلّق في الجلسة: التحديث يجرّبه الأول،
        ولو لسه ما اتفعّلش الدخول يفضل على الحالي */
     session.pendingPassword = next;
     session.pendingPasswordTs = portalNowMs();
-    if(saveLogin(session.phone, session.phoneIntl,
-        session.password, session.docId, session.cid, next,
-        session.pendingPasswordTs))
-      clearPendingPasswordStore(session.phoneIntl);
-    else
-      /* حفظ الدخول فشل: المعلّق يتحفظ لوحده بدل ما يضيع */
-      savePendingPasswordStore(session.phoneIntl, next,
-        session.pendingPasswordTs);
+    /* مفيش دخول محفوظ هنا: المعلّق يفضل في مخزنه المنفصل،
+       وإلا قفل الصفحة يضيّعه والقديم يقف بعد الموافقة */
+    savePendingPasswordStore(session.phoneIntl, next,
+      session.pendingPasswordTs);
       elPwNew.value = "";
     elPwConfirm.value = "";
     showPwMsg("تم التغيير، في انتظار موافقة المدير", false);
@@ -3913,20 +3686,11 @@ elPwForm.addEventListener("submit", function(ev){
     showPwMsg("طلب التغيير ما اتبعتش، حاول تاني", true);
   });
 });
-/* لما نطلع من التطبيق شيل التركيز من الخانة عشان الكيبورد يقفل
-   وما يسيبش مكانه مستطيل أسود */
-function blurActive(){
-  try{
-    if(document.activeElement && document.activeElement.blur)
-      document.activeElement.blur();
-  }catch(e){}
-}
-/* الرجوع للتطبيق أو رجوع النت يحدّث البيانات لو فيه دخول
-   حالي، بحد أدنى 4 ثواني بين المحاولات عشان الرجوع
-   المتكرر ما يضربش الشبكة، ومفيش بحث فوق بحث شغال */
+/* وهو مفتوح: تحديث دوري كل 8 ثواني ورجوع فوري زي تطبيق
+   العميل، فقرار التجديد أو أي تغيير يبان من غير تحديث
+   يدوي. بيقف مع لوحة التجديد أو الكتابة أو الإخفاء،
+   والخنق 4 ثواني من آخر نجاح */
 var lastAutoRefreshAt = 0;
-/* رجوع للتطبيق ولوحة التجديد مفتوحة: التحديث ما يضيعش،
-   بيتحط مؤجل وبيتنفذ أول ما اللوحة تقفل */
 var pendingAutoRefresh = false;
 function autoRefresh(){
   if(renewOpen || renewBusy){
@@ -3935,8 +3699,6 @@ function autoRefresh(){
     return;
   }
   if(!currentLogin || lookupBusy || pwBusy || document.hidden) return;
-  /* العميل بيكتب في خانات تغيير الباسورد: ما نزعجوش
-     بتحديث يعيد الرسم تحت إيده */
   try{
     var ae = document.activeElement;
     /* التركيز جوه نموذج الباسورد بعد الإرسال (الخانات
@@ -3956,9 +3718,6 @@ function autoRefresh(){
   if(autoRefreshCooldownUntil &&
      Date.now() < autoRefreshCooldownUntil &&
      autoRefreshCooldownUntil - Date.now() <= 60000) return;
-  /* الخنق من آخر تحديث ناجح بس: محاولة فشلت (النت كان
-     واقع) ما تمنعش online/pageshow اللي بعدها من إعادة
-     المحاولة على طول */
   var attempt = doLookup(currentLogin.phone, currentLogin.password,
     false, true, currentLogin.docId, currentLogin.cid,
     currentLogin.phoneIntl);
@@ -3969,48 +3728,28 @@ function autoRefresh(){
   else lastAutoRefreshAt = Date.now();
 }
 if(typeof window.addEventListener === "function"){
-  window.addEventListener("pagehide", blurActive);
+  window.addEventListener("popstate", renewPopstate);
   window.addEventListener("pageshow", autoRefresh);
   /* النت رجع: تهدئة 429/5xx تتصفر والتحديث يشتغل على طول */
   window.addEventListener("online", function(){
     autoRefreshCooldownUntil = 0;
     autoRefresh();
   });
-  window.addEventListener("popstate", renewPopstate);
-  /* غلاف الأندرويد بينادي دي في onResume: الرجوع من
-     الشاشات الأخيرة ممكن ما يطلقش أي حدث في الصفحة */
-  window.__mySubsReturn = autoRefresh;
-  /* وهو مفتوح في الواجهة: بص على الجديد كل 8 ثواني،
-     فتجديد أحمد أو تغييره يبان عند العميل من غير ما
-     يقفل ويفتح. وهو مخفي أو لوحة التجديد مفتوحة أو
-     بيكتب، autoRefresh نفسها بتوقف */
   if(typeof setInterval === "function")
     setInterval(autoRefresh, 8000);
   if(typeof document.addEventListener === "function")
     document.addEventListener("visibilitychange", function(){
-      if(document.hidden) blurActive();
-      else autoRefresh();
+      if(!document.hidden) autoRefresh();
     });
-}
-var saved = savedLogin();
-if(saved){
-  elPhone.value = saved.phone;
-  elPassword.value = saved.password;
-  doLookup(saved.phone, saved.password, false, true,
-    saved.docId, saved.cid, saved.phoneIntl);
-}else if(migratedNoPhone){
-  showError("ادخل الرقم وكلمة المرور");
 }
 /* للاختبارات بس */
 var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   docId:docId, phoneCandidates:phoneCandidates,
-  saveLogin:saveLogin, savedLogin:savedLogin, clearLogin:clearLogin,
-  doLookup:doLookup, render:render,
+  clearLogin:clearLogin, doLookup:doLookup, render:render,
   sendPasswordChange:sendPasswordChange,
   sendRenewal:sendRenewal, renewOptions:renewOptions, payInfo:payInfo,
   canRenew:canRenew, monthsLabel:monthsLabel, copyText:copyText,
   pendingRenewal:pendingRenewal, savePendingRenewal:savePendingRenewal,
-  loadPendingRenewals:loadPendingRenewals,
   openRenew:openRenew, closeRenew:closeRenew, submitRenew:submitRenew,
   dismissDecisionNotice:dismissDecisionNotice,
   dismissExpiryAlert:dismissExpiryAlert,

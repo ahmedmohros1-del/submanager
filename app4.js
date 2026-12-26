@@ -1417,7 +1417,7 @@ function viewSettings(){
       '<div class="field"><label for="newPw">الجديدة</label>'+
       '<input id="newPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="next" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
       '<div class="field"><label for="newPw2">تأكيد الجديدة</label>'+
-      '<input id="newPw2" name="next2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
+      '<input id="newPw2" autocapitalize="off" autocorrect="off" spellcheck="false" name="next2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
       '<div id="pwError"></div>'+
       '<button class="btn btn-primary btn-block" type="submit">غيّر كلمة المرور</button>'+
       '<button class="btn btn-block" type="button" data-action="cancel-change-password" style="margin-top:8px">إلغاء</button>'+
@@ -1464,7 +1464,7 @@ function accountForm(acc){
       '<option value="paused"'+(acc.status==="paused"?" selected":"")+'>موقوف</option>'+
     "</select></div>"+
     '<div class="field"><label for="acNotes">ملاحظة</label>'+
-    '<input id="acNotes" name="notes" type="text" maxlength="1000" value="'+esc(acc.notes||"")+'"></div>'+
+    '<textarea id="acNotes" name="notes" maxlength="1000">'+esc(acc.notes||"")+'</textarea></div>'+
     '<button class="btn btn-primary btn-big" type="submit">'+(isEdit?"حفظ":"ضيف الحساب")+"</button>"+
   "</form>");
 }
@@ -1647,12 +1647,13 @@ function stampAccountPeriods(acc){
     var hasPeriod = (x.history || []).some(function(h){
       return String(h.type || "").trim() !== "دفع";
     });
-    if(hasPeriod || x.accountId !== acc.id || !x.start) return;
+    if(hasPeriod || x.accountId !== acc.id) return;
     var histPaid = (x.history || []).reduce(function(t, h){
       return t + Math.max(0, num(h.paid));
     }, 0);
     if(!Array.isArray(x.history)) x.history = [];
-    x.history.push({ type:"إنشاء", date:x.start,
+    x.history.push({ type:"إنشاء",
+      date:validDateStr(x.start) ? x.start : "",
       price:Math.max(0, num(x.price)), cost:periodCost(x, null),
       paid:Math.max(0, num(x.paid) - histPaid),
       accountId:acc.id, accountCost:null, accountCostSet:false,
@@ -1720,14 +1721,15 @@ function stampPlanPeriodCosts(plat, plan, oldName, oldCost){
     var hasPeriod = (s.history || []).some(function(h){
       return String(h.type || "").trim() !== "دفع";
     });
-    if(!hasPeriod && s.start){
+    if(!hasPeriod){
       var histPaid = (s.history || []).reduce(function(t, h){
         return t + Math.max(0, num(h.paid));
       }, 0);
       var acc = s.accountId ? findAccount(s.accountId) : null;
       var accSnap = accountCostSnapshot(acc);
       if(!Array.isArray(s.history)) s.history = [];
-      s.history.push({ type:"إنشاء", date:s.start,
+      s.history.push({ type:"إنشاء",
+        date:validDateStr(s.start) ? s.start : "",
         price:Math.max(0, num(s.price)),
         cost:num(s.cost) > 0 ? num(s.cost) : num(oldCost),
         paid:Math.max(0, num(s.paid) - histPaid),
@@ -2303,7 +2305,7 @@ function renewalEndForMonths(sub, months){
    رصيد الدفع الزيادة المرحّل بيخصم من المستحق ويفضل مرحّل
    لو زاد عن سعر التجديد، وسجل الحركة بياخد النقدي بس عشان
    الرصيد اتسجل دخلاً في فترته الأصلية */
-function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
+function applyRenewal(rs, rEnd, rPrice, rPaidAmount, paymentId){
   if(!rs) return { ok:false, error:"الاشتراك مش موجود" };
   if(String(rs.status || "") === "cancelled")
     return { ok:false,
@@ -2359,12 +2361,16 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
   var renewHasPeriod = (rs.history || []).some(function(h){
     return String(h.type || "").trim() !== "دفع";
   });
-  if(!renewHasPeriod && validDateStr(rs.start)){
+  /* من غير بداية صالحة برضه تتكتب بتاريخ فاضي زي تسجيل
+     الدفع: اشتراك قديم بلا بداية كان بيضيّع مبيعات فترته
+     الأولى ومدفوعها من المالية بعد التجديد */
+  if(!renewHasPeriod){
     var renewHistPaid = (rs.history || []).reduce(function(t, h){
       return t + Math.max(0, num(h.paid));
     }, 0);
     if(!Array.isArray(rs.history)) rs.history = [];
-    rs.history.push({ type:"إنشاء", date:rs.start,
+    rs.history.push({ type:"إنشاء",
+      date:validDateStr(rs.start) ? rs.start : "",
       price:Math.max(0, num(rs.price)),
       cost:(typeof financeSubCost === "function")
         ? financeSubCost(rs) : Math.max(0, num(rs.cost)),
@@ -2421,8 +2427,14 @@ function applyRenewal(rs, rEnd, rPrice, rPaidAmount){
     accountCost: renewSnap.cost,
     accountCostSet: renewSnap.set,
     paid:rPaidAmount,
-    payLog:rPaidAmount > 0 ? [{ id:uid(), date:todayStr(),
-      amount:rPaidAmount }] : [] });
+    /* معرّف حتمي لنفس التجديد: تأكيد نفس الطلب أو نفس
+       التجديد اليدوي من جهازين قبل المزامنة ما يتحسبش
+       قبضين عند الدمج. طلب العميل بيمرّر معرّف طلبه،
+       واليدوي بيشتق من الاشتراك والفترة والمبلغ واليوم */
+    payLog:rPaidAmount > 0 ? [{ id:paymentId ||
+      ("renewal:" + rs.id + ":" + renewBase + ":" + rEnd +
+       ":" + rPrice + ":" + rPaidAmount + ":" + todayStr()),
+      date:todayStr(), amount:rPaidAmount }] : [] });
   if(rs.customerId && typeof openCustomers !== "undefined")
     openCustomers[rs.customerId] = true;
   return { ok:true, end:rs.end, price:rPrice, paid:rPaidAmount };
@@ -2528,6 +2540,15 @@ var backupSavePending = false;
 var backupExportBusy = false;
 var backupPrevAt = "";
 var backupExportGen = 0;
+function cancelPendingBackupForImport(){
+  if(backupSavePending || backupExportBusy){
+    window.__sdBackupCancelled = true;
+    backupExportGen++;
+  }
+  backupSavePending = false;
+  backupExportBusy = false;
+  clearBackupStored();
+}
 function clearBackupStored(){
   backupPrevAt = "";
   try{
@@ -2536,6 +2557,8 @@ function clearBackupStored(){
   }catch(e){}
 }
 window.__sdFileSaved = function(status, kind){
+  if(typeof fileSavePendingKind !== "undefined")
+    fileSavePendingKind = "";
   /* رد حفظ تقويم (ICS) ما يلمسش تاريخ النسخة الاحتياطية */
   if(kind === "ics"){
     if(status === "saved") toast("نزل الملف ✅");
@@ -2627,10 +2650,11 @@ function exportBackup(confirmedBig){
   /* نسخة أكبر من حد الاستيراد (64MB) مش هتتستورد تاني:
      يتعرف قبل ما يعتمد عليها */
   if(!confirmedBig && vaultRecord &&
-     String(vaultRecord.data || "").length > 60 * 1024 * 1024){
+     String(vaultRecord.data || "").length >
+       64 * 1024 * 1024 - 8192){
     openConfirm("النسخة كبيرة قوي",
-      "حجم البيانات كبير " +
-      "كمّل التصدير برضه؟", "كمّل",
+      "النسخة دي أكبر من حد الاستيراد، " +
+      "مش هينفع تستوردها تاني. كمّل التصدير برضه؟", "كمّل",
       function(){ exportBackup(true); });
     return;
   }
@@ -2638,8 +2662,10 @@ function exportBackup(confirmedBig){
      تاريخ النسخة اللي قبلها، فالإلغاء بعدها يرجّع النهاردة
      والتذكير يقف على نسخة مش موجودة: تصدير واحد بس لحد ما
      الحفظ يخلص أو يتلغي أو يفشل */
-  if(backupExportBusy || backupSavePending){
-    toast("النسخة بتتحفظ، استنى");
+  if(backupExportBusy || backupSavePending ||
+     (typeof fileSavePendingKind !== "undefined" &&
+      fileSavePendingKind)){
+    toast("فيه ملف بيتحفظ، استنى");
     return;
   }
   backupExportBusy = true;
@@ -2671,8 +2697,20 @@ function exportBackup(confirmedBig){
         typeof AndroidBridge.saveFile === "function");
     }catch(e){}
     backupSavePending = androidSave;
-    downloadFile(JSON.stringify(payload, null, 2),
-      "socialdeals-backup-" + todayStr() + ".json", "application/json");
+    var downloadStarted = downloadFile(
+      JSON.stringify(payload, null, 2),
+      "socialdeals-backup-" + todayStr() + ".json",
+      "application/json");
+    if(!downloadStarted){
+      backupSavePending = false;
+      backupExportBusy = false;
+      if(state && state.settings){
+        state.settings.lastBackupAt = backupPrevAt;
+        persist().catch(function(){});
+      }
+      clearBackupStored();
+      return;
+    }
     if(androidSave){
       /* الحارس يفضل مقفول لحد ما أندرويد يرد في __sdFileSaved
          بحفظ أو إلغاء أو فشل. ولو الرد ما وصلش خالص (جسر
@@ -2774,6 +2812,7 @@ function openImportPassword(){
     '<form data-form="import-password">' +
       '<div class="field"><label for="importPw">كلمة مرور النسخة</label>' +
       '<input id="importPw" name="password" type="text" dir="ltr" ' +
+        'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
         'autocomplete="current-password" required></div>' +
       '<div id="importError"></div>' +
       '<button class="btn btn-primary btn-big" type="submit">اتأكد واستورد</button>' +
@@ -3383,7 +3422,10 @@ document.addEventListener("submit", function(ev){
         pendingImport = null;
         importBusy = false;
         _settingsDrafts = null;
-        clearBackupStored();
+        /* حفظ نسخة من قبل الاستيراد لسه معلّق: رده
+           المتأخر يتلغي أثره وما يلمسش تاريخ النسخة
+           المستوردة، وحارس مكان الحفظ يفضل لحد الرد */
+        cancelPendingBackupForImport();
         release();
         /* اتقفل أثناء الكتابة والنسخة اتكتبت على الجهاز:
            تفضل مقفولة وتتفتح بكلمة مرورها، ما تدخلش لوحدها
@@ -3613,10 +3655,10 @@ document.addEventListener("submit", function(ev){
              فتغيير أي واحد فيهم يرجّع التحذير من جديد */
           var accEndKey = id + "|" + accEnd + "|" +
             affected.length + "|" + latestEnd;
-          if(form.dataset.accountEndConfirmed === accEndKey){
+           if(warnConfirmedReady(form,
+                "accountEndConfirmed", accEndKey)){
             /* اتأكدت لنفس الحالة بالظبط: كمّل الحفظ */
-          } else {
-          form.dataset.accountEndConfirmed = accEndKey;
+           } else {
           toast("⚠️ الحساب هيخلص يوم " + fmtDate(accEnd) + "، وعليه " +
             affected.length + " اشتراك بيخلص بعده (آخرهم " +
             fmtDate(latestEnd) + ") — لو متأكد، اضغط حفظ تاني");
@@ -4093,12 +4135,13 @@ document.addEventListener("submit", function(ev){
       var nearInField = nearInName ? "" : nearPhone(cdata.phone);
       var nearFound = nearInName || nearInField;
       if(nearFound &&
-         form.dataset.nearPhoneConfirmed !== nearFound){
-        form.dataset.nearPhoneConfirmed = nearFound;
+         !warnConfirmedReady(form, "nearPhoneConfirmed", nearFound)){
         /* نفس الرقم هيعدي على فحص الرقم المشبوه تحت: تأكيد
            واحد يكفي، ما يطلبش «اضغط حفظ تاني» مرتين لنفس
            الرقم فيحتاج الحفظ 3 ضغطات */
-        if(nearInField) form.dataset.badPhoneConfirmed = cdata.phone;
+        if(nearInField)
+          warnConfirmedReady(form, "badPhoneConfirmed",
+             cdata.phone);
         release();
         toast("⚠️ الرقم «" + nearFound + "» شكله ناقص أو زايد رقم — " +
           (nearInName
@@ -4116,8 +4159,7 @@ document.addEventListener("submit", function(ev){
        والتانية تحفظ لو مقصود، زي الرقم الناقص فوق */
     if(cdata.phone){
       if(customerPhoneSuspicious(cdata.phone)){
-        if(form.dataset.badPhoneConfirmed !== cdata.phone){
-          form.dataset.badPhoneConfirmed = cdata.phone;
+        if(!warnConfirmedReady(form, "badPhoneConfirmed", cdata.phone)){
           release();
           toast("⚠️ رقم الواتساب «" + cdata.phone +
             "» شكله غلط — راجعه، اضغط حفظ تاني لو متأكد");
@@ -4184,8 +4226,7 @@ document.addEventListener("submit", function(ev){
       if(dupPhoneOwners.length){
         var dupPhoneKey = custPhoneNorm + "|" +
           dupPhoneOwners.map(function(x){ return x.id; }).join(",");
-        if(form.dataset.dupPhoneConfirmed !== dupPhoneKey){
-          form.dataset.dupPhoneConfirmed = dupPhoneKey;
+        if(!warnConfirmedReady(form, "dupPhoneConfirmed", dupPhoneKey)){
           release();
           toast("⚠️ الرقم ده مسجل لعميل تاني: «" +
             dupPhoneOwners.map(function(x){ return x.name; })
@@ -4217,8 +4258,7 @@ document.addEventListener("submit", function(ev){
           normalizePhone(cdata.phone) + "|" +
           pendPhoneEntries.map(function(e){
             return e.id; }).join(",");
-        if(form.dataset.pendingPhoneConfirmed !== pendPhoneKey){
-          form.dataset.pendingPhoneConfirmed = pendPhoneKey;
+        if(!warnConfirmedReady(form, "pendingPhoneConfirmed", pendPhoneKey)){
           release();
           toast("⚠️ العميل عنده " + pendPhoneEntries.length +
             " تغيير الرقم ممكن يخفي طلب التجديد المعلّق، اضغط حفظ تاني لو متأكد");
@@ -4382,8 +4422,7 @@ document.addEventListener("submit", function(ev){
           subPlatformName(existingSub) + "|" + subPlatTyped +
           "|" + pendSubEntries.map(function(e){
             return e.id; }).join(",");
-        if(form.dataset.pendingSubConfirmed !== pendSubKey){
-          form.dataset.pendingSubConfirmed = pendSubKey;
+        if(!warnConfirmedReady(form, "pendingSubConfirmed", pendSubKey)){
           release();
           toast("⚠️ الاشتراك عنده " + pendSubEntries.length +
             " طلب تجديد معلّق مدفوع، و" +
@@ -4486,8 +4525,7 @@ document.addEventListener("submit", function(ev){
        في نفس الفورم يرجّع التحذير، مش يعدّي بتأكيد حساب تاني */
     if(acc2 && acc2.status === "paused" &&
        (!existingSub || existingSub.accountId !== acc2.id) &&
-       form.dataset.pausedConfirmed !== acc2.id){
-      form.dataset.pausedConfirmed = acc2.id;
+       !warnConfirmedReady(form, "pausedConfirmed", acc2.id)){
       toast("⚠️ حساب «" + acc2.name + "» موقوف دلوقتي" +
         " — لو متأكد إنه اشتغل، اضغط حفظ تاني");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
@@ -4499,8 +4537,7 @@ document.addEventListener("submit", function(ev){
        عليه أصلاً تعديله ما يتعطّلش */
     if(acc2 && validDateStr(acc2.end) && acc2.end < todayStr() &&
        (!existingSub || existingSub.accountId !== acc2.id) &&
-       form.dataset.expiredConfirmed !== acc2.id + "|" + acc2.end){
-      form.dataset.expiredConfirmed = acc2.id + "|" + acc2.end;
+       !warnConfirmedReady(form, "expiredConfirmed", acc2.id + "|" + acc2.end)){
       toast("⚠️ حساب «" + acc2.name + "» خلص يوم " + fmtDate(acc2.end) +
         " — اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
@@ -4515,10 +4552,7 @@ document.addEventListener("submit", function(ev){
         (existingSub && existingSub.accountId === acc2.id)) &&
        !(existingSub && existingSub.accountId === acc2.id &&
          existingSub.end === end) &&
-       form.dataset.accountEndConfirmed !==
-         acc2.id + "|" + acc2.end + "|" + end){
-      form.dataset.accountEndConfirmed =
-        acc2.id + "|" + acc2.end + "|" + end;
+       !warnConfirmedReady(form, "accountEndConfirmed", acc2.id + "|" + acc2.end + "|" + end)){
       toast("⚠️ حساب «" + acc2.name + "» بيخلص يوم " +
         fmtDate(acc2.end) + "، قبل الاشتراك ما يخلص يوم " +
         fmtDate(end) + " — لو متأكد إنه هيتجدّد، اضغط حفظ تاني");
@@ -4532,8 +4566,7 @@ document.addEventListener("submit", function(ev){
     var subSeatKey = acc2 ? acc2.id + "|" + acc2.seats + "|" +
       start + "|" + end + "|" + subSeatPeak : "";
     if(acc2 && acc2.seats && subSeatPeak >= acc2.seats &&
-       form.dataset.seatConfirmed !== subSeatKey){
-      form.dataset.seatConfirmed = subSeatKey;
+       !warnConfirmedReady(form, "seatConfirmed", subSeatKey)){
       checkSeatWarn(id || null);
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
       release();
@@ -4817,8 +4850,7 @@ document.addEventListener("submit", function(ev){
        ضغطة تحذّر والتانية تجدّد زيهم */
     var renewPausedAcc = rs.accountId ? findAccount(rs.accountId) : null;
     if(renewPausedAcc && renewPausedAcc.status === "paused" &&
-       form.dataset.pausedConfirmed !== renewPausedAcc.id){
-      form.dataset.pausedConfirmed = renewPausedAcc.id;
+       !warnConfirmedReady(form, "pausedConfirmed", renewPausedAcc.id)){
       toast("⚠️ حساب «" + renewPausedAcc.name +
         "» موقوف دلوقتي، اضغط تجديد تاني لو اشتغل");
       if(submitBtn) submitBtn.textContent = "جدّد رغم كده";
@@ -4836,8 +4868,7 @@ document.addEventListener("submit", function(ev){
       renewSeatPeak : "";
     if(renewSeatAcc && renewSeatAcc.seats &&
        renewSeatPeak >= renewSeatAcc.seats &&
-       form.dataset.seatConfirmed !== renewSeatKey){
-      form.dataset.seatConfirmed = renewSeatKey;
+       !warnConfirmedReady(form, "seatConfirmed", renewSeatKey)){
       toast("⚠️ حساب «" + renewSeatAcc.name +
         "» ممتلئ في فترة التجديد (" + renewSeatPeak + " من " +
         renewSeatAcc.seats +
@@ -4851,10 +4882,7 @@ document.addEventListener("submit", function(ev){
     var renewAccWarn = rs.accountId ? findAccount(rs.accountId) : null;
     if(renewAccWarn && validDateStr(renewAccWarn.end) &&
        renewAccWarn.end < rEnd &&
-       form.dataset.accountEndConfirmed !==
-         renewAccWarn.id + "|" + renewAccWarn.end + "|" + rEnd){
-      form.dataset.accountEndConfirmed =
-        renewAccWarn.id + "|" + renewAccWarn.end + "|" + rEnd;
+       !warnConfirmedReady(form, "accountEndConfirmed", renewAccWarn.id + "|" + renewAccWarn.end + "|" + rEnd)){
       toast("⚠️ حساب «" + renewAccWarn.name + "» بيخلص يوم " +
         fmtDate(renewAccWarn.end) + "، قبل التجديد ما يخلص يوم " +
         fmtDate(rEnd) + " — اضغط تجديد تاني لو متأكد");
@@ -5021,8 +5049,7 @@ document.addEventListener("submit", function(ev){
     /* تاريخ بيع لسه مجاش (غلطة سنة/شهر غالباً): الباقي كان
        بيتحسب دين من دلوقتي والدفعة بتظهر في يوم مستقبلي — أول
        ضغطة تحذّر بنفس التاريخ، وتغيير التاريخ يحذّر من جديد */
-    if(sDate > todayStr() && form.dataset.futureConfirmed !== sDate){
-      form.dataset.futureConfirmed = sDate;
+    if(sDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", sDate)){
       toast("⚠️ تاريخ البيع " + fmtDate(sDate) +
         " التاريخ لسه مجاش، اضغط تسجيل تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "سجّل رغم كده";
@@ -5177,8 +5204,7 @@ document.addEventListener("submit", function(ev){
     }
     /* مصروف بتاريخ لسه مجاش: زي البيع، تحذير أول ضغطة بنفس
        التاريخ عشان غلطة تاريخ ما تخفيش المصروف عن شهره */
-    if(eDate > todayStr() && form.dataset.futureConfirmed !== eDate){
-      form.dataset.futureConfirmed = eDate;
+    if(eDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", eDate)){
       toast("⚠️ تاريخ المصروف " + fmtDate(eDate) +
         " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";

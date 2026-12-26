@@ -106,7 +106,8 @@ function toast(msg){
 }
 var moneyCache = Object.create(null);
 function money(n){
-  var cur = (state && state.settings.currency) || "جنيه";
+  var cur = String((state && state.settings.currency) || "جنيه")
+    .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "");
   var raw = typeof n === "number" ? n : num(n);
   /* مبلغ عبثي من استيراد (1e308) جمعه بيطلع Infinity:
      العرض يتقص عند سقف بدل «0» في مربع و«∞» في التاني */
@@ -229,6 +230,18 @@ function warnBeforeSave(form, key, msg, pressWord, btnWord){
   if(btn) btn.textContent = (btnWord || "احفظ") + " رغم كده";
   return false;
 }
+/* نفس حارس 600ms لباقي تحذيرات «اضغط حفظ تاني» اللي بره
+   warnBeforeSave: أول مرة تسجّل المفتاح وختم وقته وترجع
+   false، والتأكيد بنفس المفتاح ما يعديش غير بعد ما التحذير
+   يتلحق يتشاف، فالدوسة المزدوجة ما تتعداش أي تحذير */
+function warnConfirmedReady(form, field, key){
+  if(!form || !form.dataset) return true;
+  if(form.dataset[field] === key)
+    return Date.now() - num(form.dataset[field + "At"]) >= 600;
+  form.dataset[field] = key;
+  form.dataset[field + "At"] = String(Date.now());
+  return false;
+}
 function bigAmountWarnings(pairs){
   var out = [];
   (pairs || []).forEach(function(p){
@@ -260,9 +273,38 @@ function dateStr(d){ var y=String(d.getFullYear());
    (app69 بيتحمل بعد app1، فالحارس بـtypeof؛ وقبل أي مزامنة
    الإزاحة صفر فمفيش تغيير). ساعة جهاز غلط ما تحرّكش
    النهاردة في المالية والانتهاء والتذكيرات */
+/* «النهاردة» بتوقيت القاهرة دايماً، مش توقيت جهاز اللي
+   فاتح التطبيق: جهاز توقيته غير القاهرة حوالين نص الليل
+   كان بيحرّك المالية والانتهاء والتذكيرات يوماً، ومعاينة
+   تجديد العميل بتختلف عن تأكيد أحمد. النتيجة بتتكاش
+   بدقيقة اللحظة المصححة فمفيش تكلفة مع كل نداء، ولو
+   Intl مش متاحة (WebView قديم) بيرجع لتوقيت الجهاز */
+var _cairoFmt = null, _cairoCache = { bucket:null, str:"" };
+function cairoTodayStr(ms){
+  var bucket = Math.floor(ms / 60000);
+  if(_cairoCache.bucket === bucket) return _cairoCache.str;
+  try{
+    if(!_cairoFmt)
+      _cairoFmt = new Intl.DateTimeFormat("en-CA",
+        { timeZone:"Africa/Cairo", year:"numeric",
+          month:"2-digit", day:"2-digit" });
+    var y = "", m = "", d = "";
+    _cairoFmt.formatToParts(new Date(ms)).forEach(function(p){
+      if(p.type === "year") y = p.value;
+      else if(p.type === "month") m = p.value;
+      else if(p.type === "day") d = p.value;
+    });
+    if(y && m && d){
+      while(y.length < 4) y = "0" + y;
+      _cairoCache = { bucket:bucket, str:y + "-" + m + "-" + d };
+      return _cairoCache.str;
+    }
+  }catch(e){}
+  return dateStr(new Date(ms));
+}
 function todayStr(){
-  return dateStr(new Date(typeof syncNowMs === "function"
-    ? syncNowMs() : Date.now()));
+  return cairoTodayStr(typeof syncNowMs === "function"
+    ? syncNowMs() : Date.now());
 }
 function parseDate(s){
   if(!s) return null;
@@ -613,6 +655,107 @@ function wrapDataKey(password, keyOverride){
 /* الحفظ بالدور: كل عملية بتاخد لقطة من البيانات لحظة طلبها وبتتنفذ
    بعد اللي قبلها، فحفظين ورا بعض ميكتبوش فوق بعض بترتيب غلط،
    وحفظ قديم مبيكتبش فوق نسخة مستوردة جديدة. */
+
+/* تبويبان مفتوحان على نفس الخزنة: حفظ التاني ما يمسحش
+   تعديل الأول. قبل الكتابة بنشوف علامة خفيفة في
+   localStorage، ولو السجل على الجهاز اتغير من تبويب تاني
+   بنفكّه وندمج ثلاثياً (الأساس المشترك، لقطتنا، لقطته)
+   بدل الكتابة فوقه. قفل Web Locks لو متاح بيخلي
+   القراءة والدمج والكتابة خطوة واحدة بين التبويبات */
+function vaultRecordFingerprint(record){
+  if(!record) return "";
+  var data = String(record.data || "");
+  return [record.salt || "", record.wrappedKey || "",
+    record.iv || "", data.length, data.slice(0, 32),
+    data.slice(-32), record.updatedAt || ""].join("|");
+}
+function vaultMarker(){
+  try{ return localStorage.getItem("socialdeals-vault-marker") || ""; }
+  catch(e){ return ""; }
+}
+function setVaultMarker(record){
+  try{
+    localStorage.setItem("socialdeals-vault-marker",
+      vaultRecordFingerprint(record));
+  }catch(e){}
+}
+function mergeTabStates(base, ours, theirs){
+  function eq(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+  function clone(v){
+    return v === undefined ? undefined :
+      JSON.parse(JSON.stringify(v));
+  }
+  function merge(b, o, t){
+    if(eq(o, b)) return clone(t);
+    if(eq(t, b) || eq(o, t)) return clone(o);
+    if(Array.isArray(o) && Array.isArray(t)){
+      if(!Array.isArray(b)) b = [];
+      var allIds = b.concat(o).concat(t).every(function(x){
+        return x && typeof x === "object" && x.id != null;
+      });
+      if(allIds){
+        function byId(arr){
+          var m = Object.create(null);
+          arr.forEach(function(x){ m[String(x.id)] = x; });
+          return m;
+        }
+        var bm = byId(b), om = byId(o), tm = byId(t), out = [];
+        var seen = Object.create(null);
+        o.concat(t).forEach(function(x){
+          var id = String(x.id);
+          if(seen[id]) return;
+          seen[id] = true;
+          var inB = id in bm, inO = id in om, inT = id in tm;
+          if(inB && inO && inT)
+            out.push(merge(bm[id], om[id], tm[id]));
+          else if(inB && inO && !inT){
+            /* اتحذف هناك واتعدل هنا: التعديل يعيش بدل
+               ما يضيع، وأحمد يحذفه تاني لو قصده */
+            if(!eq(om[id], bm[id])) out.push(clone(om[id]));
+          }else if(inB && !inO && inT){
+            if(!eq(tm[id], bm[id])) out.push(clone(tm[id]));
+          }else if(inO && inT)
+            out.push(merge(undefined, om[id], tm[id]));
+          else out.push(clone(inO ? om[id] : tm[id]));
+        });
+        return out;
+      }
+      return clone(o);
+    }
+    if(o && t && typeof o === "object" &&
+       typeof t === "object" &&
+       !Array.isArray(o) && !Array.isArray(t)){
+      if(!b || typeof b !== "object" || Array.isArray(b)) b = {};
+      var out2 = {}, keys = Object.create(null);
+      [b, o, t].forEach(function(x){
+        Object.keys(x).forEach(function(k){ keys[k] = true; });
+      });
+      Object.keys(keys).forEach(function(k){
+        var inB = k in b, inO = k in o, inT = k in t;
+        if(inB && inO && inT) out2[k] = merge(b[k], o[k], t[k]);
+        else if(inB && inO && !inT){
+          if(!eq(o[k], b[k])) out2[k] = clone(o[k]);
+        }else if(inB && !inO && inT){
+          if(!eq(t[k], b[k])) out2[k] = clone(t[k]);
+        }else if(inO && inT) out2[k] = merge(undefined, o[k], t[k]);
+        else if(inO) out2[k] = clone(o[k]);
+        else if(inT) out2[k] = clone(t[k]);
+      });
+      return out2;
+    }
+    /* تعارض على نفس القيمة: حفظ التبويب الحالي أحدث فعل */
+    return clone(o);
+  }
+  return merge(base, ours, theirs);
+}
+function withVaultWriteLock(fn){
+  try{
+    if(typeof navigator !== "undefined" && navigator.locks &&
+       typeof navigator.locks.request === "function")
+      return navigator.locks.request("socialdeals-vault-write", fn);
+  }catch(e){}
+  return fn();
+}
 var lastPersistedJson = null, persistChain = Promise.resolve(), vaultGeneration = 0;
 var persistQueued = null;
 function persist(preSnapshot){
@@ -653,44 +796,103 @@ function persist(preSnapshot){
     }));
   }
   var entry = { snapshot:snapshot, key:key, gen:gen,
+    base:lastPersistedJson,
+    wrap:(vaultRecord.salt || "") + "|" +
+      (vaultRecord.wrappedKey || ""),
     started:false, waiters:[] };
   persistQueued = entry;
   var job = persistChain.then(function(){
     entry.started = true;
     if(persistQueued === entry) persistQueued = null;
-    /* حارس الجيل بس: حفظ ما قبل الاستيراد بيقف لأن الاستيراد
-       بيزوّد vaultGeneration. السجل الجديد بيتبني من
-       vaultRecord الحالي وقت التنفيذ، فبياخد أحدث
-       salt/wrappedKey (تغيير كلمة مرور مثلاً) */
     if(entry.gen !== vaultGeneration || !vaultRecord)
       throw new Error("vault-changed");
-    var record = vaultRecord;
-    var iv = crypto.getRandomValues(new Uint8Array(12));
-    var plain = new TextEncoder().encode(entry.snapshot);
-    return crypto.subtle.encrypt({name:"AES-GCM", iv:iv}, entry.key, plain).then(function(cipher){
-      /* بنكتب نسخة جديدة من السجل، والسجل اللي في الذاكرة مبيتبدلش
-         غير بعد ما الكتابة تنجح فعلاً، فلو فشلت مفيش نسخة شبح
-         في الذاكرة مختلفة عن اللي على الجهاز. */
-      /* قائمة بيضاء: حقول غريبة من نسخة مستوردة تالفة ما
-         تفضلش تتكتب مع كل حفظ وتتقل التطبيق */
-      var next = {};
-      ["v","kdf","iterations","salt","wrappedKey","iv","data",
-       "createdAt","updatedAt"].forEach(function(k){
-        if(record[k] !== undefined) next[k] = record[k];
-      });
-      /* تاريخ إنشاء ضخم/مش نص من استيراد ما يفضلش يتكتب
-         مع كل حفظ */
-      if(typeof next.createdAt !== "string" ||
-         next.createdAt.length > 40) delete next.createdAt;
-      next.iv = b64encode(iv.buffer);
-      next.data = b64encode(cipher);
-      next.updatedAt = new Date().toISOString();
-      return idbPut(VAULT_KEY, next).then(function(){
-        if(entry.gen === vaultGeneration){
-          vaultRecord = next;
-          /* لو اتقفل أثناء الحفظ، النص الصريح ميرجعش للذاكرة */
-          if(state) lastPersistedJson = entry.snapshot;
+    return withVaultWriteLock(function(){
+      if(entry.gen !== vaultGeneration || !vaultRecord)
+        throw new Error("vault-changed");
+      var record = vaultRecord;
+      var marker = vaultMarker();
+      var needStoredCheck = !marker ||
+        marker !== vaultRecordFingerprint(record);
+      var storedPromise = needStoredCheck
+        ? idbGet(VAULT_KEY) : Promise.resolve(null);
+      return Promise.resolve(storedPromise).then(function(stored){
+        var snapshotToWrite = entry.snapshot;
+        var mergedState = null;
+        function encryptAndWrite(){
+          var iv = crypto.getRandomValues(new Uint8Array(12));
+          var plain = new TextEncoder().encode(snapshotToWrite);
+          return crypto.subtle.encrypt(
+            {name:"AES-GCM", iv:iv}, entry.key, plain)
+          .then(function(cipher){
+            var next = {};
+            ["v","kdf","iterations","salt","wrappedKey","iv","data",
+             "createdAt","updatedAt"].forEach(function(k){
+              if(record[k] !== undefined) next[k] = record[k];
+            });
+            if(typeof next.createdAt !== "string" ||
+               next.createdAt.length > 40) delete next.createdAt;
+            next.iv = b64encode(iv.buffer);
+            next.data = b64encode(cipher);
+            next.updatedAt = new Date().toISOString();
+            return idbPut(VAULT_KEY, next).then(function(){
+              setVaultMarker(next);
+              if(entry.gen === vaultGeneration){
+                vaultRecord = next;
+                if(state){
+                  lastPersistedJson = snapshotToWrite;
+                  /* دمج تبويب تاني وصل: الحالة في الذاكرة
+                     تبقى المدمجة لو ما حصلش تعديل أحدث
+                     أثناء الحفظ، وإلا التعديل الأحدث
+                     يندمج في حفظه الجاي على الأساس ده */
+                  if(mergedState &&
+                     JSON.stringify(state) === entry.snapshot){
+                    Object.keys(state).forEach(function(k){
+                      if(!(k in mergedState)) delete state[k];
+                    });
+                    Object.keys(mergedState).forEach(function(k){
+                      state[k] = mergedState[k];
+                    });
+                    lastPersistedJson = snapshotToWrite;
+                  }
+                }
+              }
+            });
+          });
         }
+        if(!stored ||
+           vaultRecordFingerprint(stored) ===
+             vaultRecordFingerprint(record))
+          return encryptAndWrite();
+        /* السجل على الجهاز مختلف: تبويب تاني كتب، أو
+           استيراد/تغيير كلمة مرور. نفكّه بنفس مفتاح
+           البيانات وندمج، ولو ما فكّش ما نكتبش فوقه */
+        if(typeof decryptVaultRecordWithKey !== "function")
+          throw new Error("vault-changed-other-tab");
+        return decryptVaultRecordWithKey(stored, entry.key)
+        .then(function(opened){
+          var storedJson = JSON.stringify(opened.state);
+          var baseJson = entry.base || "{}";
+          if(storedJson !== baseJson &&
+             storedJson !== entry.snapshot){
+            var merged = mergeTabStates(
+              JSON.parse(baseJson), JSON.parse(entry.snapshot),
+              opened.state);
+            mergedState = merged;
+            snapshotToWrite = JSON.stringify(merged);
+          }else if(storedJson !== entry.snapshot &&
+                   entry.snapshot === baseJson){
+            mergedState = opened.state;
+            snapshotToWrite = storedJson;
+          }
+          /* تغيير كلمة مرور من تبويب تاني يفضل لو إحنا
+             ما غيّرناش اللفّة في الحفظ ده */
+          var currentWrap = (vaultRecord.salt || "") + "|" +
+            (vaultRecord.wrappedKey || "");
+          if(currentWrap === entry.wrap) record = stored;
+          return encryptAndWrite();
+        }, function(){
+          throw new Error("vault-changed-other-tab");
+        });
       });
     });
   });
@@ -804,7 +1006,7 @@ function saveAndRender(msg){
     }else{ closeModal(true); render(); }
     if(msg) toast(msg);
     return true;
-  }).catch(function(){
+  }).catch(function(saveErr){
     /* الحفظ فشل: rollback مضمون للتعديل ده بس، حتى لو حصل تغيير
        متزامن أثناء الحفظ، والنافذة بتفضل مفتوحة للمحاولة تاني. */
     if(state && snapshotAtSave && baseAtSave){
@@ -817,7 +1019,10 @@ function saveAndRender(msg){
       }
       render();
     }
-    toast("مشكلة في الحفظ، حاول تاني");
+    toast(saveErr && saveErr.message ===
+      "vault-changed-other-tab"
+      ? "البيانات اتغيرت في تبويب تاني، اقفل وافتح التطبيق"
+      : "مشكلة في الحفظ، حاول تاني");
     return false;
   });
 }
@@ -1159,7 +1364,7 @@ function normalizeState(){
   /* عملة جاية من استيراد/مزامنة: حروف HTML والتحكم بتتشال،
      والقص بالحروف الكاملة عشان الإيموجي ما يتقطعش نصين */
   st.currency = Array.from(cleanLoneSurrogates(st.currency)
-    .replace(/[<>"'`\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>"'`\u0000-\u001f\u007f\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, " ")
     .replace(/\s+/g, " ").trim()).slice(0, 20).join("").trim();
   if(!st.currency) st.currency = "جنيه";
   st.countryCode = cleanCountryCode(
@@ -1193,10 +1398,19 @@ function normalizeState(){
      كانوا بيعدّوا ويتخزنوا ويتعرضوا زي ما هما. القص بالحروف
      الكاملة عشان الإيموجي ما يتقطعش نصين، والسقوف أوسع من
      أي إدخال حقيقي فما بتقطعش بيانات شرعية */
-  function cap(v, n){
+  function cap(v, n, keepLines){
     /* عوازل اتجاه خبيثة في اسم مستورد/متزامن ما تعكسش
-       النص في الشاشة ولا في رسالة واتساب ولا التقويم */
+       النص في الشاشة ولا في رسالة واتساب ولا التقويم،
+       وحروف تحكم C0 ما تعديش: سطر جديد مزروع في اسم
+       منصة كان بيحقن سطراً في رسالة واتساب للعميل.
+       الملاحظات بس تحتفظ بأسطرها، وباقي الحقول سطر
+       واحد فالسطر الجديد يبقى مسافة */
     var s = str(v).replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, "");
+    s = keepLines
+      ? s.replace(/\r\n?/g, "\n")
+         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+      : s.replace(/[\r\n\t]+/g, " ")
+         .replace(/[\u0000-\u001F\u007F]/g, "");
     return s.length > n ? Array.from(s).slice(0, n).join("") : s;
   }
   /* سقف مبلغ زي النشر: 1e308 من استيراد جمعُه Infinity
@@ -1321,7 +1535,7 @@ function normalizeState(){
   state.platforms = repairIds(objs(state.platforms)).map(function(p){
     p.name = cap(p.name, 200).trim() || "منصة";
     p.icon = cap(p.icon, 64); p.color = cap(p.color, 32);
-    p.notes = cap(p.notes, 1000);
+    p.notes = cap(p.notes, 1000, true);
     p.category = cap(p.category, 100);
     p.active = boolVal(p.active, true);
     p.standardPlansSeeded = boolVal(p.standardPlansSeeded, false);
@@ -1379,7 +1593,7 @@ function normalizeState(){
      الموجّه بيستخدمهم */
   state.customers = repairIds(objs(state.customers)).map(function(c){
     c.name = cap(c.name, 200).trim() || "عميل";
-    c.phone = cap(c.phone, 32); c.notes = cap(c.notes, 1000);
+    c.phone = cap(c.phone, 32); c.notes = cap(c.notes, 1000, true);
     if(!_portalPwValidForRepair(c.portalPassword)){
       /* الناقصة أو الأقصر من 10 تتولد لها بديلة 10 حروف */
       c.portalPassword = _deterministicPortalPassword(c);
@@ -1391,6 +1605,17 @@ function normalizeState(){
     delete c.portalCode;
     delete c.portalLegacyCode;
     delete c.portalCodeMigratedAt;
+    /* كلمة سابقة مؤقتة لفك طلب تجديد اتبعت قبل تغيير
+       الباسورد: 7 أيام بس، وبعدها أو لو تالفة تتمسح */
+    if(!_portalPwValidForRepair(c.portalPrevPassword) ||
+       String(c.portalPrevPassword).trim() ===
+         String(c.portalPassword || "").trim() ||
+       !(num(c.portalPrevPasswordUntil) > Date.now()) ||
+       num(c.portalPrevPasswordUntil) >
+         Date.now() + 8 * 24 * 3600 * 1000){
+      delete c.portalPrevPassword;
+      delete c.portalPrevPasswordUntil;
+    }
     return c;
   });
   delete state.learn; /* بقايا بوت قديمة */
@@ -1398,7 +1623,7 @@ function normalizeState(){
     a.name = cap(a.name, 200).trim() || "حساب";
     a.platformId = str(a.platformId);
     a.platformName = cap(a.platformName, 200);
-    a.email = cap(a.email, 254); a.notes = cap(a.notes, 1000);
+    a.email = cap(a.email, 254); a.notes = cap(a.notes, 1000, true);
     a.start = validDateValue(a.start); a.end = validDateValue(a.end);
     a.seats = seatsVal(a.seats);
     a.renewalCost = nonNeg(a.renewalCost);
@@ -1447,7 +1672,7 @@ function normalizeState(){
     /* معرّف حساب رقمي (بيانات قديمة/استيراد) يتحول لنص زي باقي
        المعرّفات، وإلا الربط بالمقعد والحساب بيضيع بصمت */
     x.accountId = x.accountId == null ? null : str(x.accountId);
-    x.notes = cap(x.notes, 1000); x.ref = cap(x.ref, 200);
+    x.notes = cap(x.notes, 1000, true); x.ref = cap(x.ref, 200);
     /* سجل الفترات: لفة واحدة بدل تصفية وmap ومصفوفات وسيطة،
        بنفس التنضيف بالظبط (التطبيع بيحصل مع كل حفظ) */
     /* سقف أحدث 2000 فترة: السجل بيترتب بالإضافة فالأحدث آخره،
@@ -1587,7 +1812,7 @@ function normalizeState(){
   });
   state.expenses = repairIds(objs(state.expenses)).map(function(e){
     e.title = cap(e.title || e.name, 200);
-    e.category = cap(e.category, 100); e.notes = cap(e.notes, 1000);
+    e.category = cap(e.category, 100); e.notes = cap(e.notes, 1000, true);
     e.date = validDateValue(e.date);
     /* مصروف سالب من بيانات قديمة ميرفعش الربح */
     e.amount = nonNeg(e.amount != null ? e.amount :
@@ -1606,7 +1831,7 @@ function normalizeState(){
     /* البيع مربوط بالعميل بمعرّفه لو معروف، عشان عميل اتحذف
        واتضاف تاني بنفس الاسم ما يرثش بيعه القديم بالاسم بس */
     x.customerId = str(x.customerId);
-    x.notes = cap(x.notes, 1000);
+    x.notes = cap(x.notes, 1000, true);
     x.amount = nonNeg(x.amount); x.paid = nonNeg(x.paid);
     x.status = String(x.status || "").trim().toLowerCase() === "cancelled"
       ? "cancelled" : "active";
@@ -1672,7 +1897,7 @@ function normalizeState(){
     var row = {
       id:id, status:r.status,
       customerId:str(r.customerId).slice(0, 100),
-      sid:str(r.sid).slice(0, 100),
+      sid:str(r.sid).slice(0, 500),
       name:cap(r.name, 200),
       phone:cap(r.phone, 32),
       password:Array.from(str(r.password)).slice(0, 64).join(""),
@@ -1683,7 +1908,7 @@ function normalizeState(){
       fullPrice:Math.min(1e15, nonNeg(r.fullPrice)),
       payMethod:cap(r.payMethod, 20),
       payerPhone:cap(r.payerPhone, 32),
-      payTo:cap(r.payTo, 32),
+      payTo:cap(r.payTo, 64),
       requestedAt:ts(r.requestedAt), decidedAt:ts(r.decidedAt),
       newEnd:validDateValue(r.newEnd)
     };
@@ -1733,7 +1958,7 @@ function normalizeState(){
     var at = num(r.at);
     var row = { id:id,
       customerId:str(r.customerId).slice(0, 100),
-      sid:str(r.sid).slice(0, 100),
+      sid:str(r.sid).slice(0, 500),
       name:cap(r.name, 200),
       phone:cap(r.phone, 32),
       password:Array.from(str(r.password)).slice(0, 64).join(""),
@@ -1746,7 +1971,7 @@ function normalizeState(){
         ? Math.min(at, logNow) : 0,
       payMethod:cap(r.payMethod, 20),
       payerPhone:cap(r.payerPhone, 32),
-      payTo:cap(r.payTo, 32) };
+      payTo:cap(r.payTo, 64) };
     capStamp(row, r);
     row._ord = ord;
     var prev = orphanById[id];
@@ -1768,13 +1993,13 @@ function normalizeState(){
     });
     return t;
   });
-  /* طرق الدفع بسقوفها المعروفة: الاسم 100 والأرقام 32.
+  /* طرق الدفع بسقوفها المعروفة: الاسم 100 والأرقام 64.
      الرقم الأطول يتفرّغ بدل ما يتقص (رقم ناقص العميل
      يحوّل عليه أخطر من غيابه، زي النشر بالظبط)، والغائب
      يفضل غائب عشان القيم الابتدائية ترجع في النشر */
   if(typeof st.payName === "string") st.payName = cap(st.payName, 100);
   ["payInstapay", "payWallet"].forEach(function(k){
-    if(typeof st[k] === "string" && st[k].length > 32) st[k] = "";
+    if(typeof st[k] === "string" && st[k].length > 64) st[k] = "";
   });
   /* حقول غريبة ضخمة من استيراد/مزامنة في الإعدادات أو أي
      سجل: النص الطويل يتقص بسقف سخي والكائن/المصفوفة
@@ -2177,64 +2402,124 @@ function accountSeatPeak(accountId, excludeSubId, from, to){
 }
 /* اسم المنصة بصيغته المسجلة: «يوتيوب» بترجع YouTube Premium
    المسجلة بدل ما تعمل منصة تانية منفصلة بنفس المعنى. */
+var _canonNameCache = (typeof Map === "function") ? new Map() : null;
+var _canonCtxCache = null;
 function canonicalPlatformName(name){
   var typed = String(name||"").trim();
   if(!typed || !state) return typed;
   var q = normalizeText(typed);
-  /* المرشحين: المنصات المسجلة + منصات الحسابات الرئيسية، عشان حساب
-     Netflix يتلاقى بـ«نتفليكس» حتى لو المنصة مش في قائمة المنصات
-     (بيانات جاية من مزامنة/استيراد) وما تتعملش منصة تانية بنفس المعنى */
-  var candidates = [];
+  /* المالية بتنادي هنا لكل خدمة مختلفة، وكل نداء كان بيبني
+     المرشحين ويطبّعهم ويرتّبهم ويمسح المرادفات من الصفر:
+     500 خدمة و100 منصة كانوا بيجمّدوا الشاشة ثواني. سياق
+     المرشحين (أسماء المنصات وباقاتها وحساباتها) بيتبني مرة
+     ويتخزن، وأي تغيير اسم/باقة/حساب يغيّر بصمته فيبطلها،
+     ونتيجة كل اسم متخزنة فوق نفس البصمة */
+  var sigParts = [];
   (state.platforms || []).forEach(function(p){
-    if(p && p.name && candidates.indexOf(p.name) < 0) candidates.push(p.name);
+    if(!p) return;
+    sigParts.push("P", p.id || "", p.name || "");
+    (p.plans || []).forEach(function(pl){
+      sigParts.push(pl && pl.name || ""); });
   });
   (state.accounts || []).forEach(function(a){
-    var n = a && accountPlatformName(a);
-    if(n && candidates.indexOf(n) < 0) candidates.push(n);
+    if(a) sigParts.push("A", a.platformId || "", a.platformName || "");
   });
-  var exact = candidates.filter(function(n){
-    return normalizeText(n) === q;
-  })[0];
-  if(exact) return exact;
+  var ctxKey = JSON.stringify(sigParts);
+  var cacheKey = typed + "\n" + ctxKey;
+  if(_canonNameCache){
+    var hit = _canonNameCache.get(cacheKey);
+    if(hit !== undefined) return hit;
+  }
+  function done(result){
+    if(_canonNameCache){
+      if(_canonNameCache.size > 1000) _canonNameCache.clear();
+      _canonNameCache.set(cacheKey, result);
+    }
+    return result;
+  }
+  var ctx = _canonCtxCache;
+  if(!ctx || ctx.key !== ctxKey){
+    /* المرشحين: المنصات المسجلة + منصات الحسابات الرئيسية، عشان
+       حساب Netflix يتلاقى بـ«نتفليكس» حتى لو المنصة مش في قائمة
+       المنصات (بيانات جاية من مزامنة/استيراد) وما تتعملش منصة
+       تانية بنفس المعنى */
+    var candidates = [], seenCand = Object.create(null);
+    (state.platforms || []).forEach(function(p){
+      if(p && p.name && !seenCand[p.name]){
+        seenCand[p.name] = true; candidates.push(p.name);
+      }
+    });
+    (state.accounts || []).forEach(function(a){
+      var n = a && accountPlatformName(a);
+      if(n && !seenCand[n]){ seenCand[n] = true; candidates.push(n); }
+    });
+    var platByNorm = Object.create(null);
+    (state.platforms || []).forEach(function(p){
+      if(!p) return;
+      var pn = normalizeText(p.name);
+      if(!(pn in platByNorm)) platByNorm[pn] = p;
+    });
+    ctx = _canonCtxCache = { key:ctxKey, candidates:candidates,
+      candNorms:candidates.map(function(n){ return normalizeText(n); }),
+      platByNorm:platByNorm };
+  }
+  var candidates = ctx.candidates, candNorms = ctx.candNorms;
+  for(var ei = 0; ei < candidates.length; ei++)
+    if(candNorms[ei] === q) return done(candidates[ei]);
   /* «Netflix شهري»: منصة + اسم باقتها المسجلة خدمة واحدة
      على منصتها، وإلا البيع اليدوي كان بيطلع سطر خدمة
      منفصل بتكلفة صفر وربح المنصة يتقسم على سطرين.
      الباقي لازم يكون باقة مسجلة فعلاً عشان خدمة تانية
-     بتبدأ بنفس الاسم ما تتبلعش. الأطول الأول */
-  var byLength = candidates.slice().sort(function(a, b){
-    return normalizeText(b).length - normalizeText(a).length;
-  });
-  for(var ci2 = 0; ci2 < byLength.length; ci2++){
-    var cand = byLength[ci2], candNorm = normalizeText(cand);
-    var prefixes = [candNorm];
-    PLATFORM_ALIASES.forEach(function(pair){
-      if(platformNameMatchesAlias(candNorm, pair)){
-        if(prefixes.indexOf(pair[0]) < 0) prefixes.push(pair[0]);
-        if(prefixes.indexOf(pair[1]) < 0) prefixes.push(pair[1]);
-      }
+     بتبدأ بنفس الاسم ما تتبلعش. الأطول الأول.
+     المرشح اللي اسمه (أو مرادفه) مش بداية كلمات البحث أصلاً
+     ما يتعملش له مسح مرادفات ولا فرز */
+  if(q.indexOf(" ") >= 0){
+    var relevantPairs = PLATFORM_ALIASES.filter(function(pair){
+      return q.indexOf(pair[0] + " ") === 0 ||
+        q.indexOf(pair[1] + " ") === 0;
     });
-    for(var pi2 = 0; pi2 < prefixes.length; pi2++){
-      var pre = prefixes[pi2];
-      if(!pre || q.indexOf(pre + " ") !== 0) continue;
-      var rest = q.slice(pre.length + 1);
-      var platRec = (state.platforms || []).filter(function(p){
-        return p && normalizeText(p.name) === candNorm;
-      })[0];
-      var isPlan = platRec && (platRec.plans || []).some(function(pl){
-        return pl && normalizeText(pl.name) === rest;
+    var order = [];
+    for(var oi = 0; oi < candidates.length; oi++){
+      var cn = candNorms[oi];
+      if((cn && q.indexOf(cn + " ") === 0) ||
+         relevantPairs.some(function(pair){
+           return platformNameMatchesAlias(cn, pair); }))
+        order.push(oi);
+    }
+    order.sort(function(a, b){
+      return candNorms[b].length - candNorms[a].length || a - b;
+    });
+    for(var ci2 = 0; ci2 < order.length; ci2++){
+      var cand = candidates[order[ci2]],
+        candNorm = candNorms[order[ci2]];
+      var prefixes = [candNorm];
+      PLATFORM_ALIASES.forEach(function(pair){
+        if(platformNameMatchesAlias(candNorm, pair)){
+          if(prefixes.indexOf(pair[0]) < 0) prefixes.push(pair[0]);
+          if(prefixes.indexOf(pair[1]) < 0) prefixes.push(pair[1]);
+        }
       });
-      if(isPlan) return cand;
+      for(var pi2 = 0; pi2 < prefixes.length; pi2++){
+        var pre = prefixes[pi2];
+        if(!pre || q.indexOf(pre + " ") !== 0) continue;
+        var rest = q.slice(pre.length + 1);
+        var platRec = ctx.platByNorm[candNorm] || null;
+        var isPlan = platRec && (platRec.plans || []).some(function(pl){
+          return pl && normalizeText(pl.name) === rest;
+        });
+        if(isPlan) return done(cand);
+      }
     }
   }
   var hits = [];
   PLATFORM_ALIASES.forEach(function(pair){
     if(q !== pair[0] && q !== pair[1]) return;
-    candidates.forEach(function(n){
-      if(platformNameMatchesAlias(normalizeText(n), pair) &&
+    candidates.forEach(function(n, ni){
+      if(platformNameMatchesAlias(candNorms[ni], pair) &&
          hits.indexOf(n) < 0) hits.push(n);
     });
   });
-  return hits.length === 1 ? hits[0] : typed;
+  return done(hits.length === 1 ? hits[0] : typed);
 }
 /* اسمان لمنصة واحدة؟ نفس الاسم بعد التطبيع، أو نفس الاسم الرسمي،
    أو طرفا مرادف واحد بالظبط (نتفليكس/Netflix). من غير مطابقة جزئية
@@ -2711,6 +2996,9 @@ function enterApp(){
   $("#auth").innerHTML = "";
   $("#app").classList.remove("hidden");
   currentView = "home";
+  /* قمة سجل الرجوع تبقى الرئيسية: مدخل تبويب من قبل القفل
+     ما يفضلش فوق فيرجع له أول رجوع بعد الدخول بدل الخروج */
+  try{ history.replaceState({ sdView:"home" }, ""); }catch(e){}
   accSearch = ""; custSearch = ""; expSearch = ""; renewSearch = "";
   /* رد حفظ نسخة احتياطية وصل والتطبيق مقفول: يتنفذ دلوقتي
      قبل أول رسم (إلغاء يرجّع تاريخ آخر نسخة للي كان) */
@@ -2818,6 +3106,9 @@ function lockApp(){
     if(typeof _platNormCacheSize !== "undefined")
       _platNormCacheSize = 0;
   }
+  if(typeof _canonNameCache !== "undefined" && _canonNameCache)
+    _canonNameCache.clear();
+  if(typeof _canonCtxCache !== "undefined") _canonCtxCache = null;
   if(typeof resetListShowAll === "function") resetListShowAll();
   /* حالة فتح الكروت/الإجراءات واستيراد معلّق: تتمسح مع القفل،
      فالدخول اللي بعده يبدأ نضيف ومفيش استيراد قديم يكمل */
@@ -2853,6 +3144,10 @@ function lockApp(){
   accSearch = ""; custSearch = ""; expSearch = ""; renewSearch = "";
   closeModal(true); clearTimeout(idleTimer);
   $("#view").innerHTML = "";
+  /* مدخل التبويب الحالي يبقى الرئيسية، والمداخل اللي تحته
+     من قبل القفل بيعدّيها معالج popstate وهو مقفول لحد
+     الخروج، بدل ما الرجوع على شاشة الدخول يتنقل بين تبويبات */
+  try{ history.replaceState({ sdView:"home" }, ""); }catch(e){}
   showAuth();
 }
 function autoLockEnabled(){
@@ -3062,6 +3357,16 @@ window.addEventListener("popstate", function(ev){
   }
   var st = (ev && ev.state) || {};
   if(st.sdModal){ try{ history.back(); }catch(e){} return; }
+  /* مقفول: مداخل تبويبات من قبل القفل ما تتنقلش على شاشة
+     الدخول، الرجوع يكمل لحد الخروج. ونفس الشيء بعد دخول
+     جديد والرئيسية معروضة: مدخل تبويب تحتها من جلسة قبل
+     القفل، لأن الرجوع الطبيعي من تبويب بييجي والتبويب
+     نفسه معروض، مش والرئيسية معروضة */
+  if(!state || (currentView === "home" && st.sdView &&
+     st.sdView !== "home")){
+    try{ history.back(); }catch(e){}
+    return;
+  }
   /* أول مدخل في السجل (من غير حالة) هو الرئيسية: الرجوع
      ليه من أول تبويب يروح الرئيسية بضغطة واحدة، مش ضغطة
      ميتة وبعدها خروج */
@@ -3408,13 +3713,44 @@ function buildIcs(accounts){
   lines.push("END:VCALENDAR");
   return lines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
+/* غلاف أندرويد عنده مكان حفظ واحد للنسخة والتقويم معاً:
+   حارس مشترك يمنع ملفاً تانياً أثناء حفظ شغال، بدل رد
+   فشل فوري يبان كأن الحفظ الأول باظ */
+var fileSavePendingKind = "";
+function androidSaveAvailable(){
+  try{ return !!(window.AndroidBridge &&
+    typeof AndroidBridge.saveFile === "function"); }
+  catch(e){ return false; }
+}
 function downloadFile(content, filename, type){
+  var androidSave = androidSaveAvailable();
+  var kind = String(filename || "").toLowerCase()
+    .slice(-4) === ".ics" ? "ics" : "backup";
+  if(androidSave && fileSavePendingKind){
+    toast("فيه ملف بيتحفظ، استنى");
+    return false;
+  }
   var blob = new Blob([content], {type:type});
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
   a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  if(androidSave){
+    fileSavePendingKind = kind;
+    setTimeout(function(){
+      if(fileSavePendingKind === kind) fileSavePendingKind = "";
+    }, 5 * 60 * 1000);
+  }
+  try{
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+  }catch(e){
+    if(androidSave && fileSavePendingKind === kind)
+      fileSavePendingKind = "";
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    throw e;
+  }
   setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  return true;
 }
 function exportIcs(){
   /* التقويم للمستقبل بس: حساب موقوف أو خلص خلاص حدثه وتنبيهاته
@@ -3430,14 +3766,12 @@ function exportIcs(){
       : "مفيش حسابات رئيسية");
     return;
   }
-  downloadFile(buildIcs(accounts), "socialdeals-accounts-" + todayStr() + ".ics",
-    "text/calendar;charset=utf-8");
+  if(!downloadFile(buildIcs(accounts),
+      "socialdeals-accounts-" + todayStr() + ".ics",
+      "text/calendar;charset=utf-8")) return;
   /* على أندرويد النجاح بييجي بعد اختيار المكان في
      __sdFileSaved، مش قبلها */
-  var androidSave = false;
-  try{ androidSave = !!(window.AndroidBridge &&
-    typeof AndroidBridge.saveFile === "function"); }catch(e){}
-  toast(androidSave ? "اختار مكان الحفظ" : "نزل الملف ✅");
+  toast(androidSaveAvailable() ? "اختار مكان الحفظ" : "نزل الملف ✅");
 }
 function exportTestAlarm(){
   var now = new Date();
@@ -3456,8 +3790,9 @@ function exportTestAlarm(){
     "BEGIN:VALARM","ACTION:DISPLAY",
     "DESCRIPTION:" + icsEscape("الإنذار شغال 🔔"),
     "TRIGGER:-PT1M","END:VALARM","END:VEVENT","END:VCALENDAR"];
-  downloadFile(lines.map(foldIcsLine).join("\r\n") + "\r\n",
-    "socialdeals-test-alarm.ics", "text/calendar;charset=utf-8");
+  if(!downloadFile(lines.map(foldIcsLine).join("\r\n") + "\r\n",
+      "socialdeals-test-alarm.ics",
+      "text/calendar;charset=utf-8")) return;
   var alarmAt = new Date(now.getTime() + 60*60000);
   var timeText;
   try{ timeText = alarmAt.toLocaleTimeString("ar-EG-u-nu-latn",{hour:"numeric",minute:"2-digit"}); }

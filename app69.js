@@ -297,13 +297,18 @@ function syncDeviceId(){
   syncS.deviceIdCache = id;
   return id;
 }
+function syncClipName(s, n){
+  /* قص بالحروف الكاملة: slice بوحدات UTF-16 كان بيقطع
+     الإيموجي نصين ويسيب surrogate وحيد في الحمولة */
+  return Array.from(String(s == null ? "" : s)).slice(0, n).join("");
+}
 function syncAutoDeviceName(){
   /* اسم الجهاز تلقائياً: الشركة والموديل من الأندرويد نفسه،
      أو من User-Agent في المتصفح على قد ما يقدر */
   try{
     if(window.AndroidBridge && AndroidBridge.deviceName){
       var fromAndroid = String(AndroidBridge.deviceName() || "").trim();
-      if(fromAndroid) return fromAndroid.slice(0, 60);
+      if(fromAndroid) return syncClipName(fromAndroid, 60);
     }
   }catch(e){}
   var ua = "";
@@ -311,7 +316,7 @@ function syncAutoDeviceName(){
   var m = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build\/|\))/i);
   if(m && m[1]){
     var model = m[1].trim().replace(/\s+/g, " ");
-    if(model && !/^(wv|mobile)$/i.test(model)) return model.slice(0, 60);
+    if(model && !/^(wv|mobile)$/i.test(model)) return syncClipName(model, 60);
   }
   if(/Android/i.test(ua)) return "جهاز أندرويد";
   if(/iPhone/i.test(ua)) return "iPhone";
@@ -401,6 +406,7 @@ function syncSettingsPart(){
 var SYNC_FU_SKIP = { id:1, _u:1, _by:1, _fu:1,
   plans:1, deletedPlans:1, standardPlansSeeded:1,
   portalPassword:1, portalPasswordU:1,
+  portalPrevPassword:1, portalPrevPasswordUntil:1,
   portalCode:1, portalLegacyCode:1, portalCodeMigratedAt:1 };
 function syncFuCollection(c){
   /* سجلات القرار (موافقة/رفض تجديد، إشعار باسورد) دمجها
@@ -738,9 +744,7 @@ function syncBuildPayload(stamp){
         prevPendingU ? prevPendingU + 1 : 0);
       payload._meta.settingsU = m.pendingSettingsU;
     } else {
-      m.custAlias = syncMergeCustAlias(m.custAlias,
-    payload._meta && payload._meta.custAlias);
-  m.pendingSettingsHash = ""; m.pendingSettingsU = 0;
+      m.pendingSettingsHash = ""; m.pendingSettingsU = 0;
     }
     m.tomb = syncClone(payload._meta.tomb);
   }
@@ -814,6 +818,25 @@ function syncKeepPortalPassword(winner, loser){
   if(keep) winner.portalPassword = keep;
   if(keepU) winner.portalPasswordU = keepU;
   else delete winner.portalPasswordU;
+  /* الكلمة السابقة المؤقتة لفك تجديد قديم: أحدث مهلة
+     صالحة من الطرفين تفضل، وما تتنشرش للعميل */
+  var prevPick = null;
+  [winner, loser].forEach(function(r){
+    var prev = syncPortalPasswordValid(r.portalPrevPassword)
+      ? r.portalPrevPassword.trim() : "";
+    var until = num(r.portalPrevPasswordUntil);
+    if(prev && prev !== keep && until > Date.now() &&
+       until <= Date.now() + 8 * 24 * 3600 * 1000 &&
+       (!prevPick || until > prevPick.until))
+      prevPick = { prev:prev, until:until };
+  });
+  if(prevPick){
+    winner.portalPrevPassword = prevPick.prev;
+    winner.portalPrevPasswordUntil = prevPick.until;
+  }else{
+    delete winner.portalPrevPassword;
+    delete winner.portalPrevPasswordUntil;
+  }
 }
 /* طلبات تغيير كلمة المرور اللي العملاء بعتوها: المعالجة
    مخنوقة داخلياً بمهلة عند صاحبها، فنداؤها مع كل خطوة نشر
@@ -915,9 +938,16 @@ function syncMergePlatformPlans(winner, loser){
        زرع قديم ما يرجعش. اللي في الطرفين فائزة بختمها
        تفضل حتى لو صفر، فالتصفير المقصود يقاوم النسخ
        القديمة المسعّرة في أي دمج بعده */
+    /* باقة صفرية شاهد حذفها بختمها نفسه (حذف وتسعير/زرع في
+       نفس الميلي ثانية): deletedAfter بيخليها تعيش، فما
+       تقعش هنا لمجرد إنها جاية من الخاسر في إعادة دمج مع
+       طرف الحذف، وإلا فضلت في دمج واختفت في اللي بعده */
+    var delStamp = Math.max(num(del[pn.id]),
+      num(del["dur:" + syncPlanDurKey(pn)]));
     if(!entry.fromWinner && !entry.seenBoth &&
        !(num(pn.price) > 0) &&
-       !(num(pn._pu) > num(winner._u))) return;
+       !(num(pn._pu) > num(winner._u)) &&
+       !(delStamp > 0 && delStamp <= num(pn._pu))) return;
     plans.push(pn);
   });
   /* باقة جاهزة بصفر اتزرعت مستقلاً على جهازين بمعرّفين
@@ -1104,6 +1134,29 @@ function syncMergeHistory(winner, loser){
       return syncClone(l);
     if(!l || typeof l !== "object" || Array.isArray(l))
       return syncClone(w);
+    /* نسخة قديمة أكّدت نفس التجديد من جهازين: كل طرف عنده
+       دفعة كاملة واحدة بنفس اليوم والمبلغ لكن بمعرّف عشوائي
+       مختلف، فهي قبض واحد مش دفعتين. الدفعات الجزئية
+       المختلفة أو الأقل من سعر الفترة تفضل زي ما هي */
+    if(histType(w) === "تجديد" && histType(l) === "تجديد" &&
+       Array.isArray(w.payLog) && Array.isArray(l.payLog) &&
+       w.payLog.length === 1 && l.payLog.length === 1){
+      var wp0 = w.payLog[0], lp0 = l.payLog[0];
+      var fullAmount = Math.max(0, num(wp0 && wp0.amount));
+      if(wp0 && lp0 && fullAmount > 0 &&
+         String(wp0.date || "") === String(lp0.date || "") &&
+         Math.abs(num(lp0.amount) - fullAmount) < 0.005 &&
+         fullAmount + 0.005 >= Math.max(num(w.price), num(l.price)) &&
+         Math.abs(num(w.paid) - fullAmount) < 0.005 &&
+         Math.abs(num(l.paid) - fullAmount) < 0.005 &&
+         String(wp0.id || "") !== String(lp0.id || "")){
+        var legacyPayId = "renewal-legacy:" + histIdentity(w) +
+          ":" + String(wp0.date || "") + ":" + fullAmount;
+        w = syncClone(w); l = syncClone(l);
+        w.payLog[0].id = legacyPayId;
+        l.payLog[0].id = legacyPayId;
+      }
+    }
     var primary = loserPrimary ? l : w;
     var secondary = loserPrimary ? w : l;
     var out = syncClone(primary);
@@ -1286,13 +1339,44 @@ function syncMergeCustAlias(a, b){
 }
 function syncApplyCustAlias(payload, alias){
   if(!alias || !Object.keys(alias).length) return;
+  /* دايرة alias: نفس العميل المكرر اندمج باتجاهين على
+     جهازين (الحارس اتقلب بتعديل أحدث على الجهاز التاني)،
+     فبقى فيه cA->cB وcB->cA معاً. الرجوع لنقطة البداية
+     كان بيخلي المرجع على المعرّف المحذوف فيقع الاشتراك
+     تحت شاهد حذفه ويضيع. الحسم: عضو الدايرة الحي في
+     الدمج ده (الأحدث ختماً زي حارس الدمج نفسه)، ولو مفيش
+     حي فصاحب أحدث شاهد حذف، فإحياء المحذوف يتحاسب على
+     أحدث حذف مش أقدمه */
+  var liveCust = Object.create(null);
+  (payload.customers || []).forEach(function(c){
+    if(c && c.id != null) liveCust[c.id] = c;
+  });
+  var custTomb = (payload._meta && payload._meta.tomb &&
+    payload._meta.tomb.customers) || {};
   function resolve(id){
-    var seen = Object.create(null), cur = id;
+    var path = [], seen = Object.create(null), cur = id;
     while(alias[cur] && !seen[cur]){
       seen[cur] = true;
+      path.push(cur);
       cur = alias[cur].to;
     }
-    return cur;
+    if(!alias[cur]) return cur;
+    var cycle = path.slice(path.indexOf(cur));
+    var live = cycle.filter(function(x){ return liveCust[x]; });
+    if(live.length){
+      live.sort(function(x, y){
+        if(num(liveCust[y]._u) !== num(liveCust[x]._u))
+          return num(liveCust[y]._u) - num(liveCust[x]._u);
+        return x < y ? -1 : (x > y ? 1 : 0);
+      });
+      return live[0];
+    }
+    cycle.sort(function(x, y){
+      if(num(custTomb[y]) !== num(custTomb[x]))
+        return num(custTomb[y]) - num(custTomb[x]);
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+    return cycle[0];
   }
   ["subscriptions", "sales", "renewalLog", "pwNoticeLog",
    "orphanRenewals", "templates"].forEach(function(coll){
@@ -1800,6 +1884,34 @@ function syncMergePayloads(a, b){
       });
     }
   });
+  /* تغيير باسورد وصل على معرّف مكرر اندمج قبل كده: سجله
+     بيقع تحت شاهد الدمج فما يوصلش للحارس، والعميل يلاقي
+     باسورده الجديدة مش شغالة والقديمة هي اللي عايشة.
+     أحدث باسورد بختمها (portalPasswordU) من أي معرّف
+     alias بيروح للحارس الحي، بنفس قاعدة حفظ الباسورد */
+  (function(){
+    var aliasMap = out._meta.custAlias || {};
+    if(!Object.keys(aliasMap).length) return;
+    var liveById = Object.create(null);
+    (out.customers || []).forEach(function(c){ liveById[c.id] = c; });
+    Object.keys(aliasMap).forEach(function(fromId){
+      var loserRec = preTombRecords.customers[fromId];
+      if(!loserRec || liveById[fromId]) return;
+      var seen = Object.create(null), cur = fromId, path = [];
+      while(aliasMap[cur] && !seen[cur]){
+        seen[cur] = true;
+        path.push(cur);
+        cur = aliasMap[cur].to;
+      }
+      var keeper = liveById[cur];
+      if(!keeper && aliasMap[cur])
+        keeper = path.filter(function(x){
+          return liveById[x]; }).map(function(x){
+          return liveById[x]; })[0];
+      if(keeper && keeper.id !== fromId)
+        syncKeepPortalPassword(keeper, loserRec);
+    });
+  })();
   var au = num(a._meta && a._meta.settingsU),
       bu = num(b._meta && b._meta.settingsU);
   /* إعدادات تالفة النوع (نص/رقم/بوليان من نسخة قديمة أو
@@ -1935,6 +2047,12 @@ function syncApplyPayload(payload, updateTime, guard){
     });
   });
   m.tomb = appliedTomb;
+  /* خريطة العميل المكرر المدمج تعيش في الميتا المحلية زي
+     الشواهد بالظبط، وإلا الرفع الجاي يمسحها من السيرفر
+     وهوية الحارس تتقلب لما جهاز قديم يبعت على المعرّف
+     المحذوف. الدمج بالأحدث ختماً فالمحلي الأحدث ما يضيعش */
+  m.custAlias = syncMergeCustAlias(m.custAlias,
+    payload._meta && payload._meta.custAlias);
   m.settingsU = Math.max(num(m.settingsU),
     num(payload._meta && payload._meta.settingsU));
   var appliedFu = syncPlainObject(
@@ -2156,11 +2274,18 @@ function syncFetch(url, opts){
         /* هيدر Date بدقة ثانية، ففرق أقل من ثانيتين ده اهتزاز مش
            فرق ساعة حقيقي، وتجاهله يحفظ ترتيب أوقات التعديل */
         var rttMs = Date.now() - fetchStartedAt;
-        if(isFinite(serverMs) && rttMs <= 4000){
+        if(isFinite(serverMs)){
           var diff = serverMs + Math.round(rttMs / 2) - Date.now();
+          /* شبكة بطيئة ما تمنعش تصحيح فرق ضخم، زي بوابة
+             العميل بالظبط: خطأ RTT بالثواني ما يفرقش جنب
+             ساعة غلط بدقائق أو أيام، ومن غيره المالية
+             والانتهاء بيوم غلط لحد ما ييجي رد سريع */
+          if(rttMs > 4000 && Math.abs(diff) <= 60 * 1000) diff = null;
+          if(diff !== null){
           /* الفرق صغّر (الساعة اتصلحت): الفرق القديم الكبير
              ما يفضلش معلّقاً ويزق كل الأوقات لقدام/ورا */
-          syncS.offset = Math.abs(diff) > 2000 ? diff : 0;
+            syncS.offset = Math.abs(diff) > 2000 ? diff : 0;
+          }
         }
       }
     }catch(e){}
@@ -2244,8 +2369,13 @@ function syncDocBase(){
   return "https://firestore.googleapis.com/v1/projects/" + SYNC_PROJECT +
     "/databases/(default)/documents";
 }
-function syncApi(password, path, opts, retried){
+function syncApi(password, path, opts, retried, apiGen){
+  if(apiGen === undefined) apiGen = syncS.stateGen;
   return syncAuth(password).then(function(token){
+    /* قفل/إيقاف/تغيير كلمة مرور أثناء المصادقة: الطلب
+       اللي اتحجز قبلها ما يطلعش بعدها بتوكن قديم */
+    if(syncS.stateGen !== apiGen)
+      throw new Error("sync-stopped");
     opts = opts || {};
     opts.headers = opts.headers || {};
     opts.headers["Authorization"] = "Bearer " + token;
@@ -2254,8 +2384,10 @@ function syncApi(password, path, opts, retried){
     return syncFetch(syncDocBase() + path, opts);
   }).then(function(r){
     if(r.status === 401 && !retried){
+      if(syncS.stateGen !== apiGen)
+        throw new Error("sync-stopped");
       syncS.token = ""; syncS.tokenExp = 0;
-      return syncApi(password, path, opts, true);
+      return syncApi(password, path, opts, true, apiGen);
     }
     return r;
   });
@@ -2332,9 +2464,10 @@ function syncCommitRemote(password, blob, precondition){
 }
 function syncHeartbeat(password){
   if(!state) return Promise.resolve();
+  var gen = syncS.stateGen;
   var id = encodeURIComponent(syncDeviceId());
   var body = { fields:{
-    name:{ stringValue:syncDeviceNameEffective().slice(0, 60) },
+    name:{ stringValue:syncClipName(syncDeviceNameEffective(), 60) },
     lastSeen:{ timestampValue:new Date(syncNowMs()).toISOString() }
   } };
   return syncApi(password,
@@ -2342,7 +2475,8 @@ function syncHeartbeat(password){
     { method:"PATCH", body:JSON.stringify(body) })
   .then(function(r){
     if(!r.ok) throw new Error("sync-presence-failed-" + r.status);
-    syncS.lastHeartAt = Date.now();
+    /* قفل حصل والطلب شغال: ما نختمش فوق حالة القفل */
+    if(syncS.stateGen === gen) syncS.lastHeartAt = Date.now();
   });
 }
 function syncListDevices(password){
@@ -2351,6 +2485,7 @@ function syncListDevices(password){
      الحالي ممكن يبقى في صفحة تانية وما يظهرش أبداً. سقف
      20 صفحة وتوكين مكرر بيوقف، عشان رد تالف ما يلفش للأبد */
   var allDocs = [], seenTokens = Object.create(null);
+  var gen = syncS.stateGen;
   function page(token, pagesLeft){
     var path = "/presence?pageSize=100" +
       (token ? "&pageToken=" + encodeURIComponent(token) : "");
@@ -2375,6 +2510,9 @@ function syncListDevices(password){
     });
   }
   return page("", 20).then(function(docs){
+    /* قفل/إيقاف حصل والقائمة بتتجاب: النتيجة ما ترجعش
+       تملأ الحالة اللي القفل مسحها */
+    if(syncS.stateGen !== gen) return syncS.devices;
     syncS.devices = docs.map(function(d){
       var f = d.fields || {};
       var parts = String(d.name || "").split("/");
@@ -2383,10 +2521,13 @@ function syncListDevices(password){
         /* اسم جهاز من مستند حضور جهاز تاني: يتنضف ويتقص
            قبل العرض، عوازل اتجاه أو اسم بميجا ما يبوّظوش
            قائمة الأجهزة */
-        name:Array.from(String(
-          (f.name && f.name.stringValue) || "جهاز")
-          .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, ""))
-          .slice(0, 80).join("") || "جهاز",
+        name:(function(){
+          var nm = Array.from(String(
+            (f.name && f.name.stringValue) || "")
+            .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\u0000-\u001F\u007F]/g, " "))
+            .slice(0, 80).join("").replace(/\s+/g, " ").trim();
+          return nm || "جهاز";
+        })(),
         lastSeen:f.lastSeen && f.lastSeen.timestampValue
           ? Date.parse(f.lastSeen.timestampValue) : 0
       };
@@ -2448,6 +2589,10 @@ function syncFinishOk(updateTime, merged, editSeqAtBuild, guard){
     });
   });
   m.tomb = finishTomb;
+  /* زي التطبيق بالظبط: خريطة المكرر المدمج من المدمج
+     المرفوع تثبت محلياً بدل ما الرفع الجاي يمسحها */
+  m.custAlias = syncMergeCustAlias(m.custAlias,
+    merged._meta && merged._meta.custAlias);
   m.settingsU = Math.max(num(m.settingsU),
     num(merged._meta.settingsU));
   var finishFu = syncPlainObject(merged._meta.settingsFU);
@@ -3054,7 +3199,7 @@ function syncEnable(password, deviceName){
   if(password) state.settings.syncPassword = password;
   /* الاسم فاضي = يتحدد تلقائياً من نوع الموبايل */
   state.settings.syncDeviceName =
-    String(deviceName || "").trim().slice(0, 60) || syncAutoDeviceName();
+    syncClipName(String(deviceName || "").trim(), 60) || syncAutoDeviceName();
   syncS.token = ""; syncS.refresh = ""; syncS.keyCache = {};
   return persist().then(function(){
     syncS.toggleBusy = false;
@@ -3152,18 +3297,28 @@ function syncDevicesHtml(){
   if(!syncS.devices.length)
     return "";
   var now = syncNowMs(), me = syncDeviceId();
-  var nameCounts = {};
+  var nameCounts = {}, suffixCounts = {};
   syncS.devices.forEach(function(d){
     nameCounts[d.name] = (nameCounts[d.name] || 0) + 1;
+    var sk = d.name + "|" + String(d.id || "").slice(-4);
+    suffixCounts[sk] = (suffixCounts[sk] || 0) + 1;
   });
   return '<div class="title-line" style="margin-top:10px">الأجهزة</div>' +
     syncS.devices.map(function(d){
-      var online = d.lastSeen && (now - d.lastSeen) < SYNC_ONLINE_MS;
-      /* جهازين نفس الموديل: رقم قصير يميزهم */
-      var label = Array.from(String(d.name || "جهاز")
-          .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C]/g, ""))
-          .slice(0, 80).join("") + (nameCounts[d.name] > 1
-        ? " #" + String(d.id || "").slice(-4) : "");
+      /* ساعة جهاز متقدمة: lastSeen مستقبلي بعيد ما يفضلش
+         «متصل» للأبد، سماح دقيقتين لفرق الساعة بس */
+      var online = d.lastSeen && d.lastSeen <= now + 120000 &&
+        (now - d.lastSeen) < SYNC_ONLINE_MS;
+      /* جهازين نفس الموديل: رقم قصير يميزهم، ولو آخر 4
+         اتكرروا كمان يظهر المعرّف كله بدل سطرين زي بعض */
+      var cleanName = Array.from(String(d.name || "")
+          .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\u0000-\u001F\u007F]/g, " "))
+          .slice(0, 80).join("").replace(/\s+/g, " ").trim() || "جهاز";
+      var label = cleanName + (nameCounts[d.name] > 1
+        ? " #" + (suffixCounts[d.name + "|" +
+            String(d.id || "").slice(-4)] > 1
+          ? String(d.id || "") : String(d.id || "").slice(-4))
+        : "");
       return '<p class="meta">' + (online ? "🟢 " : "⚪ ") + esc(label) +
         (d.id === me ? " (ده)" : "") + " — " +
         (online ? "متصل" : "آخر دخول " + syncFmtWhen(d.lastSeen)) +

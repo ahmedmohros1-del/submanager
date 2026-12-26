@@ -1,7 +1,7 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088292';
-var BUILD_DATE = '2026-12-25';
+var CACHE = 'socialdeals-088297';
+var BUILD_DATE = '2026-12-26';
 var ASSETS = [
   './',
   './index.html',
@@ -51,9 +51,32 @@ self.addEventListener('install', function(event){
     }));
   }).then(function(fetched){
     return caches.open(CACHE).then(function(c){
-      return Promise.all(fetched.map(function(f){
-        return c.put(f.asset, f.res);
-      }));
+      /* لقطة الكاش الشغال قبل الكتابة: فشل put واحد
+         (مساحة مليانة) مع كاش موجود بنفس الاسم كان
+         بيسيب الكاش الشغال مخلوطاً/ناقصاً. على الفشل
+         نرجّع اللقطة زي ما كانت وبعدين نرمي الخطأ */
+      var snapshot = {};
+      var snap = cacheExisted ? Promise.all(ASSETS.map(function(a){
+        return c.match(a).then(function(old){
+          snapshot[a] = old ? old.clone() : null;
+        }, function(){ snapshot[a] = null; });
+      })) : Promise.resolve();
+      return snap.then(function(){
+        var failed = null;
+        return Promise.all(fetched.map(function(f){
+          return c.put(f.asset, f.res).catch(function(e){
+            if(!failed) failed = e;
+          });
+        })).then(function(){
+          if(!failed) return;
+          if(!cacheExisted) throw failed;
+          return Promise.all(ASSETS.map(function(a){
+            return snapshot[a] ? c.put(a, snapshot[a])
+              : c.delete(a);
+          })).then(function(){ throw failed; },
+            function(){ throw failed; });
+        });
+      });
     });
   }).catch(function(err){
     /* كاش كان موجود قبل التنصيب ما يتمسحش على فشل:
