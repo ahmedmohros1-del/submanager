@@ -627,6 +627,21 @@ function b64decode(str){
   for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
+/* كلمة مرور أحمد نفسه بتتطبّع زي كلمة العميل بالظبط: مسافة
+   طرفية من لصق رسالة أو أرقام عربية من كيبورد عربي ما
+   تقفلوش بره بياناته. الخزنة القديمة اللي كلمتها فيها
+   مسافة طرفية فعلاً تفضل تتفتح بصورتها الخام أولاً،
+   والمطبّعة محاولة تانية بس (decryptVaultRecord) */
+function ownPasswordNorm(raw){
+  if(typeof raw === "number" && isFinite(raw)) raw = String(raw);
+  if(typeof raw !== "string") return "";
+  return raw.trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")
+    .replace(/[\u00A0\u202F\u2009]/g, " ")
+    .replace(/[٠-٩]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); })
+    .replace(/[۰-۹]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); })
+    .replace(/[０-９]/g, function(c){ return String(c.charCodeAt(0) - 0xFF10); });
+}
 function subtleReady(){
   return typeof crypto !== "undefined" && !!crypto.subtle;
 }
@@ -2786,6 +2801,7 @@ function setupVault(password){
     return Promise.reject(new Error("vault-exists"));
   if(!subtleReady())
     return Promise.reject(new Error("crypto-unavailable"));
+  password = ownPasswordNorm(password);
   return crypto.subtle.generateKey({name:"AES-GCM", length:256}, true, ["encrypt","decrypt"])
     .then(function(key){
       dataKey = key; state = seedState();
@@ -2874,12 +2890,28 @@ function decryptVaultRecordWithKey(record, key){
 function decryptVaultRecord(record, password){
   if(!validateVaultRecord(record))
     return Promise.reject(new Error("corrupt-data"));
-  return deriveKek(password, b64decode(record.salt), record.iterations)
-  .then(function(kek){
-    return crypto.subtle.unwrapKey("raw", b64decode(record.wrappedKey), kek, "AES-KW",
-      {name:"AES-GCM", length:256}, true, ["encrypt","decrypt"]);
-  }).then(function(key){
-    return decryptVaultRecordWithKey(record, key);
+  function attempt(pw){
+    return deriveKek(pw, b64decode(record.salt), record.iterations)
+    .then(function(kek){
+      return crypto.subtle.unwrapKey("raw", b64decode(record.wrappedKey), kek, "AES-KW",
+        {name:"AES-GCM", length:256}, true, ["encrypt","decrypt"]);
+    }).then(function(key){
+      return decryptVaultRecordWithKey(record, key);
+    }).then(function(opened){
+      /* الصورة اللي فتحت فعلاً: هي كلمة المزامنة بعد الدخول
+         والاستيراد، مش الصورة الخام المكتوبة */
+      opened.password = pw;
+      return opened;
+    });
+  }
+  return attempt(password).catch(function(err){
+    /* بيانات تالفة أو مفيش تشفير: مش غلطة كلمة مرور،
+       ما نعيدش المحاولة ونخفي السبب الحقيقي */
+    if(err && (err.message === "corrupt-data" ||
+       err.message === "crypto-unavailable")) throw err;
+    var norm = ownPasswordNorm(password);
+    if(norm === password) throw err;
+    return attempt(norm);
   });
 }
 /* جلسة الدخول على أندرويد: أحمد اختار «ما يقفلش غير لما أقفل
@@ -2954,7 +2986,7 @@ function unlockVault(password){
     /* كلمة مرور الدخول هي كلمة المزامنة: بتكسب على أي كلمة
        قديمة محفوظة، وبتتخزن في الحالة المشفرة قبل الدخول */
     var adopted = typeof syncUseLoginPassword === "function" &&
-      syncUseLoginPassword(password);
+      syncUseLoginPassword(opened.password || password);
     lastPersistedJson = JSON.stringify(state);
     /* خزنة قديمة بدورات PBKDF2 أقل من الحالي: تتلف من
        جديد بنفس كلمة المرور المدخلة وتتحفظ، ما تفضلش
@@ -2963,7 +2995,7 @@ function unlockVault(password){
        num(vaultRecord.iterations || PBKDF2_ITER) < PBKDF2_ITER &&
        typeof wrapDataKey === "function"){
       var recAtUnlock = vaultRecord;
-      return wrapDataKey(password, opened.key).then(function(w){
+      return wrapDataKey(opened.password || password, opened.key).then(function(w){
         if(vaultRecord !== recAtUnlock) return;
         vaultRecord.salt = w.salt;
         vaultRecord.wrappedKey = w.wrappedKey;
@@ -3057,6 +3089,17 @@ function lockApp(){
   }
   if(typeof _financeTotalsCache !== "undefined")
     _financeTotalsCache = null;
+  /* كاشات بحث/تذكيرات/خرائط نشر فيها أسماء وأرقام وكلمات
+     مرور عملاء: تتمسح مع القفل زي باقي النص الصريح */
+  if(typeof _custSearchIndex !== "undefined") _custSearchIndex = null;
+  if(typeof _expSearchIndex !== "undefined") _expSearchIndex = null;
+  if(typeof _portalByIdMapsCache !== "undefined")
+    _portalByIdMapsCache = null;
+  if(typeof _portalFpCache !== "undefined") _portalFpCache = null;
+  try{
+    if(window.SM_reminders && window.SM_reminders.clearCache)
+      window.SM_reminders.clearCache();
+  }catch(e){}
   if(typeof portalDocIdCache !== "undefined") portalDocIdCache = {};
   if(typeof portalDocIdClearQueue === "function")
     portalDocIdClearQueue();

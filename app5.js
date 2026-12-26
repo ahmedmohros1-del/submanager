@@ -432,21 +432,24 @@ function financeTotals(range){
      _financeTotalsCache.stateRef !== state ||
      _financeTotalsCache.fp !== fp)
     _financeTotalsCache = { ver:ver, day:day, stateRef:state, fp:fp,
-      map:Object.create(null) };
+      map:Object.create(null),
+      periods:(typeof Map === "function") ? new Map() : null };
   var key = (range.from || "") + "|" + (range.to || "") + "|" +
     (range.label || "");
   var hit = _financeTotalsCache.map[key];
   if(hit) return hit;
-  var out = financeTotalsCompute(range);
+  var out = financeTotalsCompute(range, _financeTotalsCache.periods);
   _financeTotalsCache.map[key] = out;
   return out;
 }
-function financeTotalsCompute(range){
+function financeTotalsCompute(range, sharedPeriods){
   range = range || financeRange(financePeriod);
   function inRange(d){ return financeInRange(range, d); }
-  /* ذاكرة فترات وفهرس منصات لحساب المالية ده بس: سطور
-     المبيعات وتكلفة الاشتراكات من نفس الحساب مرة واحدة */
-  var periodsCache = (typeof Map === "function") ? new Map() : null;
+  /* ذاكرة فترات الاشتراكات بتفضل مع كاش المالية لنفس نسخة
+     البيانات (بتتبطل معاه عند أي حفظ/تطبيع/قفل): تبديل
+     الفترة ما يعيدش بناء فترات كل اشتراك من الصفر */
+  var periodsCache = sharedPeriods ||
+    ((typeof Map === "function") ? new Map() : null);
   var platById = financePlatById();
   /* سطور الفترة المطلوبة بس بتتبني وتترتب، وإجمالي الباقي
      لكل الفترات بيتحسب في نفس اللفة من غير سطور وسيطة */
@@ -525,7 +528,7 @@ function financeSaleRow(r){
       (manual ? '<div class="meta">' + esc(r.customer || "من غير عميل") +
         " • " + esc(fmtDate(r.date)) + "</div>" : "") +
     "</div>" +
-    '<div class="b" style="white-space:nowrap">' + esc(money(r.amount)) + "</div></div>" +
+    '<div class="b" style="overflow-wrap:anywhere;min-width:0;text-align:end">' + esc(money(r.amount)) + "</div></div>" +
     /* سطر المدفوع/الباقي يبان بس لما فيه باقي فعلاً؛ المتسدد
        بالكامل مبلغه باين في الكارت والسطر تكرار (طلب أحمد) */
     (owed > 0 ? '<div class="meta">مدفوع ' + esc(money(r.paid)) +
@@ -566,7 +569,7 @@ function financeExpenseRow(e){
       '<div class="title-line">' + esc(e.title || e.name || "مصروف") + "</div>" +
       '<div class="meta">' + esc(fmtDate(e.date)) + (e.category ? " • " + esc(e.category) : "") + "</div>" +
     "</div>" +
-    '<div class="b" style="white-space:nowrap">' + esc(money(expenseAmount(e))) + "</div></div>" +
+    '<div class="b" style="overflow-wrap:anywhere;min-width:0;text-align:end">' + esc(money(expenseAmount(e))) + "</div></div>" +
     (e.notes ? '<div class="meta">📝 ' + esc(e.notes) + "</div>" : "") +
     '<div class="actions"><button class="btn btn-sm" type="button" data-action="edit-expense" data-id="' + esc(e.id) + '">تعديل</button>' +
     '<button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '">حذف</button></div>' +
@@ -577,6 +580,34 @@ function financeExpenseRow(e){
    ورسم الشاشة مع كل حرف. أي تغيير بيانات بيرسم الشاشة كاملة
    أصلاً وبيحدّث الحساب ده */
 var financeViewTotals = null, financeViewPeriod = "";
+/* فهرس بحث المصروفات لكل نسخة بيانات: الترتيب ونص كل
+   مصروف ومبلغه جاهزين، فكل حرف بحث ما يعيدش فرز الكل
+   وبناء نصوصه وتعبيره النمطي من الصفر. بيتمسح مع القفل */
+var _expSearchIndex = null;
+function expenseSearchRows(){
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  var fp = (state.expenses || []).length;
+  if(_expSearchIndex && _expSearchIndex.ver === ver &&
+     _expSearchIndex.stateRef === state &&
+     _expSearchIndex.fp === fp)
+    return _expSearchIndex.rows;
+  var rows = (state.expenses || []).slice().sort(function(a, b){
+    return String(a.date || "") < String(b.date || "") ? 1 :
+      (String(a.date || "") > String(b.date || "") ? -1 : 0);
+  }).map(function(x){
+    var text = (x.title || x.name || "") + " " + (x.category || "") +
+      " " + (x.notes || "");
+    return { x:x, amount:expenseAmount(x),
+      textLatin: latinDigits(text).replace(/٫/g, ".").replace(/٬/g, "")
+        .replace(/(\d)[, \u00A0](?=\d{3}(?:\D|$))/g, "$1"),
+      hay: text + " " + (x.date || "") + " " + expenseAmount(x),
+      hayNorm: typeof _searchHay === "function"
+        ? _searchHay(text + " " + (x.date || "") + " " +
+            expenseAmount(x)) : "" };
+  });
+  _expSearchIndex = { ver:ver, stateRef:state, fp:fp, rows:rows };
+  return rows;
+}
 function financeExpensesHtml(t, out){
   var expQuery = (typeof expSearch === "string") ? expSearch : "";
   /* فاصلة عشرية عربية («١٢٫٥») وفاصلة آلاف عربية زي
@@ -593,32 +624,23 @@ function financeExpensesHtml(t, out){
      مصروف بره النهاردة/الشهر ده/الشهر اللي فات كان ما
      يوصلش له تعديل ولا حذف. من غير بحث القائمة والمجموع
      للفترة زي ما هما بالظبط (قرار المالية) */
-  var expSource = !expQuery.trim() ? t.expenses
-    : (state.expenses || []).slice().sort(function(a, b){
-        return String(a.date || "") < String(b.date || "") ? 1 :
-          (String(a.date || "") > String(b.date || "") ? -1 : 0);
-      });
+  var expWhole = /^\d+(\.\d+)?$/.test(expNumQuery)
+    ? new RegExp("(^|[^0-9.])" +
+        expNumQuery.replace(".", "\\.") + "([^0-9.]|$)") : null;
   var shownExp = !expQuery.trim() ? t.expenses
-    : expSource.filter(function(x){
-    if(/^\d+(\.\d+)?$/.test(expNumQuery)){
-      if(expenseAmount(x) === Number(expNumQuery)) return true;
-      var text = (x.title || x.name || "") + " " + (x.category || "") +
-        " " + (x.notes || "");
-      var whole = new RegExp("(^|[^0-9.])" +
-        expNumQuery.replace(".", "\\.") + "([^0-9.]|$)");
-      if(whole.test(latinDigits(text)
-        .replace(/٫/g, ".").replace(/٬/g, "")
-        /* مبلغ مكتوب في العنوان بفاصلة/مسافة آلاف («1,500»)
-           يطابق بحث 1500 زي ما هو مكتوب */
-        .replace(/(\d)[, \u00A0](?=\d{3}(?:\D|$))/g, "$1"))) return true;
+    : expenseSearchRows().filter(function(r){
+    var x = r.x;
+    if(expWhole){
+      if(r.amount === Number(expNumQuery)) return true;
+      /* مبلغ مكتوب في العنوان بفاصلة/مسافة آلاف («1,500»)
+         يطابق بحث 1500 زي ما هو مكتوب (في الفهرس) */
+      if(expWhole.test(r.textLatin)) return true;
       return String(x.date || "").split("-").indexOf(
         expNumQuery.length === 1 ? "0" + expNumQuery : expNumQuery) >= 0;
     }
     return typeof searchMatch !== "function" ||
-      searchMatch((x.title || x.name || "") + " " + (x.category || "") +
-        " " + (x.notes || "") + " " + (x.date || "") + " " +
-        expenseAmount(x), expQuery);
-  });
+      searchMatch(r.hay, expQuery, r.hayNorm || undefined);
+  }).map(function(r){ return r.x; });
   if(out) out.count = shownExp.length;
   /* مصروفات صفر في الفترة ومن غير بحث: مفيش كارت فاضي،
      العنوان وزرار «＋ مصروف» كفاية. البحث شغال على الكل */

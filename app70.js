@@ -1015,10 +1015,38 @@ function portalDesiredDocs(){
   if(Object.keys(portalS.docCache).length >
      publishable.length * 2 + 20) portalS.docCache = {};
   var docCachePay = portalPaySettings();
+  /* بصمة طرق الدفع وبصمة كل منصة مرة واحدة للنشر كله:
+     تضمين كائن المنصة بباقاتها وطرق الدفع في نص بصمة كل
+     عميل كان أبطأ جزء في بناء مستندات آلاف العملاء،
+     والبصمة الجاهزة بتتغير لو المنصة/الدفع اتغيروا زي
+     التضمين الكامل بالظبط */
+  var docCachePayFp = "";
+  try{ docCachePayFp = syncHash(JSON.stringify(docCachePay)); }
+  catch(e){}
+  var platFpById = Object.create(null);
+  Object.keys(platById).forEach(function(pid){
+    try{ platFpById[pid] = syncHash(JSON.stringify(platById[pid])); }
+    catch(e){ platFpById[pid] = ""; }
+  });
   var docCacheToday = typeof todayStr === "function"
     ? todayStr() : "";
+  /* بناء مستندات كل العملاء (بصمة كل واحد) على دفعات
+     صغيرة بينها تنازل للواجهة: نشر بعد تعديل مع عملاء
+     كتير ما يجمّدش الشاشة ثانية كاملة على موبايل ضعيف،
+     والنتيجة نفسها بالظبط */
   function buildJobs(){
-    publishable.forEach(function(e){
+    var at = 0;
+    function slice(){
+      var stop = Math.min(publishable.length, at + 100);
+      for(; at < stop; at++) buildOne(publishable[at]);
+      if(at < publishable.length)
+        return new Promise(function(res){
+          setTimeout(res, 0);
+        }).then(slice);
+    }
+    return slice();
+  }
+  function buildOne(e){
       var subs = subsByCustomer[e.c.id] || [];
       var notices = noticesByCustomer[e.c.id] || [];
       var salesBal = salesBalanceByCustomer[e.c.id] || 0;
@@ -1027,14 +1055,12 @@ function portalDesiredDocs(){
         fp = syncHash(JSON.stringify({
           c:e.c, subs:subs,
           plats:subs.map(function(x){
-            return platById[x.platformId] || null; }),
-          salesBal:salesBal, notices:notices,
-          pay:docCachePay, today:docCacheToday,
-          currency:(state.settings &&
-            state.settings.currency) || "",
-          countryCode:(state.settings &&
-            state.settings.countryCode) || ""
-        }));
+            return platFpById[x.platformId] || ""; }),
+          salesBal:salesBal, notices:notices
+        }) + "|" + docCachePayFp + "|" + docCacheToday + "|" +
+          ((state.settings && state.settings.currency) || "") +
+          "|" + ((state.settings &&
+            state.settings.countryCode) || ""));
       }catch(err){ fp = ""; }
       var cached = fp ? portalS.docCache[e.key] : null;
       var data;
@@ -1048,7 +1074,6 @@ function portalDesiredDocs(){
       jobs.push(portalDocId(e.phone, e.password).then(function(id){
         return { id:id, data:data };
       }));
-    });
   }
   portalS.lastCustomerCount = publishable.length;
   return portalValidateOneStoredId(publishable.map(function(e){
@@ -1253,15 +1278,34 @@ function portalPersistLocalMeta(){
    ونقصان حقل مؤثر هو الخطر، عشان كدا المجموعات كاملة
    مش حقول مختارة. تساويها مع آخر نشر ناجح في مهلة
    الـ10 دقائق يعني المطلوب ما اتغيرش، فمفيش بناء ولا سرد */
+var _portalFpCache = null;
 function portalInputFingerprint(){
   if(!state) return "";
+  /* نفس نسخة البيانات واليوم والإعدادات: البصمة جاهزة،
+     ما نحوّلش معظم الحالة لنص ونبصمها مع كل محاولة نشر.
+     أي حفظ/تطبيع بيحرّك dataVersion فيعيد حسابها */
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  var day = typeof todayStr === "function" ? todayStr() : "";
+  var fpKey = ver + "|" + day + "|" + (portalEnabled() ? 1 : 0) +
+    "|" + (state.customers || []).length + "," +
+    (state.subscriptions || []).length + "," +
+    (state.platforms || []).length + "," +
+    (state.sales || []).length + "," +
+    (state.renewalLog || []).length + "," +
+    (state.pwNoticeLog || []).length + "|" +
+    JSON.stringify(portalPaySettings()) + "|" +
+    ((state.settings && state.settings.currency) || "") + "|" +
+    ((state.settings && state.settings.countryCode) || "");
+  if(_portalFpCache && _portalFpCache.key === fpKey &&
+     _portalFpCache.stateRef === state)
+    return _portalFpCache.fp;
   try{
     /* JSON الأصلي بدل النص الثابت المفرز المفاتيح: البصمة
        دي بتتقارن بنسختها في الذاكرة بس، واختلاف ترتيب
        المفاتيح لو حصل بيغيرها فيعيد البناء والنشر —
        الاتجاه الآمن — أما تساويها فمعناه نفس المحتوى.
        الفرز لكل سجل كان أبطأ جزء في فحص كل دورة */
-    return syncHash(JSON.stringify({
+    var fpOut = syncHash(JSON.stringify({
       enabled:portalEnabled(),
       today:typeof todayStr === "function" ? todayStr() : "",
       customers:state.customers || [],
@@ -1275,6 +1319,8 @@ function portalInputFingerprint(){
         state.settings.countryCode) || "",
       pay:portalPaySettings()
     }));
+    _portalFpCache = { key:fpKey, stateRef:state, fp:fpOut };
+    return fpOut;
   }catch(e){ return ""; }
 }
 /* سرد مقنّع أولاً: لو معرفاته هي المطلوبة بالظبط، وكل
@@ -3149,8 +3195,10 @@ function portalRenewalHistoryHtml(){
     seenApproved[r.id] = true;
     return true;
   });
-  var custById = portalByIdMap(state.customers),
-    subById = portalByIdMap(state.subscriptions),
+  var _maps = portalByIdMapsCached();
+  var custById = _maps.cust,
+    subById = _maps.sub,
+    accById = _maps.acc,
     platNowBySid = Object.create(null);
   var hasHistorySearch = !!(typeof renewSearch === "string" &&
     renewSearch.trim());
@@ -3166,9 +3214,8 @@ function portalRenewalHistoryHtml(){
         typeof subPlatformName === "function"
         ? subPlatformName(sub) : "";
     var platNow = platNowBySid[platKey];
-    var accDone = sub && sub.accountId &&
-      typeof findAccount === "function"
-      ? findAccount(sub.accountId) : null;
+    var accDone = sub && sub.accountId
+      ? portalMapById(accById, sub.accountId) : null;
     /* البحث يوصل لكل اللي باين في الكارت: الباقة وطريقة
        الدفع والرقم اللي حوّل له واسم الحساب، مش الاسم
        والمنصة بس. رقم التحويل بيتمطابق بصيغ الهاتف */
@@ -3273,13 +3320,35 @@ function portalRenewalsViewHtml(){
 /* كارت طلبات التجديد في شاشة «التجديدات» بعدد المعلّقة، وكل طلب
    ببياناته الحالية وقت العرض: السعر الحالي هو اللي هيتأكد
    بيه، ولو سعر الطلب مختلف بيبان الفرق صراحة */
+/* خرائط معرّفات العملاء/الاشتراكات/الحسابات بتتبني مرة
+   لكل نسخة بيانات وبتتشارك بين كارت التجديدات وسجلها:
+   كل حرف بحث ما يعيدش بناء خرائط آلاف السجلات مرتين.
+   بتتمسح مع القفل في app1 */
+var _portalByIdMapsCache = null;
+function portalByIdMapsCached(){
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  var fp = (state.customers || []).length + "," +
+    (state.subscriptions || []).length + "," +
+    (state.accounts || []).length;
+  if(_portalByIdMapsCache && _portalByIdMapsCache.ver === ver &&
+     _portalByIdMapsCache.stateRef === state &&
+     _portalByIdMapsCache.fp === fp)
+    return _portalByIdMapsCache.maps;
+  var maps = { cust:portalByIdMap(state.customers),
+    sub:portalByIdMap(state.subscriptions),
+    acc:portalByIdMap(state.accounts) };
+  _portalByIdMapsCache = { ver:ver, stateRef:state, fp:fp,
+    maps:maps };
+  return maps;
+}
 function portalRenewalsCardHtml(){
   if(!state || !portalEnabled() ||
      (!portalRenewalsList.length && !portalOrphanRenewals().length))
     return "";
-  var custById = portalByIdMap(state.customers),
-    subById = portalByIdMap(state.subscriptions),
-    accById = portalByIdMap(state.accounts),
+  var _maps = portalByIdMapsCached();
+  var custById = _maps.cust,
+    subById = _maps.sub,
+    accById = _maps.acc,
     namesBySid = Object.create(null);
   /* المعلقة واليتيمة (عميل اتحذف) مع بعض مرتبة الأقدم
      الأول، والبحث على كل اللي باين في الكارت، وبعدين

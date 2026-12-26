@@ -423,11 +423,14 @@ function _searchPhones(h){
   if(_searchPhoneCache) _searchPhoneCache.set(key, out);
   return out;
 }
-function searchMatch(haystack, query){
+function searchMatch(haystack, query, preparedHay){
   var prep = _searchPrep(query);
   if(prep.noMatch) return false;
   var q = prep.q;
-  var h = _searchHay(haystack);
+  /* نص مطبّع جاهز من فهرس البحث: ما نبحثش في ذاكرة
+     النصوص بمفتاح طويل مع كل عميل وكل حرف */
+  var h = typeof preparedHay === "string" ? preparedHay
+    : _searchHay(haystack);
   /* التاريخ الكامل لازم يبقى موجود كوحدة بصيغة يوم شهر سنة
      أو سنة شهر يوم (الشرطات بقت مسافات في النصين)، وبحدود
      كلمات عشان «02 01 2027» ما تلاقيش نفسها حتة من أرقام
@@ -946,48 +949,72 @@ function subLine(customer, s){
    كانت كبيرة ومليانة أزرار. نتيجة بحث بعميل واحد بتتفتح
    لوحدها. حالة الفتح في الذاكرة بس، مش في البيانات. */
 var openCustomers = Object.create(null);
+/* فهرس بحث العملاء بيتبني مرة لكل نسخة بيانات (عدّاد
+   dataVersion بيزيد مع كل حفظ وتطبيع): نص بحث كل عميل
+   وكلمته المطبّعة والترتيب العربي جاهزين، فكل حرف بحث
+   وضغطة فتح/قفل ما يعيدوش بناء منصات كل عميل وفرز الكل
+   من الصفر. النتائج وترتيبها زي الحساب المباشر بالظبط،
+   والكاش بيتمسح مع القفل في app1 */
+var _custSearchIndex = null;
+function customerSearchIndex(){
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  var fp = (state.customers || []).length + "," +
+    (state.subscriptions || []).length + "," +
+    (state.platforms || []).length;
+  if(_custSearchIndex && _custSearchIndex.ver === ver &&
+     _custSearchIndex.stateRef === state &&
+     _custSearchIndex.fp === fp)
+    return _custSearchIndex.rows;
+  /* بحث بالمنصة: منصات اشتراكات العميل (الاسم الحالي
+     ولقطة الاشتراك واسم الباقة) جزء من نص بحثه */
+  var platById2 = Object.create(null),
+    platsByCustomer = Object.create(null);
+  (state.platforms || []).forEach(function(p){
+    platById2[p.id] = p; });
+  (state.subscriptions || []).forEach(function(x){
+    if(!x.customerId) return;
+    var rec = platById2[x.platformId] || null;
+    var names = (rec ? rec.name : "") + " " +
+      (x.platformName || "") + " " + (x.planName || "");
+    platsByCustomer[x.customerId] =
+      (platsByCustomer[x.customerId] || "") + " " + names;
+  });
+  var rows = (state.customers || []).map(function(c){
+    return { c:c,
+      pw: typeof portalNormalizePassword === "function"
+        ? portalNormalizePassword(c.portalPassword)
+        : c.portalPassword,
+      hay: c.name+" "+(c.phone||"")+" "+
+        (c.portalPassword||"")+" "+(c.notes||"")+" "+
+        (platsByCustomer[c.id] || "") };
+  }).map(function(r){
+    r.hayNorm = typeof _searchHay === "function"
+      ? _searchHay(r.hay) : r.hay;
+    return r;
+  }).sort(function(a,b){ return _arCompare(a.c.name, b.c.name); });
+  _custSearchIndex = { ver:ver, stateRef:state, fp:fp, rows:rows };
+  return rows;
+}
 function customerListFiltered(){
   /* كلمة مرور كاملة (نص البحث بعد قص المسافات من الطرفين
      يساويها بالظبط) تطابق صاحبها بس: بحث جزئي أو رقم شبهها
      كان بيجيب عملاء تانيين جنب صاحبها. لو مفيش صاحب ليها،
      البحث العادي زي ما هو وبيشمل كلمة المرور برضه */
+  var rows = customerSearchIndex();
   var passwordQuery = custSearch ? String(custSearch).trim() : "";
   if(passwordQuery && typeof portalNormalizePassword === "function")
     passwordQuery = portalNormalizePassword(passwordQuery);
-  var list = null;
   if(passwordQuery){
-    var owners = state.customers.filter(function(c){
-      var pw = typeof portalNormalizePassword === "function"
-        ? portalNormalizePassword(c.portalPassword)
-        : c.portalPassword;
-      return pw === passwordQuery;
-    });
-    if(owners.length) list = owners;
+    var owners = rows.filter(function(r){
+      return r.pw === passwordQuery;
+    }).map(function(r){ return r.c; });
+    if(owners.length) return owners;
   }
-  if(!list && custSearch){
-    /* بحث بالمنصة: منصات اشتراكات العميل (الاسم الحالي
-       ولقطة الاشتراك واسم الباقة) جزء من نص بحثه، والفهرس
-       بيتبني مرة واحدة للبحث ده مش لكل عميل */
-    var platById2 = Object.create(null),
-      platsByCustomer = Object.create(null);
-    (state.platforms || []).forEach(function(p){
-      platById2[p.id] = p; });
-    (state.subscriptions || []).forEach(function(x){
-      if(!x.customerId) return;
-      var rec = platById2[x.platformId] || null;
-      var names = (rec ? rec.name : "") + " " +
-        (x.platformName || "") + " " + (x.planName || "");
-      platsByCustomer[x.customerId] =
-        (platsByCustomer[x.customerId] || "") + " " + names;
-    });
-    list = state.customers.filter(function(c){
-      return searchMatch(c.name+" "+(c.phone||"")+" "+
-        (c.portalPassword||"")+" "+(c.notes||"")+" "+
-        (platsByCustomer[c.id] || ""), custSearch);
-    });
-  }
-  if(!list) list = state.customers.slice();
-  return list.sort(function(a,b){ return _arCompare(a.name, b.name); });
+  if(custSearch)
+    return rows.filter(function(r){
+      return searchMatch(r.hay, custSearch, r.hayNorm);
+    }).map(function(r){ return r.c; });
+  return rows.map(function(r){ return r.c; });
 }
 function toggleCustomer(id){
   var cur = openCustomers[id] != null ? !!openCustomers[id]
@@ -1132,7 +1159,7 @@ function customerResultsHtml(out){
                 '<div class="entity-text"><strong>' + esc(x.service || "بيع") + '</strong>' +
                 (owedSale > 0 ? '<div class="meta"><span style="color:var(--red);font-weight:700">الباقي ' +
                   esc(money(owedSale)) + '</span></div>' : "") +
-                '</div><div class="b" style="white-space:nowrap">' +
+                '</div><div class="b" style="overflow-wrap:anywhere;min-width:0;text-align:end">' +
                 /* بيع ملغي: اللي اتدفع بس هو اللي يبان، مش مبلغه
                    الأصلي كأنه دخل كامل زي المالية بالظبط */
                 esc(money(saleCancelled ? Math.max(0, num(x.paid))
@@ -1453,7 +1480,7 @@ function viewSettings(){
       '<input id="newPw" autocapitalize="off" autocorrect="off" spellcheck="false" name="next" type="text" dir="ltr" autocomplete="new-password" required minlength="6"></div>'+
       '<div class="field"><label for="newPw2">تأكيد الجديدة</label>'+
       '<input id="newPw2" autocapitalize="off" autocorrect="off" spellcheck="false" name="next2" type="text" dir="ltr" autocomplete="new-password" required></div>'+
-      '<div id="pwError"></div>'+
+      '<div id="pwError" role="alert"></div>'+
       '<button class="btn btn-primary btn-block" type="submit">غيّر كلمة المرور</button>'+
       '<button class="btn btn-block" type="button" data-action="cancel-change-password" style="margin-top:8px">إلغاء</button>'+
     "</form>"+
@@ -2848,7 +2875,7 @@ function openImportPassword(){
       '<input id="importPw" name="password" type="text" dir="ltr" ' +
         'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
         'autocomplete="current-password" required></div>' +
-      '<div id="importError"></div>' +
+      '<div id="importError" role="alert"></div>' +
       '<button class="btn btn-primary btn-big" type="submit">اتأكد واستورد</button>' +
     "</form>" +
     '<button class="btn btn-block" type="button" data-action="cancel-import" ' +
@@ -3408,7 +3435,8 @@ document.addEventListener("submit", function(ev){
         throw normalizeErr;
       }
       if(typeof syncUseLoginPassword === "function")
-        syncUseLoginPassword(String(fd.get("password") || ""));
+        syncUseLoginPassword(opened.password ||
+          String(fd.get("password") || ""));
       if(typeof syncResetAfterImport === "function")
         syncResetAfterImport();
       var snapshot = JSON.stringify(state);
@@ -3514,7 +3542,8 @@ document.addEventListener("submit", function(ev){
          الحالي مع الاستيراد، ما تفضلش ضعيفة للأبد */
       if(num(importVault.iterations || PBKDF2_ITER) < PBKDF2_ITER &&
          typeof wrapDataKey === "function")
-        return wrapDataKey(String(fd.get("password") || ""),
+        return wrapDataKey(opened.password ||
+            String(fd.get("password") || ""),
           opened.key).then(function(w){
           importVault = Object.assign({}, importVault,
             { salt:w.salt, wrappedKey:w.wrappedKey,
@@ -3550,7 +3579,8 @@ document.addEventListener("submit", function(ev){
     if(pendingImport || importBusy){
       release(); authError("فيه استيراد شغال."); return;
     }
-    var pw = String(fd.get("password")||""), pw2 = String(fd.get("password2")||"");
+    var pw = ownPasswordNorm(String(fd.get("password")||"")),
+        pw2 = ownPasswordNorm(String(fd.get("password2")||""));
     if(Array.from(pw).length < 6){ release(); authError("كلمة المرور 6 حروف على الأقل"); return; }
     if(Array.from(pw).length > 128){ release(); authError("كلمة المرور 128 حرف على الأكثر"); return; }
     if(!pw.trim()){ release(); authError("كلمة المرور مينفعش تكون مسافات بس."); return; }
@@ -4100,9 +4130,15 @@ document.addEventListener("submit", function(ev){
        الاسم وخانة الواتساب تفضل فاضية */
     var ccNow = cleanCountryCode(
       (state.settings || {}).countryCode || "20");
+    /* الرقم ملزوق في الاسم من غير مسافة («محمد0100…» من
+       لصق سطرين اتشال سطرهم الجديد، أو «محمد:0100…» أو
+       «محمد (0100…)» أو «محمد-0100…») بيتنقل لخانته زي
+       المفصول بمسافة بالظبط: الحد قبل الرقم أي حرف مش
+       رقم، وبيتحفظ ويرجع في الاستبدال عشان آخر حرف من
+       الاسم ما يتاكلش، واللي بعد الرقم مش رقم تاني */
     var phoneRe = new RegExp(
-      "(?:^|\\s)(?:رقمه|رقمها|الرقم|رقم|واتسابه|واتسابها|واتساب|" +
-      "تليفونه|تليفونها|تليفون|موبايله|موبايلها|موبايل)?\\s*(" +
+      "(^|[^0-9٠-٩۰-۹０-９+])(?:رقمه|رقمها|الرقم|رقم|واتسابه|واتسابها|واتساب|" +
+      "تليفونه|تليفونها|تليفون|موبايله|موبايلها|موبايل)?[\\s:：\\-]*(" +
       /* البادئة نفسها ممكن تكون بأرقام عربية/فارسية/عريضة
          («٠١٠…» جوه الاسم) زي باقي الرقم، وإلا الرقم يفضل
          محفوظ جوه الاسم وخانة الواتساب فاضية */
@@ -4110,10 +4146,10 @@ document.addEventListener("submit", function(ev){
       "|[0٠۰０][1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
       "|(?:\\+|[0٠۰０]{2})(?:[ -]?[0-9٠-٩۰-۹０-９]){8,15}" +
       (ccNow !== "20" ? "|[0٠۰０](?:[ -]?[0-9٠-٩۰-۹０-９]){7,10}" : "") +
-      ")(?=\\s|$)", "g");
+      ")(?![0-9٠-٩۰-۹０-９])", "g");
     var phonesInName = [], phoneMatch;
     while((phoneMatch = phoneRe.exec(cdata.name)) !== null){
-      var pd = canonicalPhone(phoneMatch[1]
+      var pd = canonicalPhone(phoneMatch[2]
         .replace(/[٠-٩]/g, function(ch){
           return String(ch.charCodeAt(0) - 0x0660); })
         .replace(/[۰-۹]/g, function(ch){
@@ -4129,8 +4165,12 @@ document.addEventListener("submit", function(ev){
       return;
     }
     if(phonesInName.length){
-      var nameOnly = cdata.name.replace(phoneRe, " ")
-        .replace(/\s+/g, " ").trim();
+      var nameOnly = cdata.name.replace(phoneRe,
+          function(m, prefix){ return prefix + " "; })
+        .replace(/\(\s*\)/g, " ")
+        .replace(/\s+/g, " ").trim()
+        .replace(/^[\s:：\-–—()\[\]{}،,;؛\/\\|]+/, "")
+        .replace(/[\s:：\-–—()\[\]{}،,;؛\/\\|]+$/, "");
       if(!nameOnly){
         release();
         toast("اكتب اسم العميل، الرقم مكانه خانة الواتساب");
@@ -4946,8 +4986,8 @@ document.addEventListener("submit", function(ev){
   }
   if(kind === "change-password"){
     var current = String(fd.get("current")||""),
-        next = String(fd.get("next")||""),
-        next2 = String(fd.get("next2")||"");
+        next = ownPasswordNorm(String(fd.get("next")||"")),
+        next2 = ownPasswordNorm(String(fd.get("next2")||""));
     var err = $("#pwError");
     function pwErr(m){ if(err) err.innerHTML = '<div class="error-box">'+esc(m)+"</div>"; }
     if(Array.from(next).length < 6){ release(); pwErr("الجديدة 6 حروف على الأقل"); return; }
@@ -4968,10 +5008,21 @@ document.addEventListener("submit", function(ev){
     }
     var pwGen = changePwGen;
     function pwCancelled(){ return changePwGen !== pwGen; }
-    deriveKek(current, b64decode(vaultRecord.salt), vaultRecord.iterations)
-    .then(function(kek){
-      return crypto.subtle.unwrapKey("raw", b64decode(vaultRecord.wrappedKey), kek, "AES-KW",
-        {name:"AES-GCM", length:256}, true, ["encrypt","decrypt"]);
+    /* الحالية بصورتها الخام أولاً (خزنة قديمة بمسافة طرفية
+       تفضل شغالة)، وبعدها المطبّعة زي فتح القفل بالظبط */
+    function tryCurrent(pw){
+      return deriveKek(pw, b64decode(vaultRecord.salt),
+        vaultRecord.iterations).then(function(kek){
+        return crypto.subtle.unwrapKey("raw",
+          b64decode(vaultRecord.wrappedKey), kek, "AES-KW",
+          {name:"AES-GCM", length:256}, true,
+          ["encrypt","decrypt"]);
+      });
+    }
+    tryCurrent(current).catch(function(err){
+      var norm = ownPasswordNorm(current);
+      if(norm === current) throw err;
+      return tryCurrent(norm);
     }).then(function(){ return wrapDataKey(next); }, function(){
       throw new Error("wrong-current");
     }).then(function(w){

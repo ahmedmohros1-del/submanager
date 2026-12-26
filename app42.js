@@ -21,8 +21,27 @@
       return isFinite(d) ? d : NaN;
     }catch(e){ return NaN; }
   }
+  /* نتيجة التذكيرات بتتكاش لنفس نسخة البيانات واليوم:
+     كل رسم رئيسية ما يعيدش مسح كل الاشتراكات والمبيعات.
+     أي حفظ/تطبيع بيحرّك dataVersion فيبطلها، والقفل
+     بيمسحها بـclearCache من app1 */
+  var _itemsCache = null;
   function items(){
     var today = (typeof todayStr === "function") ? todayStr() : "";
+    var capNow = (typeof listShowAll !== "undefined" && listShowAll &&
+      listShowAll.reminders) ? Infinity : 80;
+    var verNow = (typeof dataVersion !== "undefined")
+      ? dataVersion : 0;
+    var fpNow = ((state && state.customers) || []).length + "," +
+      ((state && state.subscriptions) || []).length + "," +
+      ((state && state.sales) || []).length + "," +
+      ((state && state.platforms) || []).length;
+    if(_itemsCache && _itemsCache.ver === verNow &&
+       _itemsCache.stateRef === state &&
+       _itemsCache.today === today &&
+       _itemsCache.cap === capNow &&
+       _itemsCache.fp === fpNow)
+      return _itemsCache.out;
     /* فرق كل تاريخ عن النهاردة مرة واحدة: تواريخ الانتهاء
        بتتكرر بين آلاف الاشتراكات في نفس الفتحة */
     var diffCache = Object.create(null);
@@ -235,6 +254,8 @@
     out.totalCount = totalCount;
     out.overCount = overCount;
     out.overTop = overTop.concat(debtTop).slice(0, 3).map(build);
+    _itemsCache = { ver:verNow, stateRef:state, today:today,
+      cap:capNow, fp:fpNow, out:out };
     return out;
   }
   var notifyInFlight = false;
@@ -275,7 +296,8 @@
       }
     }catch(e){ notifyInFlight = false; }
   }
-  window.SM_reminders = { items: items, notifyIfDue: notifyIfDue };
+  window.SM_reminders = { items: items, notifyIfDue: notifyIfDue,
+    clearCache: function(){ _itemsCache = null; } };
   var homeOrig = window.viewHome;
   if(typeof homeOrig === "function" && !homeOrig.__reminders42){
     var homeWrapped = function(){
