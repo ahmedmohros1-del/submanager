@@ -428,7 +428,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.02";
+  return "نسخة التطبيق: 3.03";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -458,7 +458,27 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
       document.documentElement.style.setProperty(
         "--update-bar-h", bar.offsetHeight + "px");
   }
+  /* رقم النسخة الجديدة جنب كلمة «تحديث» على الزرار نفسه
+     (طلب أحمد): «تحديث 3.03» من version.json، ولو ما
+     وصلش أو شكله مش سليم يفضل «تحديث» بس */
+  var updateVersionLabelDone = false;
+  function labelUpdateButton(){
+    if(updateVersionLabelDone) return;
+    updateVersionLabelDone = true;
+    try{
+      fetch("version.json?check=" + Date.now(), { cache:"no-store" })
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(v){
+          var btn = document.getElementById("updateBtn");
+          if(btn && v && typeof v.appVersion === "string" &&
+             /^\d+(\.\d+){1,3}$/.test(v.appVersion))
+            btn.textContent = "تحديث " + v.appVersion;
+          fitUpdateBar();
+        }).catch(function(){});
+    }catch(e){}
+  }
   function showUpdateBar(){
+    labelUpdateButton();
     var bar = document.getElementById("updateBar");
     if(bar && bar.classList && bar.classList.remove) bar.classList.remove("hidden");
     if(document.body && document.body.classList &&
