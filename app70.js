@@ -2615,18 +2615,27 @@ function portalProcessRenewals(password){
     var trusted = portalTrustedTs(serverAt) ||
       portalTrustedTs(createdAt);
     if(trusted && portalNowTrusted() - trusted < PORTAL_KEEP_MS){
-      /* مرشح واحد برقم الطلب وما فكش: غالباً باسورد العميل
-         اتغير يدوياً بعد ما دفع وبعت، فالطلب المدفوع يبان
-         كارتاً غير صالح بزرار رفض بس بدل ما يختفي بصمت
-         لحد ما مهلة الاحتفاظ تمسحه والعميل ممنوع يبعت
-         جديد. أكتر من مرشح: صاحبه مش معروف فيفضل مخفياً */
-      if(candidates.length === 1)
+      /* مرشح واحد برقم الطلب وما فكش: يبان كارتاً غير صالح
+         بزرار رفض بس بدل ما يختفي بصمت لحد ما مهلة
+         الاحتفاظ تمسحه. بس نسبته للمرشح محتاجة دليل إن
+         باسورده اتغير بعد الطلب وكان موجوداً قبله: الرقم
+         ممكن يكون اتنقل لعميل تاني بعد ما صاحب الطلب
+         غيّر رقمه، فنسبته له تخلي الرفض وإشعاره يروحوا
+         لعميل غلط. من غير دليل يبان برقمه من غير عميل.
+         أكتر من مرشح: صاحبه مش معروف فيفضل مخفياً */
+      if(candidates.length === 1){
+        var cand = candidates[0];
+        var candCreated = Date.parse(cand.createdAt || "");
+        var attributed = num(cand.portalPasswordU) > trusted &&
+          !(candCreated > trusted);
         return Promise.resolve({ id:id, phone:phone || "",
-          key:key, customerId:candidates[0].id, sid:"",
+          key:key, customerId:attributed ? cand.id : "",
+          name:attributed ? "" : "صاحب الرقم مش معروف", sid:"",
           months:0, price:0, fullPrice:0,
           at:trusted, invalid:"undecryptable",
           undecryptable:true, requestedEnd:"",
           payMethod:"", payerPhone:"", payTo:"" });
+      }
       return Promise.resolve(null);
     }
     return deleteRequest(id);
@@ -3286,7 +3295,14 @@ function portalRenewalsCardHtml(){
       var cust = portalMapById(custById, entry.customerId);
       var sub = portalMapById(subById, entry.sid);
       var custName = cust ? cust.name : (entry.name || "عميل اتحذف");
-      var custPhone = (cust && cust.phone) || entry.phone || "";
+      /* رقم العميل الحالي لو سليم، ولو تالف/ناقص رقم
+         الطلب نفسه هو اللي يتعرض ويتفتح واتساب عليه:
+         اختيار الحالي لمجرد إنه غير فاضي كان بيخفي
+         الزرار رغم إن الرقم الصح محفوظ في الطلب */
+      var custPhone = (cust && cust.phone &&
+        !(typeof customerPhoneSuspicious === "function" &&
+          customerPhoneSuspicious(cust.phone)))
+        ? cust.phone : (entry.phone || (cust && cust.phone) || "");
       var namesKey = typeof entry.sid + ":" + String(entry.sid);
       if(!namesBySid[namesKey])
         namesBySid[namesKey] = {
@@ -3390,8 +3406,7 @@ function portalRenewalsCardHtml(){
         esc(accWarn.warnings.join("، ")) + "</div>" : "";
     return '<div class="renewal-entry">' +
       row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
-      ((cust.phone || entry.phone)
-        ? numRow("الرقم", cust.phone || entry.phone) : "") +
+      (custPhone ? numRow("الرقم", custPhone) : "") +
       (portalPasswordValid(cust.portalPassword)
         ? numRow("الباسورد",
             portalNormalizePassword(cust.portalPassword)) : "") +
@@ -3437,7 +3452,7 @@ function portalRenewalsCardHtml(){
         '<button class="btn btn-sm btn-danger" type="button" ' +
           'data-action="renewal-reject" data-id="' + esc(entry.id) +
           '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
-        portalRenewalWaHtml(cust.phone || entry.phone) +
+        portalRenewalWaHtml(custPhone) +
       "</div></div>";
   });
   rows = rows.join("");

@@ -1401,6 +1401,10 @@ function syncCapPayloadStamps(payload){
     if(r._by != null) r._by = String(r._by).slice(0, 80);
     if(r.portalPasswordU != null)
       r.portalPasswordU = capV(r.portalPasswordU);
+    /* ختم قرار/طلب مستقبلي (ساعة عميل متقدمة) ما يتقصش كان
+       بيخلي تعديلاً مشروعاً بعد التجديد يخسر الدمج نهائياً */
+    if(r.decidedAt != null) r.decidedAt = capV(r.decidedAt);
+    if(r.requestedAt != null) r.requestedAt = capV(r.requestedAt);
     if(r._fu && typeof r._fu === "object" && !Array.isArray(r._fu))
       Object.keys(r._fu).forEach(function(k){
         r._fu[k] = capV(r._fu[k]);
@@ -2131,6 +2135,11 @@ function syncPayloadDiffers(a, b){
     return true;
   if(syncStable((a._meta && a._meta.settingsFU) || {}) !==
      syncStable((b._meta && b._meta.settingsFU) || {}))
+    return true;
+  /* خريطة المكرر المدمج لو هي الفرق الوحيد لازم تترفع،
+     وإلا ما توصلش السيرفر لحد تغيير تاني غير مرتبط */
+  if(syncStable((a._meta && a._meta.custAlias) || {}) !==
+     syncStable((b._meta && b._meta.custAlias) || {}))
     return true;
   var tombA = (a._meta && a._meta.tomb) || {},
       tombB = (b._meta && b._meta.tomb) || {};

@@ -123,10 +123,8 @@
         '<div class="actions"><button class="btn" type="button" data-action="close-modal">تمام</button></div>');
       return;
     }
-    /* طلب تجديد معلّق مدفوع بمدة الباقة واشتراكه مدته
-       مختلفة: حذفها يخليه غير صالح بصمت، فيقف الحذف
-       لحد ما الطلب يتحسم. طلب نفس مدة اشتراكه آمن
-       وسعر فترته بيكفيه فالحذف يعدي زي ما كان */
+    /* طلب تجديد معلّق مدفوع بمدة الباقة: حذفها يخليه
+       غير صالح بصمت، فيقف الحذف لحد ما الطلب يتحسم */
     var pendingPlan = typeof pendingRenewalsBlockingPlan === "function"
       ? pendingRenewalsBlockingPlan(plat, plan) : [];
     if(pendingPlan.length){

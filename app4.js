@@ -270,7 +270,7 @@ function refreshKeepFocus(id){
    وتجهيز كلمة البحث مرة واحدة بدل تكرارها مع كل عميل.
    الكتابة في الخانة لازم تفضل فورية على أندرويد 9. */
 var _searchHayCache = (typeof Map === "function") ? new Map() : null;
-var _searchPrepCache = { raw:null, cc:null, q:"", tokens:[], dates:[], digits:"", wants:null, aliases:[], aliasPairs:[] };
+var _searchPrepCache = { raw:null, cc:null, q:"", tokens:[], dates:[], digits:"", wants:null, aliases:[], aliasPairs:[], noMatch:false };
 function _searchSep(t){ return t.replace(/[-\/_\\|•·~]+/g, " ")
   .replace(/\s+/g, " ").trim(); }
 function _searchCountryCode(){
@@ -367,7 +367,12 @@ function _searchPrep(query){
   _searchPrepCache = { raw:raw, cc:ccKey, q:q,
     tokens:q ? q.split(" ") : [], dates:dates,
     digits:digits, wants:wants, suffix:suffix,
-    aliases:aliases, aliasPairs:aliasPairs };
+    aliases:aliases, aliasPairs:aliasPairs,
+    /* بحث علامات ترقيم بس («.»/«؟؟») بيبقى فاضي بعد
+       التطبيع، فكان بيطابق الكل كأن مفيش بحث: النص
+       الأصلي غير الفاضي اللي بقى فاضي = مفيش نتائج،
+       والفاضي/المسافات بس هو اللي يرجّع الكل */
+    noMatch:!q && !dates.length && raw.trim() !== "" };
   return _searchPrepCache;
 }
 /* إخلاء نص الكاش الأقدم بدل مسحه كله: المسح الكلي فوق 3000
@@ -420,6 +425,7 @@ function _searchPhones(h){
 }
 function searchMatch(haystack, query){
   var prep = _searchPrep(query);
+  if(prep.noMatch) return false;
   var q = prep.q;
   var h = _searchHay(haystack);
   /* التاريخ الكامل لازم يبقى موجود كوحدة بصيغة يوم شهر سنة
@@ -508,8 +514,11 @@ function searchMatch(haystack, query){
    الناقص رقم من غير صفر («101234567») بيبقى 11 ويعدي برضه.
    الصيغة المحلية المعروفة لكود الدولة المضبوط: صفر + رقم
    مشترك بطوله المعروف، أو رقم المشترك لوحده، أو كود الدولة
-   + رقم المشترك. الصريح دولياً (+ أو 00) معفي: كوده مكتوب
-   قصداً حتى لو قصير، وبيتفحص طوله الدولي بس. رقم دولة
+   + رقم المشترك. الصريح دولياً (+ أو 00) بكود دولة عربية
+   معروفة بيتقاس على طول مشتركها هي زي المحلي بالظبط:
+   «+20» ورقم ناقص كان بيعدي ويفتح واتساب لرقم غلط،
+   والإعفاء للكود غير المعروف بس (طوله الدولي 8-15).
+   رقم دولة
    عربية معروفة من غير + بيتقاس على طول مشتركها هي */
 var PHONE_SUBSCRIBER_LEN = { "20":[10], "966":[9], "971":[9],
   "965":[8], "974":[8], "973":[8], "968":[8], "962":[9],
@@ -533,6 +542,18 @@ function customerPhoneSuspicious(raw){
     /* 000 قبل كود الدولة: كود الدولة عمره ما يبدأ بصفر،
        والتطبيع كان يحوّلها لرقم تاني بصمت */
     if(digits.indexOf("000") === 0) return true;
+    var intl = digits.indexOf("00") === 0
+      ? digits.slice(2) : digits;
+    var codes = Object.keys(PHONE_SUBSCRIBER_LEN)
+      .sort(function(a, b){ return b.length - a.length; });
+    for(var ci = 0; ci < codes.length; ci++){
+      if(intl.indexOf(codes[ci]) === 0){
+        var irest = intl.slice(codes[ci].length);
+        if(irest.charAt(0) === "0") irest = irest.slice(1);
+        return PHONE_SUBSCRIBER_LEN[codes[ci]]
+          .indexOf(irest.length) < 0;
+      }
+    }
     var norm = normalizePhone(text);
     return norm.length < 8 || norm.length > 15;
   }
@@ -1157,6 +1178,20 @@ function planCountText(n){
   if(n === 2) return "باقتين";
   return n + " باقات";
 }
+/* ترتيب الباقات بالمدة (شهر، 3، 6، سنة) في أي عرض،
+   وباقات الأيام آخراً زي فرز الزرع والدمج: إعادة إضافة
+   «شهر» بعد حذفها كانت بتقعد آخر القائمة لأن الإضافة
+   بتتزق في الآخر من غير فرز. الفرز على نسخة للعرض،
+   والتعادل بترتيب التخزين الأصلي */
+function sortPlansByDur(plans){
+  return (plans || []).map(function(pn, i){
+    return { pn:pn, i:i };
+  }).sort(function(a, b){
+    var am = a.pn.durUnit === "days" ? 9999 : num(a.pn.durValue);
+    var bm = b.pn.durUnit === "days" ? 9999 : num(b.pn.durValue);
+    return (am - bm) || (a.i - b.i);
+  }).map(function(x){ return x.pn; });
+}
 function planRowsHtml(){
   var plats = state.platforms || [];
   if(!plats.length)
@@ -1164,7 +1199,7 @@ function planRowsHtml(){
   return plats.map(function(pl){
     /* الرسم ما يزرعش باقات ولا يعدّل البيانات: التهيئة في
        normalizeState (طريق الحفظ) مرة واحدة */
-    var plans = pl.plans || [];
+    var plans = sortPlansByDur(pl.plans || []);
     var open = openPlatforms[pl.id] != null ? !!openPlatforms[pl.id]
       : plats.length === 1;
     var head = '<button class="btn btn-block" type="button" data-action="toggle-platform" data-id="' +
@@ -1768,6 +1803,7 @@ function planOptionsFor(platformName, selectedId, selectedName){
   /* باقتين بنفس المدة (استيراد/مزامنة) اسمهم وسعرهم ممكن
      يبقوا زي بعض بالظبط: ترقيم «نسخة N» للمكررين بس عشان
      الاختيار يتعرف، والباقة الوحيدة بمدتها زي ما هي */
+  plans = sortPlansByDur(plans);
   var durCounts = Object.create(null), durSeen = Object.create(null);
   plans.forEach(function(pn){
     var dk = (pn.durUnit === "days" ? "d" : "m") + "|" + num(pn.durValue);
@@ -1828,12 +1864,13 @@ function pendingRenewalOnPlatform(sub, plat){
       samePlatformName(sub.platformName || "", plat.name || "")));
 }
 /* طلب معلّق هيبقى غير صالح لو باقته اتحذفت أو سعرها
-   اتصفّر: مدته هي مدة الباقة واشتراكه على منصتها ومدته
-   الحالية مختلفة، فمفيش سعر فترة يرجع له وقت التأكيد.
-   طلب بنفس مدة اشتراكه آمن (سعر فترته بيكفيه) فما
-   بيتحسبش، وباقة تانية مسعّرة بنفس المدة على المنصة
-   بتكفي الطلب فما بيتحسبش برضه. الطلب اللي اشتراكه
-   اتحذف/اتلغى أو بقى لعميل تاني غير صالح أصلاً */
+   اتصفّر: مدته هي مدة الباقة واشتراكه على منصتها،
+   فمفيش باقة مسعّرة يتأكد عليها (خيارات التجديد من
+   الباقات المسعّرة بس، من غير رجوع لسعر فترة قديمة —
+   حتى لو مدة الطلب هي مدة اشتراكه الحالية). باقة تانية
+   مسعّرة بنفس المدة على المنصة بتكفي الطلب فما بيتحسبش.
+   الطلب اللي اشتراكه اتحذف/اتلغى أو بقى لعميل تاني
+   غير صالح أصلاً */
 function pendingRenewalsBlockingPlan(plat, plan){
   if(!plat || !plan || plan.durUnit === "days") return [];
   var months = num(plan.durValue);
@@ -1849,13 +1886,11 @@ function pendingRenewalsBlockingPlan(plat, plan){
     var sub = pendingRenewalSub(entry);
     return !!sub && sub.customerId === entry.customerId &&
       String(sub.status || "") !== "cancelled" &&
-      pendingRenewalOnPlatform(sub, plat) &&
-      pendingRenewalSubDurMonths(sub) !== months;
+      pendingRenewalOnPlatform(sub, plat);
   });
 }
-/* نفس المنطق لحذف المنصة كلها: طلب على منصة الاشتراك
-   ومدته مختلفة عن مدة اشتراكه هيبقى من غير باقة يتأكد
-   عليها، وطلب نفس المدة سعر فترته بيكفيه */
+/* نفس المنطق لحذف المنصة كلها: أي طلب معلّق على منصة
+   الاشتراك هيبقى من غير باقة مسعّرة يتأكد عليها */
 function pendingRenewalsBlockingPlatform(plat){
   if(!plat) return [];
   return pendingRenewalEntries().filter(function(entry){
@@ -1865,8 +1900,7 @@ function pendingRenewalsBlockingPlatform(plat){
     var sub = pendingRenewalSub(entry);
     return !!sub && sub.customerId === entry.customerId &&
       String(sub.status || "") !== "cancelled" &&
-      pendingRenewalOnPlatform(sub, plat) &&
-      pendingRenewalSubDurMonths(sub) !== months;
+      pendingRenewalOnPlatform(sub, plat);
   });
 }
 function subForm(sub, presetCustomerId){
@@ -3915,11 +3949,10 @@ document.addEventListener("submit", function(ev){
         return;
       }
     }
-    /* تصفير سعر باقة عليها طلب تجديد معلّق مدفوع بمدتها
-       واشتراكه مدته مختلفة: الطلب يبقى غير صالح بصمت،
-       فيقف زي تغيير مدتها بالظبط لحد ما الطلب يتحسم.
-       طلب نفس مدة اشتراكه سعر فترته بيكفيه فالتصفير
-       يعدي، وتعديل السعر لرقم غير الصفر يعدي زي ما كان */
+    /* تصفير سعر باقة عليها طلب تجديد معلّق مدفوع بمدتها:
+       الطلب يبقى غير صالح بصمت، فيقف زي تغيير مدتها
+       بالظبط لحد ما الطلب يتحسم. تعديل السعر لرقم غير
+       الصفر يعدي زي ما كان */
     var zeroTargetPlan = editingPlanRec || sameDurPlan;
     if(zeroTargetPlan && dupPlanPlat &&
        Math.round(planPrice * 100) / 100 === 0 &&
@@ -4029,6 +4062,10 @@ document.addEventListener("submit", function(ev){
              normalizeText(planRec.name));
       if(onPlatform && onPlan) s.planName = planRec.name;
     });
+    /* الإضافة/تعديل المدة يعيد فرز باقات المنصة بالمدة
+       في التخزين نفسه، فكل العروض تلاقيها مرتبة */
+    if(Array.isArray(platRec.plans))
+      platRec.plans = sortPlansByDur(platRec.plans);
     openPlatforms[platRec.id] = true;
     save("اتحفظت الباقة ✅");
     return;

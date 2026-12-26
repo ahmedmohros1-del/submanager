@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- My Subscriptions 1.88 (mysub-000188) -->
+<!-- My Subscriptions 1.90 (mysub-000190) -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
@@ -3198,6 +3198,25 @@ function intlPhoneValue(raw){
   /* مشترك مصري من غير صفر (1012345678) مش كود أمريكا 1
      وصفر محلي: نفس حارس Social Deals */
   if(/^1\d{9}$/.test(d)) return "20" + d;
+  /* كود دولة عربية معروفة: طول المشترك لازم يطابق طوله
+     المعروف، ف«+20» ورقم ناقص/زايد ما يبقاش لينك واتساب
+     لرقم غلط عند «نسيت الباسورد» (نفس قاعدة Social
+     Deals)، والصفر المحلي بعد الكود يتشال قبل القياس */
+  var subLens = { "20":[10], "966":[9], "971":[9], "965":[8],
+    "974":[8], "973":[8], "968":[8], "962":[9], "961":[7,8],
+    "964":[10], "963":[9], "970":[9], "967":[9], "218":[9],
+    "213":[9], "216":[8], "212":[9], "249":[9], "222":[8],
+    "252":[7,8,9], "253":[8], "269":[7] };
+  var knownCodes = Object.keys(subLens)
+    .sort(function(a, b){ return b.length - a.length; });
+  for(var ki = 0; ki < knownCodes.length; ki++){
+    if(d.indexOf(knownCodes[ki]) === 0){
+      var krest = d.slice(knownCodes[ki].length);
+      if(krest.charAt(0) === "0") krest = krest.slice(1);
+      return subLens[knownCodes[ki]].indexOf(krest.length) >= 0
+        ? knownCodes[ki] + krest : "";
+    }
+  }
   /* صفر محلي بعد كود الدولة (+20 011…): يتشال، وإلا رقم
      واتساب الإدارة يطلع 20011… وما يوصلش. إيطاليا 39
      مستثناة: صفر 06 جزء من الرقم نفسه */
