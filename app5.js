@@ -114,7 +114,10 @@ function financeSalesRows(periodsCache, platById, range, owedBox){
      العملاء» يفضل لكل الفترات زي ما كان بالظبط */
   var ranged = !!(range && range.from);
   function keepRow(date, amount, paid, makeRow){
-    if(owedBox) owedBox.sum += amount - paid;
+    /* رصيد دفع زيادة على سطر (بيع يدوي مدفوع أكتر من مبلغه
+       من استيراد/مزامنة) مش دين سالب يخصم من باقي عملاء
+       تانيين: كل سطر باقيه بصفر على الأقل زي كارت العميل */
+    if(owedBox) owedBox.sum += Math.max(0, amount - paid);
     if(!ranged || financeInRange(range, date)) rows.push(makeRow());
   }
   /* فهرس مرة واحدة بدل بحث خطي عن العميل/الحساب لكل اشتراك */
@@ -726,7 +729,12 @@ function customerDatalistOptions(query){
         _custNormCacheSize++;
         norm = _custNormCache[name] = normalizeText(name);
       }
-      if(norm.indexOf(q) < 0) continue;
+      /* الاسم المعكوس («محمد احمد») يقترح صاحبه زي منتقي
+         الاشتراك، وإلا البيع يتحفظ نصاً حراً وباقيه ما
+         يظهرش على كارت العميل */
+      if(norm.indexOf(q) < 0 &&
+         !(typeof searchMatch === "function" &&
+           searchMatch(name, query))) continue;
     }
     out.push('<option value="' + esc(name) + '"></option>');
   }

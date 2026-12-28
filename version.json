@@ -1,6 +1,6 @@
 {
- "version": "socialdeals-088301",
- "appVersion": "3.04",
+ "version": "socialdeals-088312",
+ "appVersion": "3.15",
  "files": [
   "app1.js",
   "app20.js",
@@ -19,20 +19,20 @@
   "portal.html"
  ],
  "hashes": {
-  "app1.js": "bc0db280196f1d908a11d5c9111b33c1beba514b95154334f1722dbc4250a13f",
+  "app1.js": "fe4ae8a9ecd8cffc7df9e7a95a71b6c62f6a3b7c28fbd415a0c2ff3bb4a2170e",
   "app20.js": "008ed82a3275ce7654e96c338c49e3fd0db3e546cdf8ab800ac1ee61470b0e8c",
-  "app4.js": "f48813654ef492a717bfe5ce172e7f9a0ec058677b78093fb9c71f587e742e63",
+  "app4.js": "041b2605394bbe2fcd60b173f765a7c731120b746b40f31ef7da4e30e6b8ae13",
   "app42.js": "e7b3768e64cd27fb30ea04eac0c09e89865c667da236e1143831c93b9aa52946",
   "app43.js": "d5fa21aaf810d52467e0dee3c2591149d370ece31794b98d5813de34e0b3cd6f",
-  "app5.js": "0c3ad2b3adb46a61de1c9edd7cc087e5e3d371534c0e91dd2aaf9f5eb5c28dfa",
+  "app5.js": "5774c52f711105d5b795d286a1e1bb0d2dc3d82677a80143600c1d539bdf95c4",
   "app56.js": "f6e22ba711c4266b3fccbd0a24a648b21c48ac936e6ff275d9ace8452d3bd5cd",
-  "app59.js": "0165264b2e642c194251c0bfde1dc6d4b4e836eabdb6ddd718f62f5f0ad1c4bc",
-  "app69.js": "7042ebf0bb6ec25c38b959c0573c1786141d4beea574a98220d5c28bff15cf3b",
-  "app70.js": "52932bd38ea61d3e70808c347c36df133a08d100ac5182ad3c8b1a331d11a31b",
+  "app59.js": "8e0008a5da0d8bde649e4101970c247b508a06b1cec10384832d4beeab39b43e",
+  "app69.js": "618013f0e432cdfdcea61513428350fa405ec2f0b636b839a942ddf7e3041ae8",
+  "app70.js": "5d2fbf5fe5cfb4f025acce6adf27401026a6fe8c05474d217d895846da7c1b2f",
   "icon.svg": "e8e23eaa0fe2840e517e9f1cb49405d270219785749603af56beb8097178621f",
-  "index.html": "db79d953b74a683121db7a5feb7000707a8e3e0bc12daa0880fe0380bd2e1ad1",
+  "index.html": "87002edfc54a1fc380f05aaaa165381048bb1606876f08fa11d519dd0ceae936",
   "manifest.webmanifest": "7970a678bd02cddef7cfe2e228d8a3e80f267995b76c670c0a8cf0b1176aa06e",
-  "sw.js": "1afaf1f0c70c936e6d59e64777a1e757c867f06c83b60cbdd0009f746b871334",
-  "portal.html": "7a5323ca2c6177b567ab919915ba7b6e3de8a92cb361c36e9a0ed2a487e64d52"
+  "sw.js": "8ef3031848e8be896d757411c0277bbc8dc60d13a5724a476cbaa9b4b1f4f5f8",
+  "portal.html": "a3f1460dcf35329624c962412acfa9b3bac0a7b844b9218acd1020d3059fea58"
  }
 }

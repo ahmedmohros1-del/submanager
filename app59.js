@@ -354,10 +354,18 @@
          عشان رسالة خطأ ما تقفلش المحاولة اللي بعدها */
       form.dataset.submitting = "1";
       var renameBtn = form.querySelector('[type="submit"]');
+      var renameWasFocused = !!renameBtn &&
+        document.activeElement === renameBtn;
       if(renameBtn) renameBtn.disabled = true;
       function renameRelease(){
         delete form.dataset.submitting;
         if(renameBtn) renameBtn.disabled = false;
+        if(renameWasFocused && renameBtn && renameBtn.focus &&
+           form.isConnected !== false &&
+           (!document.contains || document.contains(form))){
+          try{ renameBtn.focus(); }catch(e){}
+        }
+        renameWasFocused = false;
       }
       if(typeof renamePlatformRecord === "function")
         renamePlatformRecord(platR, typedR);
@@ -411,7 +419,7 @@
         " أكبر من مبلغ البيع " + money(amount) +
         "، والزيادة " + money(paid - amount) + " مش هتتسجل");
     if(editWarn.length && typeof warnBeforeSave === "function" &&
-       !warnBeforeSave(form, "edit-sale|" + amount + "|" + paid,
+       !warnBeforeSave(form, "edit-sale|" + sale.id + "|" + date + "|" + cust + "|" + service + "|" + amount + "|" + paid,
          editWarn.join("، "), "حفظ", "احفظ"))
       return;
     if(paid > amount && String(sale.status || "") !== "cancelled")
@@ -419,7 +427,7 @@
     /* تعديل البيع لتاريخ لسه مجاش: تحذير أول ضغطة بنفس التاريخ
        زي تسجيل بيع جديد، عشان البيع ما يختفيش من مالية شهره
        بغلطة تاريخ */
-    if(date > todayStr() && !warnConfirmedReady(form, "futureConfirmed", date)){
+    if(date > todayStr() && !warnConfirmedReady(form, "futureConfirmed", date + "|" + sale.id + "|" + cust + "|" + service + "|" + amount + "|" + paid)){
       toast("⚠️ تاريخ البيع " + fmtDate(date) +
         " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       return;
@@ -428,6 +436,8 @@
        والتحذيرات، قبل أي تعديل أو حفظ */
     form.dataset.submitting = "1";
     var editBtn = form.querySelector('[type="submit"]');
+    var editWasFocused = !!editBtn &&
+      document.activeElement === editBtn;
     if(editBtn) editBtn.disabled = true;
     var editModalAtSave = null;
     try{ var mrEdit = document.getElementById("modalRoot");
@@ -457,7 +467,12 @@
             (String(a.date || "") > String(b.date || "") ? 1 : 0);
         });
       var loggedSum = logged.reduce(function(t, x){ return t + (Number(x.amount) || 0); }, 0);
-      var excess = loggedSum - paid;
+      /* الجزء غير المسجل من المدفوع (دفعة وقت البيع) هو
+         الأقدم بتاريخ البيع، فبيفضل والقص يقع على أحدث
+         المسجل فعلاً، مش يختفي القديم ويتضخم النهاردة */
+      var unlogged = Math.max(0, paidBefore - loggedSum);
+      var excess = loggedSum -
+        Math.max(0, paid - Math.min(unlogged, paid));
       for(var li = logged.length - 1; li >= 0 && excess > 0; li--){
         var cut = Math.min(Number(logged[li].amount) || 0, excess);
         logged[li].amount = (Number(logged[li].amount) || 0) - cut;
@@ -504,6 +519,11 @@
     }, function(){
       delete form.dataset.submitting;
       if(editBtn) editBtn.disabled = false;
+      if(editWasFocused && editBtn && editBtn.focus &&
+         form.isConnected !== false &&
+         (!document.contains || document.contains(form))){
+        try{ editBtn.focus(); }catch(e){}
+      }
       Object.keys(sale).forEach(function(k){
         if(!(k in saleBefore)) delete sale[k];
       });

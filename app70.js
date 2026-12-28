@@ -158,8 +158,11 @@ function portalPaySettings(){
    والمدة الكسرية (نص شهر) ما تتقربش لشهر كامل بسعر النص:
    شهر صحيح بس هو اللي يتنشر ويتأكد، والكسري يفضل تجديده
    يدوياً عند أحمد زي مدة الأيام بالظبط */
+function portalDurIsDays(v){
+  return String(v == null ? "" : v).trim().toLowerCase() === "days";
+}
 function portalSubDurMonths(x){
-  if(!x || x.durUnit === "days") return 0;
+  if(!x || portalDurIsDays(x.durUnit)) return 0;
   var m = num(x.durValue);
   return m >= 1 && m <= 1200 && Math.floor(m) === m ? m : 0;
 }
@@ -245,7 +248,7 @@ function portalRenewalEndOkCompute(sub, months){
 function portalPlatformOptions(plat){
   var out = [];
   ((plat && plat.plans) || []).forEach(function(pn){
-    if(!pn || pn.durUnit === "days") return;
+    if(!pn || portalDurIsDays(pn.durUnit)) return;
     /* باقة كسرية المدة (نص شهر بسعره) ما تتنشرش شهراً كاملاً
        بنفس السعر: مدة صحيحة بس، زي باقة الأيام المستبعدة */
     var m = num(pn.durValue);
@@ -301,7 +304,7 @@ function portalMergeSubOption(options, x, forPublish){
         var plat = x.planId ? portalSubPlatform(x, null) : null;
         ownPlan = plat && (plat.plans || []).filter(function(pn){
           return pn && pn.id === x.planId &&
-            pn.durUnit !== "days" &&
+            !portalDurIsDays(pn.durUnit) &&
             portalValidPrice(pn.price);
         })[0] || null;
       }
@@ -379,7 +382,7 @@ function portalRenewalTermsFor(sub, months, requestedCash,
     if(!pick){
       var plat = portalSubPlatform(sub, null);
       var own = plat && (plat.plans || []).filter(function(pn){
-        return pn.id === sub.planId && pn.durUnit !== "days" &&
+        return pn.id === sub.planId && !portalDurIsDays(pn.durUnit) &&
           num(pn.durValue) === months &&
           portalValidPrice(pn.price);
       })[0];
@@ -3017,12 +3020,16 @@ function portalRenewalWhenText(at){
     "-" + d.getFullYear() + " " + p2(d.getHours()) + ":" +
     p2(d.getMinutes()) + "\u2069";
 }
-function portalRenewalRemove(id){
+function portalRenewalRemove(id, keepOrphan){
   portalRenewalsList = portalRenewalsList.filter(function(e){
     return e.id !== id; });
   delete portalRenewalCache[id];
   delete portalRenewalWarned[id];
-  if(state && Array.isArray(state.orphanRenewals))
+  /* keepOrphan: الطلب لسه ما اتقررش (غير صالح دلوقتي بس)،
+     فلقطة العميل المحذوف تفضل: هي النسخة الوحيدة المقروءة
+     لأن مستند السيرفر مشفر بباسورد العميل اللي اتحذف،
+     ومسحها بيضيّع طلباً مدفوعاً من غير رفض ولا إشعار */
+  if(!keepOrphan && state && Array.isArray(state.orphanRenewals))
     state.orphanRenewals = state.orphanRenewals.filter(function(e){
       return !e || e.id !== id; });
   portalUpdateRenewalsBadge();
@@ -3143,6 +3150,43 @@ function portalRenewalSearchMatch(name, phone, extra){
   if(typeof searchMatch === "function") return searchMatch(hay, q);
   return hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
 }
+/* نص بحث كل طلب/سجل تجديد مخزّن لكل نسخة بيانات زي فهرس
+   العملاء والمصروفات: بناء extras (سعر/وقت/باسورد/حساب)
+   وتطبيعها لآلاف السجلات مع كل توقف كتابة كان بيبطأ
+   البحث على أندرويد 9. البصمة من الحقول الخام الرخيصة،
+   فأي تغيير في اللي باين في الكارت يعيد بناء نصه بس.
+   بيتمسح مع القفل في app1 */
+var _renewalSearchCache = null;
+function portalRenewalSearchCached(key, fpParts, makeHay){
+  var q = (typeof renewSearch === "string") ? renewSearch.trim() : "";
+  if(!q) return true;
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  if(!_renewalSearchCache ||
+     _renewalSearchCache.ver !== ver ||
+     _renewalSearchCache.stateRef !== state)
+    _renewalSearchCache = { ver:ver, stateRef:state,
+      map:(typeof Map === "function") ? new Map() : null };
+  /* fpParts فاضية للسجل التاريخي: تغييره بيعدي على حفظ/
+     تطبيع بيحرّك dataVersion فالكاش كله يتصفر، زي فهرس
+     العملاء. المعلّق بيتبدل من السرد من غير حفظ فبصمته
+     من حقوله الخام */
+  var fp = fpParts ? fpParts.join("\u0001") : null;
+  var map = _renewalSearchCache.map;
+  var hit = map ? map.get(key) : null;
+  if(!hit || (fp !== null && hit.fp !== fp)){
+    var hay = makeHay();
+    hit = { fp:fp, hay:hay,
+      hayNorm:(typeof _searchHay === "function")
+        ? _searchHay(hay) : undefined };
+    if(map){
+      if(map.size > 6000) map.clear();
+      map.set(key, hit);
+    }
+  }
+  if(typeof searchMatch === "function")
+    return searchMatch(hit.hay, q, hit.hayNorm);
+  return hit.hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+}
 /* زرار واتساب يفتح محادثة العميل على طول من كارت الطلب */
 function portalRenewalWaHtml(phone){
   /* رقم شكله غلط (ناقص/زايد رقم، أو فيه امتداد) ما يفتحش
@@ -3206,31 +3250,34 @@ function portalRenewalHistoryHtml(){
     /* من غير بحث مفيش نص بحث يتبني لكل سجل: الفرز والقص
        بس، وبناء extras لآلاف الموافقات كان بيبطأ كل رسم */
     if(!hasHistorySearch) return true;
-    var cust = portalMapById(custById, r.customerId);
-    var sub = portalMapById(subById, r.sid);
-    var platKey = typeof r.sid + ":" + String(r.sid);
-    if(!(platKey in platNowBySid))
-      platNowBySid[platKey] = sub &&
-        typeof subPlatformName === "function"
-        ? subPlatformName(sub) : "";
-    var platNow = platNowBySid[platKey];
-    var accDone = sub && sub.accountId
-      ? portalMapById(accById, sub.accountId) : null;
-    /* البحث يوصل لكل اللي باين في الكارت: الباقة وطريقة
-       الدفع والرقم اللي حوّل له واسم الحساب، مش الاسم
-       والمنصة بس. رقم التحويل بيتمطابق بصيغ الهاتف */
-    return portalRenewalSearchMatch(
-      cust ? (cust.name || "") : (r.name || ""),
-      cust ? (cust.phone || "") : (r.phone || ""),
-      [r.platform || "", platNow, r.payerPhone || "",
-       r.payTo || "", r.payMethod || "", r.plan || "",
-       accDone ? accDone.name : "",
-       cust ? (cust.portalPassword || "") : (r.password || ""),
-       String(num(r.price)), money(num(r.price)),
-       portalRenewalMonthsText(num(r.months)),
-       portalRenewalWhenText(num(r.requestedAt)),
-       portalRenewalWhenText(num(r.decidedAt)),
-       r.newEnd ? fmtDate(r.newEnd) : "", r.newEnd || ""]);
+    return portalRenewalSearchCached("h|" + r.id, null,
+      function(){
+        var cust = portalMapById(custById, r.customerId);
+        var sub = portalMapById(subById, r.sid);
+        var platKey = typeof r.sid + ":" + String(r.sid);
+        if(!(platKey in platNowBySid))
+          platNowBySid[platKey] = sub &&
+            typeof subPlatformName === "function"
+            ? subPlatformName(sub) : "";
+        var platNow = platNowBySid[platKey];
+        var accDone = sub && sub.accountId
+          ? portalMapById(accById, sub.accountId) : null;
+        /* البحث يوصل لكل اللي باين في الكارت: الباقة وطريقة
+           الدفع والرقم اللي حوّل له واسم الحساب، مش الاسم
+           والمنصة بس. رقم التحويل بيتمطابق بصيغ الهاتف */
+        return (cust ? (cust.name || "") : (r.name || "")) + " " +
+          (cust ? (cust.phone || "") : (r.phone || "")) + " " +
+          [r.platform || "", platNow, r.payerPhone || "",
+           r.payTo || "", r.payMethod || "", r.plan || "",
+           accDone ? accDone.name : "",
+           cust ? (cust.portalPassword || "") : (r.password || ""),
+           String(num(r.price)), money(num(r.price)),
+           portalRenewalMonthsText(num(r.months)),
+           portalRenewalWhenText(num(r.requestedAt)),
+           portalRenewalWhenText(num(r.decidedAt)),
+           r.newEnd ? fmtDate(r.newEnd) : "",
+           r.newEnd || ""].join(" ");
+      });
   }).sort(function(a, b){
     return (num(b.decidedAt) - num(a.decidedAt)) ||
       (String(a.id) < String(b.id) ? -1 : 1);
@@ -3391,16 +3438,24 @@ function portalRenewalsCardHtml(){
     })
     .filter(function(meta){
       var entry = meta.entry;
-      return portalRenewalSearchMatch(meta.custName,
-        meta.custPhone,
-        [meta.platName, meta.planName, entry.plan || "",
+      var pendPw = meta.cust
+        ? (meta.cust.portalPassword || "")
+        : (entry.password || "");
+      return portalRenewalSearchCached("p|" + entry.id,
+        [meta.custName, meta.custPhone, pendPw, meta.accName,
+         meta.platName, meta.planName, entry.plan || "",
          entry.payerPhone || "", entry.payTo || "",
-         entry.payMethod || "", meta.accName,
-         meta.cust ? (meta.cust.portalPassword || "")
-           : (entry.password || ""),
-         String(num(entry.price)), money(num(entry.price)),
-         portalRenewalMonthsText(entry.months),
-         portalRenewalWhenText(num(entry.at))]);
+         entry.payMethod || "", entry.price, entry.months,
+         entry.at],
+        function(){
+          return meta.custName + " " + meta.custPhone + " " +
+            [meta.platName, meta.planName, entry.plan || "",
+             entry.payerPhone || "", entry.payTo || "",
+             entry.payMethod || "", meta.accName, pendPw,
+             String(num(entry.price)), money(num(entry.price)),
+             portalRenewalMonthsText(entry.months),
+             portalRenewalWhenText(num(entry.at))].join(" ");
+        });
     });
   if(!metas.length) return "";
   var cappedPending = typeof listCap === "function"
@@ -3659,8 +3714,9 @@ function portalConfirmRenewal(id){
        typeof applyRenewal !== "function"){
       /* ما عادش صالح دلوقتي (سعر اتصفر مثلاً): المستند ما
          يتمسحش فوراً، يفضل لمهلة الاحتفاظ يمكن يتصلح
-         ويبان تاني، ويتشال من القائمة الحالية بس */
-      portalRenewalRemove(id);
+         ويبان تاني، ويتشال من القائمة الحالية بس — ولقطة
+         العميل المحذوف تفضل معاه لحد قرار الرفض */
+      portalRenewalRemove(id, true);
       toast("الطلب ده مش صالح دلوقتي، شوف سببه في التجديدات");
       return false;
     }
@@ -4088,10 +4144,18 @@ document.addEventListener("submit", function(ev){
   if(form.dataset.submitting === "1") return;
   form.dataset.submitting = "1";
   var payBtn = form.querySelector('[type="submit"]');
+  var payWasFocused = !!payBtn &&
+    document.activeElement === payBtn;
   if(payBtn) payBtn.disabled = true;
   function payRelease(){
     delete form.dataset.submitting;
     if(payBtn) payBtn.disabled = false;
+    if(payWasFocused && payBtn && payBtn.focus &&
+       form.isConnected !== false &&
+       (!document.contains || document.contains(form))){
+      try{ payBtn.focus(); }catch(e){}
+    }
+    payWasFocused = false;
   }
   var name = document.getElementById("payNameInput");
   var instapay = document.getElementById("payInstapayInput");
@@ -4122,7 +4186,7 @@ document.addEventListener("submit", function(ev){
       "» شكله مش رقم ولا عنوان مظبوط");
   if(payWarn.length && typeof warnBeforeSave === "function" &&
      !warnBeforeSave(form,
-       "pay-settings|" + instaN + "|" + walletN,
+       "pay-settings|" + (name ? name.value : "") + "|" + instaN + "|" + walletN,
        payWarn.join("، "), "حفظ", "احفظ")){
     payRelease(); return;
   }

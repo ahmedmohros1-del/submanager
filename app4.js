@@ -10,7 +10,8 @@ function render(){
      وترجع بعد الرسم، مش خانات البحث بس. خانات الاختيار
      والملفات بره: حالتها من البيانات المرسومة نفسها.
      وتغيير الشاشة ما ينقلش قيمة لخانة بنفس الاسم هناك */
-  var typing = null, keptFields = null, keptPwOpen = false;
+  var typing = null, keptFields = null, keptPwOpen = false,
+      keptPwFields = null;
   var focusBtn = null;
   try{
     var act = document.activeElement;
@@ -32,22 +33,47 @@ function render(){
     /* زرار مركّز (طي/فترة/عرض الكل) ما يضيعش تركيزه مع
        إعادة الرسم، الكيبورد يكمل من نفس مكانه */
     if(act && act.getAttribute && viewEl && viewEl.contains &&
-       viewEl.contains(act) && act.getAttribute("data-action"))
+       viewEl.contains(act) &&
+       (act.getAttribute("data-action") ||
+        (tag === "A" && act.getAttribute("href")) ||
+        ((type === "submit") && act.form &&
+         act.form.getAttribute &&
+         act.form.getAttribute("data-form")))){
+      var actForm = act.form ||
+        (act.closest ? act.closest("form") : null);
       focusBtn = { action:act.getAttribute("data-action"),
         id:act.getAttribute("data-id"),
         period:act.getAttribute("data-period"),
         platform:act.getAttribute("data-platform"),
         choice:act.getAttribute("data-choice"),
-        view:act.getAttribute("data-view") };
+        view:act.getAttribute("data-view"),
+        href:tag === "A" ? act.getAttribute("href") : null,
+        label:act.getAttribute("aria-label") ||
+          String(act.textContent || "").trim(),
+        formKind:actForm && actForm.getAttribute
+          ? actForm.getAttribute("data-form") : null,
+        formId:actForm && actForm.getAttribute
+          ? actForm.getAttribute("data-id") : null };
+    }
     if(_lastRenderView === "settings" && viewEl &&
        viewEl.querySelectorAll){
       keptFields = [];
       $all("input[id], textarea[id], select[id]", viewEl)
         .forEach(function(el){
           /* خانات كلمة المرور ما تتخزنش مسودة أبداً: ما ترجعش
-             بعد قفل أو استيراد أو تنقل بين الشاشات */
+             بعد قفل أو استيراد أو تنقل بين الشاشات. بس رسم
+             مزامنة لنفس شاشة الإعدادات وهي مفتوحة ما يمسحش
+             اللي اتكتب فيها ولسه ما اتبعتش: تتحفظ في الذاكرة
+             للرسم ده بس */
           if(el.id === "curPw" || el.id === "newPw" ||
-             el.id === "newPw2") return;
+             el.id === "newPw2"){
+            if(currentView === "settings" &&
+               el.value !== el.defaultValue){
+              if(!keptPwFields) keptPwFields = [];
+              keptPwFields.push({ id:el.id, value:el.value });
+            }
+            return;
+          }
           var t = String(el.type || "").toLowerCase();
           if(["file","button","submit","hidden"].indexOf(t) >= 0)
             return;
@@ -108,16 +134,36 @@ function render(){
     var pwForm2 = document.getElementById("changePwForm");
     if(pwForm2) pwForm2.style.display = "";
   }
+  if(keptPwFields && currentView === "settings")
+    keptPwFields.forEach(function(k){
+      var el = document.getElementById(k.id);
+      if(el) el.value = k.value;
+    });
   if(focusBtn && !typing){
-    var btns = $all("#view [data-action]");
+    var btns = $all("#view [data-action], #view a[href], " +
+      "#view button[type=submit], #view input[type=submit]");
     for(var bi = 0; bi < btns.length; bi++){
-      if(btns[bi].getAttribute("data-action") === focusBtn.action &&
-         btns[bi].getAttribute("data-id") === focusBtn.id &&
-         btns[bi].getAttribute("data-period") === focusBtn.period &&
-         btns[bi].getAttribute("data-platform") === focusBtn.platform &&
-         btns[bi].getAttribute("data-choice") === focusBtn.choice &&
-         btns[bi].getAttribute("data-view") === focusBtn.view){
-        try{ btns[bi].focus(); }catch(e){}
+      var cand = btns[bi];
+      var candForm = cand.form ||
+        (cand.closest ? cand.closest("form") : null);
+      var candLabel = cand.getAttribute("aria-label") ||
+        String(cand.textContent || "").trim();
+      var match = focusBtn.action
+        ? cand.getAttribute("data-action") === focusBtn.action &&
+          cand.getAttribute("data-id") === focusBtn.id &&
+          cand.getAttribute("data-period") === focusBtn.period &&
+          cand.getAttribute("data-platform") === focusBtn.platform &&
+          cand.getAttribute("data-choice") === focusBtn.choice &&
+          cand.getAttribute("data-view") === focusBtn.view
+        : focusBtn.href
+        ? cand.getAttribute("href") === focusBtn.href &&
+          candLabel === focusBtn.label
+        : !!focusBtn.formKind && !!candForm &&
+          candForm.getAttribute &&
+          candForm.getAttribute("data-form") === focusBtn.formKind &&
+          candForm.getAttribute("data-id") === focusBtn.formId;
+      if(match){
+        try{ cand.focus(); }catch(e){}
         break;
       }
     }
@@ -146,15 +192,24 @@ function resetListShowAll(keys){
     } else delete listShowAll[k];
   });
 }
+var _viewScroll = {};
 function goto(view, fromPop){
   if(view === currentView && $("#view") && $("#view").innerHTML){
     if(!fromPop) window.scrollTo(0,0);
     return;
   }
+  /* مكان تمرير الشاشة اللي سايبينها يتحفظ، والرجوع بزر
+     الرجوع يرجّعه بدل أول القائمة؛ التنقل العادي من
+     التبويبات يبدأ من فوق زي ما كان */
+  try{ _viewScroll[currentView] =
+    window.scrollY || document.documentElement.scrollTop || 0;
+  }catch(e){}
   resetListShowAll();
-  currentView = view; render(); window.scrollTo(0,0);
+  currentView = view; render();
+  window.scrollTo(0, fromPop ? (_viewScroll[view] || 0) : 0);
   if(!fromPop){
-    try{ history.pushState({ sdView:view }, ""); }catch(e){}
+    try{ history.pushState({ sdView:view, sdSeq:++_histSeq }, "");
+    _histPos = _histSeq; }catch(e){}
   }
 }
 /* عدّي نص الليل والتطبيق مفتوح: الشارات وفترة المالية
@@ -304,7 +359,9 @@ function _searchPrep(query){
      بيتمسح قبل ما يعدي عليه وباقي الكلمات تتطبع عادي */
   var rawLatin = (typeof latinDigits === "function")
     ? latinDigits(raw) : raw;
-  var rawNorm = normalizeText(rawLatin.replace(
+  /* التاريخ الكامل الأول، وبعده شهر-سنة، وإلا شهر-سنة
+     ياكل «12-2026» من جوه تاريخ كامل «05-12-2026» */
+  rawLatin = rawLatin.replace(
     /(^|[^\d])(\d{1,2})[-\/_](\d{1,2})[-\/_](\d{4})(?!\d)|(^|[^\d])(\d{4})[-\/_](\d{1,2})[-\/_](\d{1,2})(?!\d)/g,
     function(m, pre1, d1, m1, y1, pre2, y2, m2, d2){
       var d = +(d1 || d2), mo = +(m1 || m2), y = +(y1 || y2);
@@ -317,7 +374,21 @@ function _searchPrep(query){
         dmyRaw:d + " " + mo + " " + y,
         ymdRaw:y + " " + mo + " " + d });
       return (pre1 || pre2 || "") + " ";
-    }));
+    });
+  /* شهر-سنة («12-2026» أو «2026-12») وحدة واحدة زي التاريخ
+     الكامل: التفكيك كان بيخلي «12» تلاقي يوم 12 في شهر تاني
+     و«2026» تلاقي سنته، فبحث ديسمبر يرجّع نوفمبر */
+  rawLatin = rawLatin.replace(
+    /(^|[^\d])(\d{1,2})[-\/_](\d{4})(?!\d)|(^|[^\d])(\d{4})[-\/_](\d{1,2})(?!\d)/g,
+    function(m, pre1, m1, y1, pre2, y2, m2){
+      var mo = +(m1 || m2), y = +(y1 || y2);
+      if(mo < 1 || mo > 12 || y < 100) return m;
+      function p2(n){ return (n < 10 ? "0" : "") + n; }
+      dates.push({ dmy:p2(mo) + " " + y, ymd:y + " " + p2(mo),
+        dmyRaw:mo + " " + y, ymdRaw:y + " " + mo });
+      return (pre1 || pre2 || "") + " ";
+    });
+  var rawNorm = normalizeText(rawLatin);
   /* فواصل زي الشرطة والسلاش والأندرسكور زي المسافة في البحث بس:
      «عبد-الرحمن» تلاقي «عبد الرحمن» والعكس، من غير ما نلمس
      تطبيع النص العام اللي البحث والتواريخ معتمدين عليه */
@@ -354,12 +425,29 @@ function _searchPrep(query){
       wants.push(digits.slice(1));
   }
   var aliases = [], aliasPairs = [];
+  /* المرادف كلمة كاملة في البحث زي platformNameMatchesAlias:
+     «ابل» جوه «قابل» و«كانفا» جوه «كانفاس» مش مرادف، والحرف
+     الباقي كان بيتلاقى في أي حتة فيرجّع عميل ملوش علاقة.
+     «ال» لازقة في أول الكلمة («الابل») حدود مقبولة */
+  function aliasInQuery(src){
+    var from = 0, at;
+    while((at = q.indexOf(src, from)) >= 0){
+      var before = at ? q.charAt(at - 1) : "";
+      var after = q.charAt(at + src.length);
+      var alBefore = at >= 2 && q.slice(at - 2, at) === "ال" &&
+        (at === 2 || q.charAt(at - 3) === " ");
+      if((before === "" || before === " " || alBefore) &&
+         (after === "" || after === " ")) return true;
+      from = at + 1;
+    }
+    return false;
+  }
   if(q) PLATFORM_ALIASES.forEach(function(pair){
-    if(q.indexOf(pair[0]) >= 0){
+    if(aliasInQuery(pair[0])){
       aliases.push(pair[1]);
       aliasPairs.push({ src:pair[0], alt:pair[1] });
     }
-    if(q.indexOf(pair[1]) >= 0){
+    if(aliasInQuery(pair[1])){
       aliases.push(pair[0]);
       aliasPairs.push({ src:pair[1], alt:pair[0] });
     }
@@ -410,7 +498,14 @@ function _searchPhones(h){
     _searchCacheTrim(_searchPhoneCache);
   }
   var out = [];
-  (h.match(/\+?\d(?:[\d\s-]*\d)?/g) || []).forEach(function(p){
+  /* التواريخ في نص البحث (04 01 2027 و2027 01 04) مش أرقام
+     هاتف: لصق مجموعاتها كان بيخلي بحث 6 أرقام زي 012027
+     يطابق حساب لمجرد تاريخ انتهائه. التاريخ نفسه بيتمطابق
+     كوحدة في searchMatch، فشيله هنا ما بيأثرش على بحثه */
+  var hNoDates = h.replace(
+    /\b\d{1,2} \d{1,2} (?:19|20)\d{2}\b|\b(?:19|20)\d{2} \d{1,2} \d{1,2}\b/g,
+    " ");
+  (hNoDates.match(/\+?\d(?:[\d\s-]*\d)?/g) || []).forEach(function(p){
     /* الرقم بمسافات وبعده كلمة مرور في نفس نص البحث: التسلسل
        الأقصى بيبلع كلمة المرور، فكل نهاية مجموعة أرقام مرشح
        لوحده وآخر أرقام الرقم نفسه تفضل قابلة للمطابقة */
@@ -500,6 +595,11 @@ function searchMatch(haystack, query, preparedHay){
       }
     }
   }catch(e){}
+  /* طريق سريع: كل كلمات البحث موجودة بنفسها (الحالة
+     الغالبة) من غير تقسيم وبناء خريطة مع كل سجل؛ واللي
+     ناقصه كلمة يكمل على matchRest ببدائلها (ال/مرادف) */
+  if(prep.tokens.length && prep.tokens.every(function(t){
+       return h.indexOf(t) >= 0; })) return true;
   if(matchRest(q)) return true;
   /* الاسم بمسافة ومن غيرها واحد: بحث بكلمة واحدة ملزقة
      يلاقي الاسم المكتوب كلمتين والعكس */
@@ -753,8 +853,14 @@ function viewHome(){
   var html = "";
   if(alerts.length){
     var cappedAlerts = listCap(alerts, "homeAccounts");
+    /* العنوان على حسب اللي جوه فعلاً: المنتهي خلاص مش
+       «هيخلص قريب»، والمخلوط يتقال الاتنين */
+    var soonCount = alertRows.filter(function(x){ return x.d >= 0; }).length;
+    var alertTitle = !soonCount ? "⚠️ حسابات خلصت"
+      : (hasExpired ? "⚠️ حسابات خلصت وهتخلص قريب"
+        : "⚠️ حسابات هتخلص قريب");
     html += '<div class="card alert-card'+(hasExpired?" bad":"")+'">'+
-      '<div class="title-line">⚠️ حسابات هتخلص قريب ('+alerts.length+')</div>'+
+      '<div class="title-line">'+alertTitle+' ('+alerts.length+')</div>'+
       cappedAlerts.rows.map(function(a){
         var platName = accountPlatformName(a);
         return '<div class="alert-line"><span class="entity-head">'+platformTile(platName,true)+
@@ -817,14 +923,32 @@ function listCap(list, key){
 }
 function viewAccounts(){
   var accToday = todayStr();
+  /* الإشغال بيتحسب مرة واحدة لكل الحسابات، مش لف على كل
+     الاشتراكات لكل حساب، وبيتستخدم في البحث والكروت مع بعض */
+  var occMap = Object.create(null);
+  state.subscriptions.forEach(function(x){
+    /* غير ملغي وانتهاء صالح ولسه ما خلصش، بيوم النهاردة محسوب
+       مرة واحدة للشاشة كلها. اللي لسه هيبدأ في المستقبل مش
+       شاغل مكان دلوقتي، وبداية تالفة أو فاضية ما تمنعش العدّ */
+    if(x.accountId && String(x.status || "") !== "cancelled" &&
+       !(_validYmd(x.start) && x.start > accToday) &&
+       ((_validYmd(x.end) && x.end >= accToday) ||
+        (!_validYmd(x.end) && subActive(x))))
+      occMap[x.accountId] = (occMap[x.accountId] || 0) + 1;
+  });
   var list = (accSearch ? state.accounts.filter(function(a){
-    /* الحالة وتاريخ الانتهاء زي ما بيظهروا في الكارت
-       («موقوف»/«شغال» و20-12-2026 و«هيخلص» و«باقي») */
+    /* الحالة وتاريخ الانتهاء والإشغال زي ما بيظهروا في الكارت
+       («موقوف»/«شغال»/«منتهي» و«2/2 مكان — ممتلئ»): الموقوف
+       المنتهي حالتين مع بعض فبحث «منتهي» يلاقيه زي «موقوف» */
+    var used = occMap[a.id] || 0;
+    var occ = a.seats
+      ? used + "/" + a.seats + " مكان" + (used >= a.seats ? " ممتلئ" : "")
+      : used + " عميل عليه";
+    var expired = validDateValue(a.end) && a.end < accToday;
     return searchMatch(accountPlatformName(a)+" "+a.name+" "+
       (a.email||"")+" "+(a.notes||"")+" "+
-      (a.status === "paused" ? "موقوف"
-        : (validDateValue(a.end) && a.end < accToday
-          ? "منتهي" : "شغال"))+" "+
+      (a.status === "paused" ? "موقوف" + (expired ? " منتهي" : "")
+        : (expired ? "منتهي" : "شغال"))+" "+occ+" "+
       fmtDate(a.end)+" "+(a.end||"")+" هيخلص "+daysText(a.end),
       accSearch);
   }) : state.accounts.slice())
@@ -855,18 +979,6 @@ function viewAccounts(){
   } else if(!list.length){
     html += '<div class="empty"><p>مفيش نتائج</p></div>';
   } else {
-    /* الإشغال بيتحسب مرة واحدة لكل الحسابات، مش لف على كل الاشتراكات لكل حساب */
-    var occMap = Object.create(null), today = todayStr();
-    state.subscriptions.forEach(function(x){
-      /* غير ملغي وانتهاء صالح ولسه ما خلصش، بيوم النهاردة محسوب
-         مرة واحدة للشاشة كلها. اللي لسه هيبدأ في المستقبل مش
-         شاغل مكان دلوقتي، وبداية تالفة أو فاضية ما تمنعش العدّ */
-      if(x.accountId && String(x.status || "") !== "cancelled" &&
-         !(_validYmd(x.start) && x.start > today) &&
-         ((_validYmd(x.end) && x.end >= today) ||
-          (!_validYmd(x.end) && subActive(x))))
-        occMap[x.accountId] = (occMap[x.accountId] || 0) + 1;
-    });
     var cappedAcc = listCap(list, "accounts");
     html += cappedAcc.rows.map(function(a){ return accountCard(a, occMap[a.id] || 0); }).join("") + cappedAcc.more;
   }
@@ -956,6 +1068,7 @@ var openCustomers = Object.create(null);
    من الصفر. النتائج وترتيبها زي الحساب المباشر بالظبط،
    والكاش بيتمسح مع القفل في app1 */
 var _custSearchIndex = null;
+var _custNameIndexCache = null;
 function customerSearchIndex(){
   var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
   var fp = (state.customers || []).length + "," +
@@ -971,11 +1084,20 @@ function customerSearchIndex(){
     platsByCustomer = Object.create(null);
   (state.platforms || []).forEach(function(p){
     platById2[p.id] = p; });
+  var custToday = todayStr();
   (state.subscriptions || []).forEach(function(x){
     if(!x.customerId) return;
     var rec = platById2[x.platformId] || null;
+    /* حالة الاشتراك زي ما بتبان على الكارت (ملغي/منتهي/شغال)
+       جزء من نص بحث العميل، زي بحث الحسابات بالظبط: بحث
+       «ملغي» كان بيجيب صفر رغم الشارة على الكارت */
+    var statusWord = String(x.status || "") === "cancelled"
+      ? "ملغي"
+      : (validDateValue(x.end) && x.end < custToday
+        ? "منتهي" : "شغال");
     var names = (rec ? rec.name : "") + " " +
-      (x.platformName || "") + " " + (x.planName || "");
+      (x.platformName || "") + " " + (x.planName || "") +
+      " " + statusWord;
     platsByCustomer[x.customerId] =
       (platsByCustomer[x.customerId] || "") + " " + names;
   });
@@ -1026,6 +1148,7 @@ function subCountText(n){
   if(!n) return "مفيش اشتراكات";
   if(n === 1) return "اشتراك واحد";
   if(n === 2) return "اشتراكين";
+  if(n >= 11) return n + " اشتراك";
   return n + " اشتراكات";
 }
 function viewCustomers(){
@@ -1070,6 +1193,28 @@ function customerResultsHtml(out){
     /* فهرس الأسماء بيتبني بس لو فيه بيع قديم من غير معرّف
        محتاجه فعلاً، مش مع كل حرف بحث */
     var nameCount = null, nameToId = null;
+    /* فهرس أسماء العملاء مخزّن لكل نسخة بيانات: بيع قديم
+       واحد من غير معرّف كان بيبنيه من الصفر (تطبيع كل
+       عميل) مع كل تحديث بحث */
+    function custNameIndex(){
+      var ver = (typeof dataVersion !== "undefined")
+        ? dataVersion : 0;
+      var fp = (state.customers || []).length;
+      if(_custNameIndexCache &&
+         _custNameIndexCache.ver === ver &&
+         _custNameIndexCache.stateRef === state &&
+         _custNameIndexCache.fp === fp)
+        return _custNameIndexCache;
+      var nc = Object.create(null), ni = Object.create(null);
+      state.customers.forEach(function(c){
+        var qq = normalizeText(c.name);
+        nc[qq] = (nc[qq] || 0) + 1;
+        ni[qq] = c.id;
+      });
+      _custNameIndexCache = { ver:ver, stateRef:state, fp:fp,
+        nameCount:nc, nameToId:ni };
+      return _custNameIndexCache;
+    }
     /* البيع اليدوي للعملاء المعروضين بيتجمع مع حساب الباقي في
        نفس اللفة، عشان يظهر في كارت العميل المفتوح ويتعدل
        ويتدفع ويتمسح من مكانه بدل ما يضيع بره المالية */
@@ -1078,13 +1223,9 @@ function customerResultsHtml(out){
       var cid = x.customerId;
       if(!cid){
         if(!nameCount){
-          nameCount = Object.create(null);
-          nameToId = Object.create(null);
-          state.customers.forEach(function(c){
-            var q = normalizeText(c.name);
-            nameCount[q] = (nameCount[q] || 0) + 1;
-            nameToId[q] = c.id;
-          });
+          var _cni = custNameIndex();
+          nameCount = _cni.nameCount;
+          nameToId = _cni.nameToId;
         }
         var qn = normalizeText(x.customerName || "");
         cid = nameCount[qn] === 1 ? nameToId[qn] : "";
@@ -1203,6 +1344,7 @@ function planCountText(n){
   if(!n) return "مفيش باقات";
   if(n === 1) return "باقة واحدة";
   if(n === 2) return "باقتين";
+  if(n >= 11) return n + " باقة";
   return n + " باقات";
 }
 /* ترتيب الباقات بالمدة (شهر، 3، 6، سنة) في أي عرض،
@@ -1437,6 +1579,8 @@ function toggleChangePasswordForm(force){
   var form = document.getElementById("changePwForm");
   if(!form) return;
   var open = force != null ? !!force : form.style.display === "none";
+  var focusWasInside = !open && form.contains &&
+    document.activeElement && form.contains(document.activeElement);
   form.style.display = open ? "" : "none";
   if(!open){
     changePwGen++;
@@ -1446,6 +1590,15 @@ function toggleChangePasswordForm(force){
     });
     var err = document.getElementById("pwError");
     if(err) err.innerHTML = "";
+    /* «إلغاء» كان مركّزاً جوه النموذج اللي اختفى: التركيز
+       يرجع لزرار فتح النموذج بدل ما يقع على body */
+    if(focusWasInside && document.querySelector){
+      var toggleBtn = document.querySelector(
+        '[data-action="toggle-change-password"]');
+      if(toggleBtn && toggleBtn.focus){
+        try{ toggleBtn.focus(); }catch(e){}
+      }
+    }
   } else {
     var first = document.getElementById("curPw");
     if(first && first.focus) first.focus();
@@ -2024,6 +2177,11 @@ function subForm(sub, presetCustomerId){
       custSearchIn.value = c.name;
       custResults.innerHTML = "";
       custSearchIn.setAttribute("aria-expanded", "false");
+      /* زرار النتيجة المركّز اتمسح: التركيز يرجع لخانة
+         بحث العميل بدل ما يقع على body */
+      if(custSearchIn.focus){
+        try{ custSearchIn.focus(); }catch(e){}
+      }
     };
     var renderCustResults = function(){
       var q = custSearchIn.value.trim();
@@ -2958,7 +3116,21 @@ document.addEventListener("click", function(ev){
     case "toggle-change-password": toggleChangePasswordForm(); break;
     case "cancel-change-password": toggleChangePasswordForm(false); break;
     case "close-modal": pendingImport = null; closeModal(); break;
-    case "confirm-ok": { var cb = confirmCallback; closeModal(true); if(cb) cb(); break; }
+    case "confirm-ok": {
+      var cb = confirmCallback;
+      /* تأكيد فوق قائمة البيع اليدوي (حذف بيع منها):
+         نقفل التأكيد بس ونرجع للقائمة، والحفظ يحدّثها
+         مكانها؛ قفل الكل كان بيضيّع القائمة */
+      var underTop = modalStack.length
+        ? modalStack[modalStack.length - 1].node : null;
+      if(underTop && underTop.querySelector &&
+         underTop.querySelector('[data-action="pay-sale"],' +
+           '[data-action="delete-sale"]'))
+        closeModal();
+      else closeModal(true);
+      if(cb) cb();
+      break;
+    }
     case "skip-customer-phone": {
       /* «تخطي» في تنبيه الرقم: نقفل التنبيه بس ونرجع لنموذج
          العميل اللي تحته بخاناته، ونحفظه من غير رقم */
@@ -3355,7 +3527,12 @@ document.addEventListener("submit", function(ev){
   var fd = new FormData(form);
   var id = form.getAttribute("data-id");
   var submitBtn = form.querySelector('[type="submit"]');
-  function busy(on){ if(submitBtn) submitBtn.disabled = on; }
+  var submitWasFocused = false;
+  function busy(on){
+    if(on && submitBtn && document.activeElement === submitBtn)
+      submitWasFocused = true;
+    if(submitBtn) submitBtn.disabled = on;
+  }
   /* منع التنفيذ المزدوج في كل النماذج: ضغطة تانية أو Enter أثناء
      الحفظ مبيعملوش نسخة تانية ولا تجديد مضاعف. */
   var guarded = ["setup","unlock","import-password","account","customer","sub","renew","plan",
@@ -3366,7 +3543,17 @@ document.addEventListener("submit", function(ev){
     busy(true);
   }
   function release(){
-    if(guarded){ delete form.dataset.submitting; busy(false); }
+    if(guarded){
+      delete form.dataset.submitting; busy(false);
+      /* الزرار كان مركّزاً واتعطّل: التركيز يرجع له لو
+         النموذج لسه موجود (تحذير/خطأ)، مش لو اتقفل */
+      if(submitWasFocused && submitBtn && submitBtn.focus &&
+         form.isConnected !== false &&
+         (!document.contains || document.contains(form))){
+        try{ submitBtn.focus(); }catch(e){}
+      }
+      submitWasFocused = false;
+    }
   }
   function save(msg, after){
     return saveAndRender(msg).then(function(ok){
@@ -3470,12 +3657,26 @@ document.addEventListener("submit", function(ev){
                 : (typeof idbDelete === "function"
                     ? idbDelete(VAULT_KEY) : Promise.resolve());
               return rollback.then(function(){
+                if(prev.vaultRecord){
+                  if(typeof setVaultMarker === "function")
+                    setVaultMarker(prev.vaultRecord);
+                }else{
+                  try{ localStorage.removeItem(
+                    "socialdeals-vault-marker"); }catch(e){}
+                }
                 throw new Error("import-user-cancelled");
               }, function(){
                 throw new Error("import-write-failed");
               });
             }
             vaultRecord = next;
+            /* علامة الخزنة تتحدث مع كتابة الاستيراد على
+               طول، فحفظ تبويب قديم بعدها يشوف السجل اتغير
+               وما يمسحش المستورد */
+            if(typeof setVaultMarker === "function")
+              setVaultMarker(next);
+            if(typeof vaultWrapOf === "function")
+              lastKnownWrap = vaultWrapOf(next);
           });
         });
       });
@@ -3862,7 +4063,7 @@ document.addEventListener("submit", function(ev){
       planOldPrice != null && planPrice === planOldPrice
         ? [] : [["سعر الباقة", planPrice]]);
     if(planWarn.length && !warnBeforeSave(form,
-        "plan|" + planPrice, planWarn.join("، "), "حفظ", "احفظ")){
+        "plan|" + (planIdAttr || "") + "|" + typedPlatform + "|" + durRaw + "|" + planPrice, planWarn.join("، "), "حفظ", "احفظ")){
       release(); return;
     }
     if((!keepDur && !durDef) || (keepDur && !planIdAttr)){
@@ -4476,7 +4677,7 @@ document.addEventListener("submit", function(ev){
       existingSub && price === num(existingSub.price)
         ? [] : [["سعر الاشتراك", price]]);
     if(subWarn.length && !warnBeforeSave(form,
-        "sub|" + price, subWarn.join("، "), "حفظ", "احفظ")){
+        "sub|" + (id || "") + "|" + (customer ? customer.id : String(fd.get("customerId") || "")) + "|" + subPlatTyped + "|" + start + "|" + end + "|" + price + "|" + (isPaid ? 1 : 0), subWarn.join("، "), "حفظ", "احفظ")){
       release(); return;
     }
     /* اشتراك عنده طلب تجديد معلّق مدفوع وتعديله بيغيّر
@@ -4918,7 +5119,7 @@ document.addEventListener("submit", function(ev){
     var renewWarn = bigAmountWarnings(
       [["سعر التجديد", rPrice], ["المدفوع", rPaidAmount]]);
     if(renewWarn.length && !warnBeforeSave(form,
-        "renew|" + rPrice + "|" + rPaidAmount,
+        "renew|" + rs.id + "|" + rEnd + "|" + rPrice + "|" + rPaidAmount,
         renewWarn.join("، "), "تجديد", "جدّد")){
       release(); return;
     }
@@ -5129,7 +5330,7 @@ document.addEventListener("submit", function(ev){
         " أكبر من مبلغ البيع " + money(sAmt) + "، والزيادة " +
         money(sPaid - sAmt) + " مش هتتسجل");
     if(saleWarn.length && !warnBeforeSave(form,
-        "sale|" + sAmt + "|" + sPaid,
+        "sale|" + sDate + "|" + sCust + "|" + sService + "|" + sAmt + "|" + sPaid + "|" + String(fd.get("notes") || "").trim(),
         saleWarn.join("، "), "تسجيل", "سجّل")){
       release(); return;
     }
@@ -5137,7 +5338,7 @@ document.addEventListener("submit", function(ev){
     /* تاريخ بيع لسه مجاش (غلطة سنة/شهر غالباً): الباقي كان
        بيتحسب دين من دلوقتي والدفعة بتظهر في يوم مستقبلي — أول
        ضغطة تحذّر بنفس التاريخ، وتغيير التاريخ يحذّر من جديد */
-    if(sDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", sDate)){
+    if(sDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", sDate + "|" + sCust + "|" + sService + "|" + sAmt + "|" + sPaid)){
       toast("⚠️ تاريخ البيع " + fmtDate(sDate) +
         " التاريخ لسه مجاش، اضغط تسجيل تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "سجّل رغم كده";
@@ -5176,7 +5377,7 @@ document.addEventListener("submit", function(ev){
     var subPayWarn = bigAmountWarnings(
       [["المبلغ المدفوع", subAddPay]]);
     if(subPayWarn.length && !warnBeforeSave(form,
-        "sub-payment|" + subAddPay, subPayWarn.join("، "),
+        "sub-payment|" + psub.id + "|" + subAddPay + "|" + subOwedBefore, subPayWarn.join("، "),
         "تسجيل", "سجّل")){
       release(); return;
     }
@@ -5248,7 +5449,7 @@ document.addEventListener("submit", function(ev){
     if(!(addPay > 0)){ release(); toast("اكتب المبلغ المدفوع"); return; }
     var payWarn = bigAmountWarnings([["المبلغ المدفوع", addPay]]);
     if(payWarn.length && !warnBeforeSave(form,
-        "sale-payment|" + addPay, payWarn.join("، "),
+        "sale-payment|" + ps.id + "|" + addPay + "|" + num(ps.amount) + "|" + num(ps.paid), payWarn.join("، "),
         "تسجيل", "سجّل")){
       release(); return;
     }
@@ -5287,12 +5488,12 @@ document.addEventListener("submit", function(ev){
       expOldRec && eAmt === expenseAmount(expOldRec)
         ? [] : [["مبلغ المصروف", eAmt]]);
     if(expWarn.length && !warnBeforeSave(form,
-        "expense|" + eAmt, expWarn.join("، "), "حفظ", "احفظ")){
+        "expense|" + (id || "") + "|" + eDate + "|" + eTitle + "|" + String(fd.get("category") || "").trim() + "|" + eAmt + "|" + String(fd.get("notes") || "").trim(), expWarn.join("، "), "حفظ", "احفظ")){
       release(); return;
     }
     /* مصروف بتاريخ لسه مجاش: زي البيع، تحذير أول ضغطة بنفس
        التاريخ عشان غلطة تاريخ ما تخفيش المصروف عن شهره */
-    if(eDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", eDate)){
+    if(eDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", eDate + "|" + (id || "") + "|" + eTitle + "|" + eAmt)){
       toast("⚠️ تاريخ المصروف " + fmtDate(eDate) +
         " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
@@ -5335,6 +5536,8 @@ function initVault(){
       return;
     }
     vaultRecord = record;
+    if(typeof vaultWrapOf === "function")
+      lastKnownWrap = vaultWrapOf(record);
     vaultLoaded = true; vaultLoadError = false;
     /* لو فيه جلسة محفوظة (التطبيق كان شغال في الخلفية والنظام قتل
        عمليته) بندخل على طول من غير كلمة مرور؛ غير كده شاشة الدخول */

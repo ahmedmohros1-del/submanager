@@ -19,6 +19,10 @@ var vaultRecord = null, dataKey = null, state = null;
 var dataVersion = 0;
 function bumpDataVersion(){ dataVersion++; }
 var currentView = "home";
+/* موضع مدخل السجل الحالي: التقديم لتبويب من الرئيسية
+   غير مدخل تبويب قديم تحتها من قبل القفل، وpopstate
+   وحده ما بيفرّقش بينهم */
+var _histSeq = 0, _histPos = 0;
 var importing = false, idleTimer = null, confirmCallback = null, authMessage = "";
 /* حالة تحميل الخزنة: شاشة إنشاء كلمة سر جديدة متظهرش غير لو اتأكدنا
    إن مفيش خزنة أصلاً، مش لو القراءة فشلت. */
@@ -217,12 +221,33 @@ function moneyTextOk(raw){
    المفتاح شايل القيم نفسها */
 function warnBeforeSave(form, key, msg, pressWord, btnWord){
   if(!form || !form.dataset) return true;
+  /* أكتر من تحذير ممكن يقفوا في نفس النموذج ورا بعض (تكرار
+     حساب + نقل منصة، مبلغ كبير + تواريخ فترات): التأكيدات
+     بتتخزن خريطة مفاتيح، مش خانة واحدة، وإلا كل تحذير يمسح
+     تأكيد اللي قبله والحفظ ما يتمش أبداً مهما اتضغط */
+  var seen = {};
+  try{ seen = JSON.parse(form.dataset.warnConfirmedMap || "{}") || {}; }
+  catch(e){ seen = {}; }
+  var now = Date.now();
   /* دوسة مزدوجة بالغلط ما تعديش التحذير: التأكيد لازم
      ييجي بعد ما التحذير يتلحق يتشاف (600ms على الأقل) */
-  if(form.dataset.warnConfirmed === key)
-    return Date.now() - num(form.dataset.warnAt) >= 600;
+  if(Object.prototype.hasOwnProperty.call(seen, key))
+    return now - Math.min(num(seen[key]),
+      num(form.dataset.warnAt) || num(seen[key])) >= 600;
+  seen[key] = now;
   form.dataset.warnConfirmed = key;
-  form.dataset.warnAt = String(Date.now());
+  form.dataset.warnAt = String(now);
+  /* تنضيف: تأكيد أقدم من 5 دقائق أو مفاتيح زيادة عن آخر 8
+     ما يفضلوش، فالرجوع لقيم قديمة بعد فترة يرجّع التحذير */
+  Object.keys(seen).forEach(function(k){
+    if(now - num(seen[k]) > 300000) delete seen[k];
+  });
+  var keys = Object.keys(seen);
+  if(keys.length > 8){
+    keys.sort(function(a, b){ return num(seen[a]) - num(seen[b]); });
+    keys.slice(0, keys.length - 8).forEach(function(k){ delete seen[k]; });
+  }
+  form.dataset.warnConfirmedMap = JSON.stringify(seen);
   toast("\u26a0\ufe0f " + msg + " \u2014 لو متأكد اضغط " +
     (pressWord || "حفظ") + " تاني");
   var btn = form.querySelector
@@ -735,7 +760,41 @@ function mergeTabStates(base, ours, theirs){
         });
         return out;
       }
-      return clone(o);
+      /* مصفوفة بلا معرّفات (سطور history مثلاً): دمج ثلاثي
+         بمطابقة المحتوى، فإضافة كل تبويب تعيش بدل ما
+         إضافة واحد تمسح التانية. المشترك بين الطرفين
+         يفضل، وإضافات الطرفين فوق الأساس تتجمع من غير
+         تكرار مطابق، وحذف طرف لعنصر الأساس يتحترم */
+      function counts(arr){
+        var m = Object.create(null);
+        arr.forEach(function(x){
+          var k = JSON.stringify(x);
+          if(!m[k]) m[k] = { item:x, n:0 };
+          m[k].n++;
+        });
+        return m;
+      }
+      var bc = counts(b), oc = counts(o), tc = counts(t);
+      var totals = Object.create(null);
+      [bc, oc, tc].forEach(function(m){
+        Object.keys(m).forEach(function(k){
+          if(k in totals) return;
+          var bn = bc[k] ? bc[k].n : 0;
+          var on = oc[k] ? oc[k].n : 0;
+          var tn = tc[k] ? tc[k].n : 0;
+          var keptBase = Math.min(bn, on, tn);
+          totals[k] = keptBase + Math.max(
+            Math.max(0, on - bn), Math.max(0, tn - bn));
+        });
+      });
+      var outArr = [], used = Object.create(null);
+      o.concat(t).forEach(function(x){
+        var k = JSON.stringify(x);
+        if((used[k] || 0) >= totals[k]) return;
+        used[k] = (used[k] || 0) + 1;
+        outArr.push(clone(x));
+      });
+      return outArr;
     }
     if(o && t && typeof o === "object" &&
        typeof t === "object" &&
@@ -772,6 +831,15 @@ function withVaultWriteLock(fn){
   return fn();
 }
 var lastPersistedJson = null, persistChain = Promise.resolve(), vaultGeneration = 0;
+/* لفّة السجل اللي التبويب ده عارفها آخر مرة (دخول/حفظ ناجح/
+   استيراد): بيها نفرّق تغيير كلمة مرور قصدناه إحنا (لفّتنا
+   اتغيرت والمخزن لسه على المعروفة) عن تغيير تبويب تاني
+   (لفّتنا هي المعروفة والمخزن اتغير) */
+var lastKnownWrap = null;
+function vaultWrapOf(record){
+  return record ? (record.salt || "") + "|" +
+    (record.wrappedKey || "") : "";
+}
 var persistQueued = null;
 function persist(preSnapshot){
   bumpDataVersion();
@@ -806,14 +874,14 @@ function persist(preSnapshot){
   if(persistQueued && !persistQueued.started &&
      persistQueued.gen === gen && persistQueued.key === key){
     persistQueued.snapshot = snapshot;
+    persistQueued.wrap = vaultWrapOf(vaultRecord);
     return wrap(new Promise(function(res, rej){
       persistQueued.waiters.push({ res:res, rej:rej });
     }));
   }
   var entry = { snapshot:snapshot, key:key, gen:gen,
     base:lastPersistedJson,
-    wrap:(vaultRecord.salt || "") + "|" +
-      (vaultRecord.wrappedKey || ""),
+    wrap:vaultWrapOf(vaultRecord),
     started:false, waiters:[] };
   persistQueued = entry;
   var job = persistChain.then(function(){
@@ -827,7 +895,8 @@ function persist(preSnapshot){
       var record = vaultRecord;
       var marker = vaultMarker();
       var needStoredCheck = !marker ||
-        marker !== vaultRecordFingerprint(record);
+        marker !== vaultRecordFingerprint(record) ||
+        (lastKnownWrap && entry.wrap !== lastKnownWrap);
       var storedPromise = needStoredCheck
         ? idbGet(VAULT_KEY) : Promise.resolve(null);
       return Promise.resolve(storedPromise).then(function(stored){
@@ -853,19 +922,30 @@ function persist(preSnapshot){
               setVaultMarker(next);
               if(entry.gen === vaultGeneration){
                 vaultRecord = next;
+                lastKnownWrap = vaultWrapOf(next);
                 if(state){
                   lastPersistedJson = snapshotToWrite;
                   /* دمج تبويب تاني وصل: الحالة في الذاكرة
                      تبقى المدمجة لو ما حصلش تعديل أحدث
                      أثناء الحفظ، وإلا التعديل الأحدث
                      يندمج في حفظه الجاي على الأساس ده */
-                  if(mergedState &&
-                     JSON.stringify(state) === entry.snapshot){
+                  if(mergedState){
+                    /* تعديل حصل أثناء الحفظ: المدمج يدخل
+                       الحالة الحالية ثلاثياً (أساسه لقطة
+                       الحفظ) فتعديل التبويب التاني ما
+                       يضيعش في الحفظ اللي بعده، وتعديل
+                       أثناء الحفظ يفضل */
+                    var adoptedState =
+                      JSON.stringify(state) === entry.snapshot
+                      ? mergedState
+                      : mergeTabStates(
+                          JSON.parse(entry.snapshot), state,
+                          mergedState);
                     Object.keys(state).forEach(function(k){
-                      if(!(k in mergedState)) delete state[k];
+                      if(!(k in adoptedState)) delete state[k];
                     });
-                    Object.keys(mergedState).forEach(function(k){
-                      state[k] = mergedState[k];
+                    Object.keys(adoptedState).forEach(function(k){
+                      state[k] = adoptedState[k];
                     });
                     lastPersistedJson = snapshotToWrite;
                   }
@@ -901,9 +981,16 @@ function persist(preSnapshot){
           }
           /* تغيير كلمة مرور من تبويب تاني يفضل لو إحنا
              ما غيّرناش اللفّة في الحفظ ده */
-          var currentWrap = (vaultRecord.salt || "") + "|" +
-            (vaultRecord.wrappedKey || "");
-          if(currentWrap === entry.wrap) record = stored;
+          var currentWrap = vaultWrapOf(vaultRecord);
+          /* تغييرنا إحنا: لفّة الحفظ مختلفة عن المعروفة
+             والمخزن لسه عليها، فلفّتنا الجديدة هي اللي
+             تتكتب. غير كده تغيير تبويب تاني يفضل لو إحنا
+             ما غيّرناش اللفّة في الحفظ ده */
+          var ourWrapChange = !!lastKnownWrap &&
+            entry.wrap !== lastKnownWrap &&
+            vaultWrapOf(stored) === lastKnownWrap;
+          if(!ourWrapChange && currentWrap === entry.wrap)
+            record = stored;
           return encryptAndWrite();
         }, function(){
           throw new Error("vault-changed-other-tab");
@@ -915,6 +1002,12 @@ function persist(preSnapshot){
   job.then(function(){
     entry.waiters.forEach(function(w){ w.res(); });
   }, function(err){
+    /* الحفظات المدمجة فشلت كلها بلقطة أخيرة واحدة: كل
+       rollback يشتغل عليها هي، وإلا أول rollback يطبّع
+       تعديل الحفظ اللي بعده فيبان «متزامن» ويفضل ويتحفظ
+       لاحقاً رغم رسالة الفشل */
+    try{ if(err && typeof err === "object")
+      err.persistSnapshot = entry.snapshot; }catch(e){}
     entry.waiters.forEach(function(w){ w.rej(err); });
   });
   return wrap(job);
@@ -1012,11 +1105,17 @@ function saveAndRender(msg){
     if(!modalAtSave || modalNow !== modalAtSave){
       /* نافذة اتفتحت/اتبدلت أثناء الحفظ: تفضل زي ما هي */
       render();
-    }else if(under && under.querySelector &&
-       under.querySelector('[data-action="pay-sale"],' +
-         '[data-action="delete-sale"]') &&
-       typeof manualSalesModal === "function"){
-      modalStack.pop();
+    }else if(typeof manualSalesModal === "function" &&
+       ((under && under.querySelector &&
+         under.querySelector('[data-action="pay-sale"],' +
+           '[data-action="delete-sale"]')) ||
+        (modalNow && modalNow.querySelector &&
+         modalNow.querySelector('[data-action="pay-sale"],' +
+           '[data-action="delete-sale"]') &&
+         modalStack.length === 0))){
+      /* الحذف من القائمة: التأكيد اتقفل ورجعنا للقائمة
+         نفسها، فتتحدّث مكانها بدل ما تتقفل كلها */
+      if(under) modalStack.pop();
       render(); manualSalesModal();
     }else{ closeModal(true); render(); }
     if(msg) toast(msg);
@@ -1027,7 +1126,9 @@ function saveAndRender(msg){
     if(state && snapshotAtSave && baseAtSave){
       try{
         state = rollbackFailedSave(JSON.parse(baseAtSave),
-          JSON.parse(snapshotAtSave), state);
+          JSON.parse(saveErr && typeof saveErr.persistSnapshot ===
+            "string" ? saveErr.persistSnapshot : snapshotAtSave),
+          state);
         normalizeState();
       }catch(e){
         try{ state = JSON.parse(baseAtSave); normalizeState(); }catch(e2){}
@@ -1264,15 +1365,20 @@ function planDurLabel(pn){
   function frac(v){ return String(Math.round(v * 100) / 100); }
   if(pn.durUnit === "days"){
     var dv = num(pn.durValue);
-    return (Math.round(dv) === dv ? Math.round(dv) : frac(dv)) + " يوم";
+    /* أيام صحيحة بنفس صياغة daysCountText (يوم واحد/3 أيام) */
+    return Math.round(dv) === dv ? daysCountText(dv)
+      : frac(dv) + " يوم";
   }
   var mv = num(pn.durValue);
   if(Math.round(mv) !== mv) return frac(mv) + " شهر";
   var m = Math.round(mv);
+  /* نفس صياغة monthsLabel في تطبيق العميل بالظبط */
   if(m === 1) return "شهر";
   if(m === 2) return "شهرين";
   if(m === 12) return "سنة";
-  return m + " شهور";
+  if(m === 24) return "سنتين";
+  if(m >= 3 && m <= 10) return m + " شهور";
+  return m + " شهر";
 }
 function seedState(){
   function plat(name, cat, icon, color){
@@ -1322,9 +1428,17 @@ function cleanCountryCode(raw){
    مروره العشوائية زي ما هي من portalNewPassword.
    المساعدات دي بره normalizeState عشان فحص الحفظ الموجّه
    يستخدم نفس القاعدة ونفس البديل بالظبط */
+function _portalPwNormForRepair(v){
+  return typeof v === "string" ? ownPasswordNorm(v) : "";
+}
 function _portalPwValidForRepair(v){
+  /* الصلاحية على الصورة المطبّعة اللي العميل بيدخل بيها
+     فعلاً (ownPasswordNorm نفس تطبيع البوابة): باسورد
+     قصير مبطّن بحروف صفرية العرض ما يعدّيش فيفضل
+     ما يتنشرش، وسليم مطبّعاً ما يتبدّلش عشان خامته
+     أطول من 64 بالحروف الصفرية أو مسافات الطرفين */
   if(typeof v !== "string") return false;
-  var n = Array.from(v.trim()).length;
+  var n = Array.from(_portalPwNormForRepair(v)).length;
   return n >= 10 && n <= 64;
 }
 function _portalPwHashForRepair(text){
@@ -1364,6 +1478,7 @@ function ensureCustomerPortalPasswords(){
     if(!c.id) c.id = uid();
     if(!_portalPwValidForRepair(c.portalPassword))
       c.portalPassword = _deterministicPortalPassword(c);
+    else c.portalPassword = _portalPwNormForRepair(c.portalPassword);
     delete c.portalCode;
     delete c.portalLegacyCode;
     delete c.portalCodeMigratedAt;
@@ -1547,6 +1662,32 @@ function normalizeState(){
     });
     return list;
   }
+  /* مجموعات معرّف مكرر قبل الإصلاح: اشتراك شايل المعرّف
+     المكرر واسمه المحفوظ يطابق عضواً واحداً بس منها يتربط
+     بيه بعد الإصلاح، بدل ما يفضل على صاحب المعرّف الأصلي */
+  function dupGroupsOf(list){
+    var groups = Object.create(null);
+    list.forEach(function(r){
+      var rawId = r.id == null ? "" : String(r.id);
+      if(!rawId) return;
+      (groups[rawId] = groups[rawId] || []).push(r);
+    });
+    Object.keys(groups).forEach(function(k){
+      if(groups[k].length < 2) delete groups[k];
+    });
+    return groups;
+  }
+  function dupBindId(groups, rawId, savedName){
+    var group = groups && groups[rawId];
+    if(!group || !savedName) return "";
+    var q = normalizeText(savedName);
+    if(!q) return "";
+    var hits = group.filter(function(r){
+      return normalizeText(r.name) === q;
+    });
+    return hits.length === 1 ? hits[0].id : "";
+  }
+  var platformDupGroups = dupGroupsOf(objs(state.platforms));
   state.platforms = repairIds(objs(state.platforms)).map(function(p){
     p.name = cap(p.name, 200).trim() || "منصة";
     p.icon = cap(p.icon, 64); p.color = cap(p.color, 32);
@@ -1556,7 +1697,8 @@ function normalizeState(){
     p.standardPlansSeeded = boolVal(p.standardPlansSeeded, false);
     p.plans = repairIds(objs(p.plans)).map(function(pl){
       pl.name = cap(pl.name, 200).trim() || "اشتراك";
-      pl.durUnit = pl.durUnit === "days" ? "days" : "months";
+      pl.durUnit = String(pl.durUnit == null ? "" : pl.durUnit)
+        .trim().toLowerCase() === "days" ? "days" : "months";
       pl.durValue = durVal(pl.durValue, pl.durUnit);
       pl.price = nonNeg(pl.price); pl.cost = nonNeg(pl.cost);
       pl.seats = seatsVal(pl.seats);
@@ -1606,13 +1748,18 @@ function normalizeState(){
      صلاحيتها وبديلها الثابت في _portalPwValidForRepair
      و_deterministicPortalPassword بره، نفس اللي فحص الحفظ
      الموجّه بيستخدمهم */
+  var customerDupGroups = dupGroupsOf(objs(state.customers));
   state.customers = repairIds(objs(state.customers)).map(function(c){
     c.name = cap(c.name, 200).trim() || "عميل";
     c.phone = cap(c.phone, 32); c.notes = cap(c.notes, 1000, true);
     if(!_portalPwValidForRepair(c.portalPassword)){
       /* الناقصة أو الأقصر من 10 تتولد لها بديلة 10 حروف */
       c.portalPassword = _deterministicPortalPassword(c);
-    }
+    }else
+      /* السليمة تتخزن بصورتها المطبّعة بس: مسافات ضخمة
+         حوالينها أو حروف صفرية جواها ما تتخزنش ولا
+         تتنشر ولا تملأ خانة الباسورد الظاهرة عند أحمد */
+      c.portalPassword = _portalPwNormForRepair(c.portalPassword);
     /* حقول الكود السري القديمة تتمسح من البيانات خالص دايماً.
        تصادم نفس الرقم الدولي ونفس كلمة المرور بين عميلين ما
        بيتصلحش هنا صامتاً: النشر بيتخطى واحد منهم وأحمد بيغيّر
@@ -1623,14 +1770,16 @@ function normalizeState(){
     /* كلمة سابقة مؤقتة لفك طلب تجديد اتبعت قبل تغيير
        الباسورد: 7 أيام بس، وبعدها أو لو تالفة تتمسح */
     if(!_portalPwValidForRepair(c.portalPrevPassword) ||
-       String(c.portalPrevPassword).trim() ===
-         String(c.portalPassword || "").trim() ||
+       _portalPwNormForRepair(c.portalPrevPassword) ===
+         String(c.portalPassword || "") ||
        !(num(c.portalPrevPasswordUntil) > Date.now()) ||
        num(c.portalPrevPasswordUntil) >
          Date.now() + 8 * 24 * 3600 * 1000){
       delete c.portalPrevPassword;
       delete c.portalPrevPasswordUntil;
-    }
+    }else
+      c.portalPrevPassword =
+        _portalPwNormForRepair(c.portalPrevPassword);
     return c;
   });
   delete state.learn; /* بقايا بوت قديمة */
@@ -1675,12 +1824,33 @@ function normalizeState(){
       var hitId = custNameIndex[normalizeText(x.customerName)];
       if(hitId) x.customerId = hitId;
     }
+    if(x.customerId && x.customerName){
+      var dupCustId = dupBindId(customerDupGroups,
+        x.customerId, x.customerName);
+      if(dupCustId) x.customerId = dupCustId;
+    }
     x.platformId = str(x.platformId);
     x.platformName = cap(x.platformName, 200);
+    if(x.platformId && x.platformName){
+      var dupPlatId = dupBindId(platformDupGroups,
+        x.platformId, x.platformName);
+      if(dupPlatId) x.platformId = dupPlatId;
+    }
+    /* اشتراك قديم باسم منصة بس من غير معرّف، والاسم يطابق
+       منصة واحدة بس: يتربط بيها فخيارات تجديده تظهر.
+       الاسم المكرر ما يتخمّنش صاحبه */
+    if(!x.platformId && x.platformName){
+      var platQ = normalizeText(x.platformName), platHits = [];
+      if(platQ) state.platforms.forEach(function(p){
+        if(normalizeText(p.name) === platQ) platHits.push(p);
+      });
+      if(platHits.length === 1) x.platformId = platHits[0].id;
+    }
     x.planId = str(x.planId); x.planName = cap(x.planName, 200);
     x.start = validDateValue(x.start); x.end = validDateValue(x.end);
     x.price = nonNeg(x.price); x.cost = nonNeg(x.cost); x.paid = nonNeg(x.paid);
-    x.durUnit = x.durUnit === "days" ? "days" : "months";
+    x.durUnit = String(x.durUnit == null ? "" : x.durUnit)
+      .trim().toLowerCase() === "days" ? "days" : "months";
     x.durValue = durVal(x.durValue, x.durUnit);
     x.status = String(x.status || "").trim().toLowerCase() === "cancelled"
       ? "cancelled" : "active";
@@ -1911,7 +2081,7 @@ function normalizeState(){
     }
     var row = {
       id:id, status:r.status,
-      customerId:str(r.customerId).slice(0, 100),
+      customerId:str(r.customerId).slice(0, 500),
       sid:str(r.sid).slice(0, 500),
       name:cap(r.name, 200),
       phone:cap(r.phone, 32),
@@ -1930,7 +2100,15 @@ function normalizeState(){
     capStamp(row, r);
     row._ord = ord;
     var prev = renewalLogById[id];
-    if(!prev || row.decidedAt >= prev.decidedAt)
+    /* تساوي وقت القرار: كاسر تعادل حتمي ما يقلبش بترتيب
+       المصفوفة، الموافقة تكسب الرفض وبعدها المحتوى الثابت */
+    if(!prev || row.decidedAt > prev.decidedAt ||
+       (row.decidedAt === prev.decidedAt &&
+        ((row.status === "approved" &&
+          prev.status !== "approved") ||
+         (row.status === prev.status &&
+          stableForId(Object.assign({}, row, {_ord:0}), []) <
+          stableForId(Object.assign({}, prev, {_ord:0}), [])))))
       renewalLogById[id] = row;
   });
   state.renewalLog = Object.keys(renewalLogById).map(function(id){
@@ -1947,7 +2125,7 @@ function normalizeState(){
     if(!id) return;
     var at = num(r.decidedAt);
     var row = { id:id,
-      customerId:str(r.customerId).slice(0, 100),
+      customerId:str(r.customerId).slice(0, 500),
       status:r.status === "pwno" ? "pwno" : "pw",
       decidedAt:isFinite(at) && at > 0
         ? Math.min(at, logNow) : 0,
@@ -1955,7 +2133,12 @@ function normalizeState(){
     capStamp(row, r);
     row._ord = ord;
     var prev = pwNoticeById[id];
-    if(!prev || row.decidedAt >= prev.decidedAt)
+    if(!prev || row.decidedAt > prev.decidedAt ||
+       (row.decidedAt === prev.decidedAt &&
+        ((row.status === "pw" && prev.status !== "pw") ||
+         (row.status === prev.status &&
+          stableForId(Object.assign({}, row, {_ord:0}), []) <
+          stableForId(Object.assign({}, prev, {_ord:0}), [])))))
       pwNoticeById[id] = row;
   });
   state.pwNoticeLog = Object.keys(pwNoticeById).map(function(id){
@@ -1972,7 +2155,7 @@ function normalizeState(){
     if(!id) return;
     var at = num(r.at);
     var row = { id:id,
-      customerId:str(r.customerId).slice(0, 100),
+      customerId:str(r.customerId).slice(0, 500),
       sid:str(r.sid).slice(0, 500),
       name:cap(r.name, 200),
       phone:cap(r.phone, 32),
@@ -1990,7 +2173,11 @@ function normalizeState(){
     capStamp(row, r);
     row._ord = ord;
     var prev = orphanById[id];
-    if(!prev || row.at >= prev.at) orphanById[id] = row;
+    if(!prev || row.at > prev.at ||
+       (row.at === prev.at &&
+        stableForId(Object.assign({}, row, {_ord:0}), []) <
+          stableForId(Object.assign({}, prev, {_ord:0}), [])))
+      orphanById[id] = row;
   });
   state.orphanRenewals = Object.keys(orphanById).map(function(id){
     return orphanById[id];
@@ -2173,11 +2360,21 @@ function findAccount(id){
 /* بيع يدوي لعميل معروف: المعرّف بيحسم، والاسم بديل للبيانات
    القديمة اللي مفيهاش معرّف بس. لو الاسم مكرر لعميلين (استيراد)
    ما بنخمّنش مين صاحب البيع. */
+/* اسم البيع اليدوي نص حر: «محمدأحمد» من غير مسافة أو
+   «أحمد محمد» معكوساً هو نفس العميل «محمد أحمد» (البحث
+   والاقتراحات بتلاقيه كده)، فالمطابقة بمفتاح إلغاء
+   المسافات وبترتيب الكلمات المفرز، والمكرر ما يتخمّنش */
+function saleNameMatch(name, custName){
+  var a = normalizeText(name || ""), b = normalizeText(custName || "");
+  if(!a || !b) return false;
+  if(a.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return true;
+  var ka = a.split(" ").sort().join(""), kb = b.split(" ").sort().join("");
+  return ka === kb;
+}
 function saleCustomerIdFor(name){
-  var q = normalizeText(name || "");
-  if(!q) return "";
+  if(!normalizeText(name || "")) return "";
   var hits = (state.customers || []).filter(function(c){
-    return normalizeText(c.name) === q;
+    return saleNameMatch(name, c.name);
   });
   return hits.length === 1 ? hits[0].id : "";
 }
@@ -2186,11 +2383,10 @@ function saleBelongsToCustomer(sale, cust){
   if(sale.customerId) return sale.customerId === cust.id;
   /* بيع قديم من غير معرّف واسم مكرر لعميلين: ما بنخمّنش صاحبه،
      وإلا دينه يتحسب على الاتنين وحذف واحد يلزق البيع فيه */
-  var q = normalizeText(sale.customerName || "");
-  if(!q || q !== normalizeText(cust.name)) return false;
+  if(!saleNameMatch(sale.customerName, cust.name)) return false;
   var hits = 0;
   (state.customers || []).forEach(function(c){
-    if(normalizeText(c.name) === q) hits++;
+    if(saleNameMatch(sale.customerName, c.name)) hits++;
   });
   return hits === 1;
 }
@@ -2595,7 +2791,19 @@ function platformSuggestionOptions(query){
         _platNormCacheSize++;
         norm = _platNormCache[n] = normalizeText(n);
       }
-      if(norm.indexOf(q) < 0) return;
+      if(norm.indexOf(q) < 0 &&
+         !(typeof searchMatch === "function" &&
+           searchMatch(n, query)) &&
+         !(typeof PLATFORM_ALIASES !== "undefined" &&
+           PLATFORM_ALIASES.some(function(pair){
+             /* بداية مرادف («نتف») تقترح المنصة المسجلة
+                بالإنجليزي والعكس، زي بحث التطبيق نفسه */
+             return q.length >= 3 &&
+               ((pair[0].indexOf(q) === 0 ||
+                 pair[1].indexOf(q) === 0) &&
+                (typeof platformNameMatchesAlias !== "function" ||
+                 platformNameMatchesAlias(norm, pair)));
+           }))) return;
     }
     out.push('<option value="' + esc(n) + '">');
   }
@@ -2970,6 +3178,7 @@ function trySessionRestore(){
     dataKey = opened.key;
     state = opened.state;
     normalizeState();
+    lastKnownWrap = vaultWrapOf(vaultRecord);
     lastPersistedJson = JSON.stringify(state);
     return true;
   }).catch(function(){
@@ -2983,6 +3192,7 @@ function unlockVault(password){
     dataKey = opened.key;
     state = opened.state;
     normalizeState();
+    lastKnownWrap = vaultWrapOf(vaultRecord);
     /* كلمة مرور الدخول هي كلمة المزامنة: بتكسب على أي كلمة
        قديمة محفوظة، وبتتخزن في الحالة المشفرة قبل الدخول */
     var adopted = typeof syncUseLoginPassword === "function" &&
@@ -3030,7 +3240,8 @@ function enterApp(){
   currentView = "home";
   /* قمة سجل الرجوع تبقى الرئيسية: مدخل تبويب من قبل القفل
      ما يفضلش فوق فيرجع له أول رجوع بعد الدخول بدل الخروج */
-  try{ history.replaceState({ sdView:"home" }, ""); }catch(e){}
+  try{ history.replaceState({ sdView:"home", sdSeq:++_histSeq }, "");
+  _histPos = _histSeq; }catch(e){}
   accSearch = ""; custSearch = ""; expSearch = ""; renewSearch = "";
   /* رد حفظ نسخة احتياطية وصل والتطبيق مقفول: يتنفذ دلوقتي
      قبل أول رسم (إلغاء يرجّع تاريخ آخر نسخة للي كان) */
@@ -3047,6 +3258,14 @@ function enterApp(){
 }
 function lockApp(){
   lockGeneration++;
+  /* قفل يدوي هنا يقفل أي تبويب تاني مفتوح على نفس الخزنة:
+     علامة بوقتها في localStorage، والتبويب المفتوح اللي
+     يستقبل حدثها يقفل نفسه. فتح تبويب ما بيكتبش العلامة
+     فما يقفلش ولا يفتح غيره */
+  try{
+    localStorage.setItem("socialdeals-lock-marker",
+      String(Date.now()) + ":" + Math.random());
+  }catch(e){}
   /* القفل اليدوي بيمسح الجلسة المحفوظة، فالفتح اللي بعده يطلب
      كلمة المرور زي ما أحمد اختار، ويلغي أي حفظ جلسة أو تصدير
      نسخة لسه شغال فما يكملش بعد القفل. تاريخ آخر نسخة
@@ -3092,6 +3311,10 @@ function lockApp(){
   /* كاشات بحث/تذكيرات/خرائط نشر فيها أسماء وأرقام وكلمات
      مرور عملاء: تتمسح مع القفل زي باقي النص الصريح */
   if(typeof _custSearchIndex !== "undefined") _custSearchIndex = null;
+  if(typeof _custNameIndexCache !== "undefined")
+    _custNameIndexCache = null;
+  if(typeof _renewalSearchCache !== "undefined")
+    _renewalSearchCache = null;
   if(typeof _expSearchIndex !== "undefined") _expSearchIndex = null;
   if(typeof _portalByIdMapsCache !== "undefined")
     _portalByIdMapsCache = null;
@@ -3190,11 +3413,19 @@ function lockApp(){
   /* مدخل التبويب الحالي يبقى الرئيسية، والمداخل اللي تحته
      من قبل القفل بيعدّيها معالج popstate وهو مقفول لحد
      الخروج، بدل ما الرجوع على شاشة الدخول يتنقل بين تبويبات */
-  try{ history.replaceState({ sdView:"home" }, ""); }catch(e){}
+  try{ history.replaceState({ sdView:"home", sdSeq:++_histSeq }, "");
+  _histPos = _histSeq; }catch(e){}
   showAuth();
 }
 function autoLockEnabled(){
   return false;
+}
+if(typeof window !== "undefined" && window.addEventListener){
+  window.addEventListener("storage", function(e){
+    if(!e || e.key !== "socialdeals-lock-marker" ||
+       !e.newValue) return;
+    if(state && dataKey) lockApp();
+  });
 }
 function setImporting(on){
   var was = importing;
@@ -3251,9 +3482,12 @@ document.addEventListener("keydown", function(ev){
     if(!items.length) return;
     var first = items[0], last = items[items.length - 1];
     var act = document.activeElement;
-    if(ev.shiftKey && (act === first || !root.contains(act))){
+    /* التركيز على الحوار نفسه (فتح الموبايل) أو بره عناصر
+       النافذة القابلة للتركيز: Shift+Tab يروح لآخر عنصر
+       وTab لأول عنصر، ما يهربش للي ورا النافذة */
+    if(ev.shiftKey && (act === first || items.indexOf(act) < 0)){
       if(ev.preventDefault) ev.preventDefault(); last.focus();
-    }else if(!ev.shiftKey && (act === last || !root.contains(act))){
+    }else if(!ev.shiftKey && (act === last || items.indexOf(act) < 0)){
       if(ev.preventDefault) ev.preventDefault(); first.focus();
     }
   }
@@ -3283,12 +3517,35 @@ function _modalDraftKey(root){
   var parts = [];
   try{
     var form = root.querySelector("form[data-form]");
-    if(form) parts.push(form.getAttribute("data-form") || "",
-      form.getAttribute("data-id") || "");
-    root.querySelectorAll("input[type=hidden][id]")
-      .forEach(function(el){
-        parts.push(el.id + "=" + el.value);
+    if(form){
+      /* كل معرّفات النموذج (data-id وdata-platform-id
+         وdata-plan-id…) هي هوية السجل: نموذج الباقة
+         معرّفاته مش data-id فمسودة باقة كانت بتتلزق على
+         باقة تانية. أعلام الحالة المؤقتة (skip-phone)
+         مش هوية. الخانات المخفية اختيار قابل للتعديل
+         (عميل الاشتراك) فمكانها في حقول المسودة
+         المسترجعة، مش في المفتاح، وإلا تغيير العميل
+         كان بيضيّع المسودة كلها عند إعادة الفتح */
+      var seenAttr = {};
+      var attrs = form.attributes || [];
+      for(var i = 0; i < attrs.length; i++){
+        var a = attrs[i];
+        if(a.name.indexOf("data-") === 0 &&
+           a.name !== "data-skip-phone"){
+          parts.push(a.name + "=" + a.value);
+          seenAttr[a.name] = true;
+        }
+      }
+      /* WebView قديم من غير attributes كاملة: المعرّفات
+         المعروفة تتقرأ مباشرة */
+      ["data-form","data-id","data-platform-id","data-plan-id",
+       "data-platform"].forEach(function(name){
+        if(seenAttr[name]) return;
+        var v = form.getAttribute(name);
+        if(v != null) parts.push(name + "=" + v);
       });
+      parts.sort();
+    }
   }catch(e){}
   return parts.join("|");
 }
@@ -3299,8 +3556,18 @@ function _modalDraftCollect(title){
     var fields = {};
     root.querySelectorAll("input[id],select[id],textarea[id]")
       .forEach(function(el){
-        if(el.type !== "hidden" && !/pw|password/i.test(el.id))
-          fields[el.id] = el.value;
+        if(/pw|password/i.test(el.id)) return;
+        /* علامة الاختيار حالتها checked مش value («on»
+           ثابتة): مسودة «دفع ✅» كانت بترجع من غير العلامة */
+        if(el.type === "checkbox") fields[el.id] = !!el.checked;
+        else fields[el.id] = el.value;
+      });
+    /* الراديو من غير id (مدة الباقة): الاختيار باسمه،
+       وإلا سعر السنة كان بيتحفظ على باقة الشهر بعد
+       قتل العملية وإعادة الفتح */
+    root.querySelectorAll("input[type=radio][name]")
+      .forEach(function(el){
+        if(el.checked) fields["__radio:" + el.name] = el.value;
       });
     sessionStorage.setItem("sdModalDraft",
       JSON.stringify({ title:title,
@@ -3336,6 +3603,7 @@ function _modalDraftSchedule(title){
 }
 function _bindModalDraftInput(root, title){
   root.oninput = function(){ _modalDraftSchedule(title); };
+  root.onchange = function(){ _modalDraftSchedule(title); };
 }
 window.addEventListener("pagehide", _modalDraftFlush);
 document.addEventListener("visibilitychange", function(){
@@ -3355,10 +3623,15 @@ function modalRestoreTop(){
   _modalCurrentTitle = top.title != null ? top.title : null;
   if(_modalCurrentTitle != null)
     _bindModalDraftInput(root, _modalCurrentTitle);
-  else root.oninput = null;
+  else { root.oninput = null; root.onchange = null; }
   syncModalLock();
   var items = modalFocusables();
-  if(items.length){ try{ items[0].focus(); }catch(e){} }
+  /* التركيز يرجع للعنصر اللي فتح النافذة اللي فوق، مش
+     لأول عنصر في النافذة اللي تحتها */
+  if(top.opener && root.contains && root.contains(top.opener) &&
+     top.opener.focus && !top.opener.disabled){
+    try{ top.opener.focus(); }catch(e){}
+  }else if(items.length){ try{ items[0].focus(); }catch(e){} }
   return true;
 }
 /* قفل يدوي للنافذة بيستهلك مدخلها من سجل الرجوع بـback
@@ -3405,8 +3678,12 @@ window.addEventListener("popstate", function(ev){
      جديد والرئيسية معروضة: مدخل تبويب تحتها من جلسة قبل
      القفل، لأن الرجوع الطبيعي من تبويب بييجي والتبويب
      نفسه معروض، مش والرئيسية معروضة */
-  if(!state || (currentView === "home" && st.sdView &&
-     st.sdView !== "home")){
+  var histSeq = typeof st.sdSeq === "number" ? st.sdSeq : null;
+  var histForward = histSeq !== null && histSeq > _histPos;
+  if(histSeq !== null) _histPos = histSeq;
+  else if(!st.sdView) _histPos = 0; /* أول مدخل: الرئيسية */
+  if(!state || (!histForward && currentView === "home" &&
+     st.sdView && st.sdView !== "home")){
     try{ history.back(); }catch(e){}
     return;
   }
@@ -3426,7 +3703,7 @@ function openModal(title, bodyHtml, replace){
     /* اللي تحت تفضل زي ما هي بخاناتها المكتوبة، والرجوع
        يرجّعها. replace لإعادة فتح نفس النافذة (عرض الكل) */
     modalStack.push({ node:root.firstChild, cb:confirmCallback,
-      title:_modalCurrentTitle });
+      title:_modalCurrentTitle, opener:document.activeElement });
     confirmCallback = null;
   }
   _modalCurrentTitle = title;
@@ -3449,9 +3726,26 @@ function openModal(title, bodyHtml, replace){
     if(draft && draft.title === title && draft.fields &&
        String(draft.key || "") === _modalDraftKey(root)){
       Object.keys(draft.fields).forEach(function(id){
+        if(id.indexOf("__radio:") === 0){
+          var rname = id.slice(8);
+          root.querySelectorAll("input[type=radio][name]")
+            .forEach(function(el){
+              if(el.name !== rname) return;
+              el.checked = el.value === draft.fields[id];
+              var lab = el.closest ? el.closest("label") : null;
+              if(lab && lab.classList)
+                lab.classList.toggle("on", !!el.checked);
+            });
+          return;
+        }
         var el = document.getElementById(id);
         if(el && el.closest && el.closest(".modal") &&
-           !/pw|password/i.test(id)) el.value = draft.fields[id];
+           !/pw|password/i.test(id)){
+          if(el.type === "checkbox"){
+            if(typeof draft.fields[id] === "boolean")
+              el.checked = draft.fields[id];
+          }else el.value = draft.fields[id];
+        }
       });
     }
     _bindModalDraftInput(root, title);
@@ -3618,11 +3912,40 @@ function waRenewLink(customer, sub){
      للعميل، الزرار يختفي لحد ما التاريخ يتصلح من التعديل */
   if(!parseDate(sub.end)) return "";
   var expired = parseDate(sub.end) && diffDays(todayStr(), sub.end) < 0;
-  /* سعر التجديد سعر الفترة، مش sub.price اللي بعد تجديد
-     عليه باقي بقت الفترة + الدين القديم. الباقي يبان
-     لوحده زي لوحة تجديد العميل، مش ملزوق في السعر */
+  /* سعر التجديد سعر باقة نفس المدة الحالي، زي خيارات
+     My Subscriptions بالظبط (قرار أحمد 2026-12-24: التجديد
+     مربوط بالباقات اللي عاملها): سعر الفترة القديم كان
+     بيتبعت واتساب بعد رفع سعر الباقة فيوعد العميل بسعر
+     غير اللي هيلاقيه في التطبيق. مفيش باقة مسعّرة لنفس
+     المدة = مفيش وعد بسعر أصلاً والزرار يختفي، بدل
+     «تجدد بـ 0 جنيه؟» لاشتراك سعره صفر وباقته مش مسعّرة.
+     مدة الأيام ما لهاش باقات، فسعر فترتها هو السعر */
   var periodPrice = typeof subPeriodPrice === "function"
     ? subPeriodPrice(sub) : num(sub.price);
+  var waMonths = typeof portalSubDurMonths === "function"
+    ? portalSubDurMonths(sub) : 0;
+  var waPlat = typeof findPlatform === "function"
+    ? findPlatform(sub.platformId) : null;
+  /* اشتراك مدته على باقته بس (planId من غير durValue):
+     مدة الباقة هي مدته، وإلا سعرها الحالي ما يتقارنش */
+  if(!(waMonths > 0) && sub.planId && waPlat){
+    var waPlan = (waPlat.plans || []).filter(function(pn){
+      return pn && pn.id === sub.planId; })[0];
+    if(waPlan && !(typeof portalDurIsDays === "function" &&
+       portalDurIsDays(waPlan.durUnit)) &&
+       num(waPlan.durValue) >= 1 &&
+       Math.floor(num(waPlan.durValue)) === num(waPlan.durValue))
+      waMonths = num(waPlan.durValue);
+  }
+  if(waMonths > 0){
+    var waOpts = waPlat &&
+      typeof portalPlatformOptions === "function"
+      ? portalPlatformOptions(waPlat) : [];
+    var waOpt = waOpts.filter(function(o){
+      return o.m === waMonths; })[0];
+    if(!waOpt) return "";
+    periodPrice = waOpt.p;
+  } else if(!(periodPrice > 0)) return "";
   var owed = Math.max(0, num(sub.price) - num(sub.paid));
   if(owed <= 0.005) owed = 0;
   /* رصيد دفع زيادة مرحّل بيخصم من سعر التجديد زي نموذج
@@ -3859,7 +4182,10 @@ function normalizeText(s){
   /* حروف صفرية العرض من نسخ/كيبورد (ZWJ وZWNJ وZWSP وBOM):
      الاسم بيها هو نفسه من غيرها في البحث والمطابقة */
   s = s.replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\uFE0F]/g, "");
-  s = s.replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06DC]/g, "");
+  /* علامات الوقف القرآنية كلها (06DF-06E4 و06E7-06E8
+     و06EA-06ED) زي باقي التشكيل: اسم ملصوق من مصحف
+     يتلاقى ببحث عادي ويطابق نفسه في فحص التكرار */
+  s = s.replace(/[\u064B-\u065F\u0670\u0674\u0640\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]/g, "");
   s = s.replace(/[\u0660-\u0669]/g, function(c){ return String(c.charCodeAt(0) - 0x0660); });
   s = s.replace(/[\u06F0-\u06F9]/g, function(c){ return String(c.charCodeAt(0) - 0x06F0); });
   /* أرقام عريضة (０١٢… من نسخ/لصق) زي باقي الأرقام، زي

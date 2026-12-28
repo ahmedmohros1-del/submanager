@@ -1819,11 +1819,15 @@ function syncMergePayloads(a, b){
   } else if(ccValid(ccA)) dedupeCc = ccA;
   else if(ccValid(ccB)) dedupeCc = ccB;
   function dedupePhoneKey(raw){
-    var d = String(raw == null ? "" : raw)
-      .replace(/[\u0660-\u0669]/g, function(ch){
-        return String(ch.charCodeAt(0) - 0x0660);
-      }).replace(/\D/g, "");
+    /* نفس تطبيع النشر والدخول: أرقام عربية وفارسية وعريضة
+       وصفر محلي بعد كود الدولة (+20 010…)، وإلا نفس العميل
+       على جهازين ما يندمجش ويتحبس بره البوابة */
+    var d = typeof phoneDigitsOnly === "function"
+      ? phoneDigitsOnly(raw)
+      : String(raw == null ? "" : raw).replace(/\D/g, "");
     if(d.indexOf("00") === 0) d = d.slice(2);
+    if(typeof stripTrunkZero === "function")
+      d = stripTrunkZero(d);
     if(d.charAt(0) === "0") d = dedupeCc + d.slice(1);
     else if(d && d.indexOf(dedupeCc) !== 0 && d.length <= 10)
       d = dedupeCc + d;
@@ -3375,10 +3379,18 @@ document.addEventListener("submit", function(ev){
   if(form.dataset.submitting === "1") return;
   form.dataset.submitting = "1";
   var syncBtn = form.querySelector('[type="submit"]');
+  var syncWasFocused = !!syncBtn &&
+    document.activeElement === syncBtn;
   if(syncBtn) syncBtn.disabled = true;
   function syncRelease(){
     delete form.dataset.submitting;
     if(syncBtn) syncBtn.disabled = false;
+    if(syncWasFocused && syncBtn && syncBtn.focus &&
+       form.isConnected !== false &&
+       (!document.contains || document.contains(form))){
+      try{ syncBtn.focus(); }catch(e){}
+    }
+    syncWasFocused = false;
   }
   var fd = new FormData(form);
   var syncP;
