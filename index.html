@@ -429,7 +429,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.24";
+  return "نسخة التطبيق: 3.25";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -460,7 +460,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
         "--update-bar-h", bar.offsetHeight + "px");
   }
   /* رقم النسخة الجديدة جنب كلمة «تحديث» على الزرار نفسه
-     (طلب أحمد): «تحديث 3.24» من version.json، ولو ما
+     (طلب أحمد): «تحديث 3.25» من version.json، ولو ما
      وصلش أو شكله مش سليم يفضل «تحديث» بس */
   var updateVersionLabelBusy = false;
   function labelUpdateButton(){
