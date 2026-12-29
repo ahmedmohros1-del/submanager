@@ -979,8 +979,10 @@ function pendingPasswordEntry(phoneIntl, entry){
   var pw = normalizePassword(entry.pendingPassword);
   if(!/^\d{8,15}$/.test(String(phoneIntl || "")) ||
      !validPassword(pw)) return null;
+  var from = normalizePassword(entry.from);
   return { phoneIntl:String(phoneIntl), pendingPassword:pw,
-    ts:pendingPasswordStamp(entry.ts) };
+    ts:pendingPasswordStamp(entry.ts),
+    from:validPassword(from) && from !== pw ? from : null };
 }
 function loadPendingPasswordMap(){
   var map = {};
@@ -994,14 +996,14 @@ function loadPendingPasswordMap(){
       Object.keys(parsed.entries).forEach(function(phone){
         var e = pendingPasswordEntry(phone, parsed.entries[phone]);
         if(e) map[phone] = { pendingPassword:e.pendingPassword,
-          ts:e.ts };
+          ts:e.ts, from:e.from };
       });
       return map;
     }
     var old = pendingPasswordEntry(parsed.phoneIntl, parsed);
     if(old){
       map[old.phoneIntl] = { pendingPassword:old.pendingPassword,
-        ts:old.ts };
+        ts:old.ts, from:old.from };
       try{ localStorage.setItem(PENDING_PW_KEY,
         JSON.stringify({ entries:map })); }catch(e){}
     }
@@ -1035,14 +1037,14 @@ function writePendingPasswordMap(map){
     }catch(e2){ return false; }
   }
 }
-function savePendingPasswordStore(phoneIntl, password, ts){
+function savePendingPasswordStore(phoneIntl, password, ts, from){
   try{
     var entry = pendingPasswordEntry(phoneIntl,
-      { pendingPassword:password, ts:ts });
+      { pendingPassword:password, ts:ts, from:from });
     if(!entry) return false;
     var map = loadPendingPasswordMap();
     map[entry.phoneIntl] = { pendingPassword:entry.pendingPassword,
-      ts:entry.ts };
+      ts:entry.ts, from:entry.from };
     return writePendingPasswordMap(map);
   }catch(e){ return false; }
 }
@@ -1476,9 +1478,15 @@ function expiryAlertsHtml(data, subs, today, pay, indexes){
       '</span>' +
       (a.canRenew
         ? '<button type="button" class="decision-ok" ' +
-          'data-renew="' + a.index + '">تجديد</button>' : "") +
+          'data-renew="' + a.index + '" aria-label="تجديد اشتراك ' +
+          esc(a.platform) +
+          (a.detail ? " — " + esc(a.detail) : "") +
+          '">تجديد</button>' : "") +
       '<button type="button" class="decision-ok" ' +
       'data-expiry-dismiss="' + esc(a.key) +
+      '" aria-label="تمام، إغلاق تنبيه انتهاء ' +
+      esc(a.platform) +
+      (a.detail ? " — " + esc(a.detail) : "") +
       '">تمام</button></div>';
   }).join("");
 }
@@ -1535,6 +1543,7 @@ function decisionNoticesHtml(data){
       '<span>' + esc(text) + '</span>' +
       '<button type="button" class="decision-ok" ' +
       'data-notice-dismiss="' + esc(n.id + "|" + n.s) +
+      '" aria-label="تمام، إغلاق إشعار: ' + esc(text) +
       '">تمام</button></div>';
   }).join("");
 }
@@ -1634,7 +1643,11 @@ function cleanPayerPhone(raw){
   else if(d.indexOf("20") === 0 && (d.length === 12 || d.length === 13)){
     d = d.slice(2); hadCc = true;
   }
-  if(hadCc && /^1\d{9}$/.test(d)) d = "0" + d;
+  /* المشترك العاري من غير صفر (1001234567) مقبول زي الدخول
+     والإضافة بالظبط، سواء جه بعد كود الدولة أو لوحده،
+     وبيتطبّع للصيغة المحلية. رقم الاستلام المحفوظ بنفس
+     الصيغة العارية بيقارن صح بنفس التطبيع ده */
+  if(/^1\d{9}$/.test(d)) d = "0" + d;
   return /^01\d{9}$/.test(d) ? d : "";
 }
 /* أرقام الاستلام المعروضة للعميل: اختيار منها بس، مش كتابة
@@ -1709,7 +1722,7 @@ function renewOfferedMethods(pay, legacyPays){
    الدولي والباسورد، زي طلب تغيير كلمة المرور بالظبط.
    من غير صورة دفع خالص (طلب أحمد) */
 function sendRenewal(phoneIntl, password, sid, months, price, payFrom, end,
-    fullPrice){
+    fullPrice, platform){
   var cleanMonths = validMonths(months);
   var cleanFull = validPrice(fullPrice);
   var cleanPrice = validCashPrice(price, fullPrice);
@@ -1740,6 +1753,8 @@ function sendRenewal(phoneIntl, password, sid, months, price, payFrom, end,
     return crypto.subtle.encrypt({ name:"AES-GCM", iv:iv }, key,
       new TextEncoder().encode(JSON.stringify(
         { v:1, sid:sid, months:months, price:price,
+          platform:typeof platform === "string"
+            ? platform.trim().slice(0, 100) : undefined,
           fullPrice:cleanFull != null ? cleanFull : undefined,
           ts:now,
           end:/^\d{4}-\d{2}-\d{2}$/.test(String(end || ""))
@@ -1806,6 +1821,11 @@ function copyText(text){
 }
 function copyFallback(text){
   var area = null;
+  /* الخانة المؤقتة بتسرق التركيز بـselect وبعد مسحها
+     التركيز بيقع على body، فاللي كان مركّز قبل النسخ
+     (زرار رقم الدفع) يرجع له التركيز بعد النسخ */
+  var prevFocus = (typeof document !== "undefined")
+    ? document.activeElement : null;
   try{
     area = document.createElement("textarea");
     area.value = text;
@@ -1822,6 +1842,12 @@ function copyFallback(text){
     /* execCommand أو select رموا: الخانة المؤقتة ما تفضلش
        ملزوقة في الصفحة */
     if(area && area.parentNode) area.parentNode.removeChild(area);
+    if(prevFocus && prevFocus !== area &&
+       prevFocus !== document.body &&
+       typeof prevFocus.focus === "function" &&
+       document.activeElement !== prevFocus){
+      try{ prevFocus.focus(); }catch(e2){}
+    }
   }
 }
 /* زرار التجديد تحت كل اشتراك مؤهل، أوضح لما يقرب يخلص أو
@@ -1996,12 +2022,12 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
       esc(pay.instapay) + '"><span class="pay-label">' +
       esc(instapayLabel(pay)) + ':</span>' +
       '<span class="pay-num"><b dir="ltr">' + esc(pay.instapay) +
-      '</b><span class="copy-hint">نسخ</span></span></button>';
+      '</b><span class="copy-hint" role="status" aria-live="polite">نسخ</span></span></button>';
   if(pay.wallet)
     html += '<button type="button" class="pay-line" data-copy="' +
       esc(pay.wallet) + '"><span class="pay-label">محفظة:</span>' +
       '<span class="pay-num"><b dir="ltr">' + esc(pay.wallet) +
-      '</b><span class="copy-hint">نسخ</span></span></button>';
+      '</b><span class="copy-hint" role="status" aria-live="polite">نسخ</span></span></button>';
   /* دفع منين ولأي رقم: اختيار طريقة ورقم استلام من المعروض،
      وكتابة رقم الدافع، عشان صاحب الاشتراك يطابق التحويل */
   var saved = renewState && renewState.index === index ? renewState : {};
@@ -2443,9 +2469,10 @@ function submitRenew(){
     return false;
   }
   function sendNow(password){
-    showRenewMsg("");
+    showRenewMsg("بيتبعت طلب التجديد…");
     return sendRenewal(session.phoneIntl, password, state.sid,
-      option.m, option.p, payFrom, state.end, option.f)
+      option.m, option.p, payFrom, state.end, option.f,
+      state.sub && state.sub.platform)
     .then(function(reqId){
       renewBusy = false;
       state.sent = true;
@@ -3612,6 +3639,16 @@ function doLookup(phone, password, _remember, fromSaved,
        (!knownPhoneIntl ||
         _pendingRestoreFallback.phoneIntl === knownPhoneIntl)
         ? _pendingRestoreFallback : null);
+    /* معلّق اتطلب من باسورد غير اللي دخل بيه دلوقتي:
+       أحمد غيّر الباسورد يدوياً والطلب القديم اتمسح عند
+       الإدارة، فالمعلّق بائت ويتمسح بدل ما يحبس العميل
+       عن أي تغيير جديد للأبد */
+    if(storedPending && storedPending.from &&
+       storedPending.from !== password &&
+       storedPending.pendingPassword !== password){
+      clearPendingPasswordStore(storedPending.phoneIntl);
+      storedPending = null;
+    }
     if(storedPending &&
        storedPending.pendingPassword !== password &&
        (knownPhoneIntl === storedPending.phoneIntl ||
@@ -3889,9 +3926,18 @@ elPwForm.addEventListener("submit", function(ev){
      بيتشفر بالباسورد الحالي وبيكتب فوق المعلّق، فلو المدير
      طبّق الأول العميل يقفل بره. يمنع لحد ما المعلّق يتحسم
      (يتطبق فيترقى أو يترفض فيتمسح) */
+  var storedPend = loadPendingPasswordStore(session.phoneIntl);
+  if(storedPend && storedPend.from &&
+     storedPend.from !== session.password &&
+     storedPend.pendingPassword !== session.password){
+    clearPendingPasswordStore(session.phoneIntl);
+    storedPend = null;
+    if(session.pendingPassword &&
+       session.pendingPassword !== session.password)
+      session.pendingPassword = null;
+  }
   var pendingPw = session.pendingPassword ||
-    (loadPendingPasswordStore(session.phoneIntl) || {})
-      .pendingPassword;
+    (storedPend || {}).pendingPassword;
   if(pendingPw && validPassword(pendingPw) &&
      pendingPw !== session.password){
     showPwMsg("تم التغيير، في انتظار موافقة المدير", false);
@@ -3919,7 +3965,7 @@ elPwForm.addEventListener("submit", function(ev){
   pwBusy = true;
   var pwSubmitWasFocused = document.activeElement === elPwSubmit;
   elPwSubmit.disabled = true;
-  elPwMsg.style.display = "none";
+  showPwMsg("بيتبعت طلب التغيير…", false);
   sendPasswordChange(session.phoneIntl, session.password, next)
   .then(function(){
     pwBusy = false;
@@ -3934,7 +3980,7 @@ elPwForm.addEventListener("submit", function(ev){
        يتحفظ لوحده برقمه من غير ما الدخول يرجع لوحده */
     if(currentLogin !== session){
       savePendingPasswordStore(session.phoneIntl, next,
-        portalNowMs());
+        portalNowMs(), session.password);
       return;
     }
     /* الجديد يفضل معلّق في الجلسة: التحديث يجرّبه الأول،
@@ -3944,7 +3990,8 @@ elPwForm.addEventListener("submit", function(ev){
     /* مفيش دخول محفوظ هنا: المعلّق يفضل في مخزنه المنفصل،
        وإلا قفل الصفحة يضيّعه والقديم يقف بعد الموافقة */
     var pendingSaved = savePendingPasswordStore(
-      session.phoneIntl, next, session.pendingPasswordTs);
+      session.phoneIntl, next, session.pendingPasswordTs,
+      session.password);
     if(!pendingSaved)
       /* المخزن المنفصل مليان: المعلّق يتحفظ مع الدخول
          نفسه، وإلا قفل التطبيق يضيّعه بعد الموافقة */
@@ -4018,6 +4065,10 @@ if(typeof window.addEventListener === "function"){
   /* النت رجع: تهدئة 429/5xx تتصفر والتحديث يشتغل على طول */
   window.addEventListener("online", function(){
     autoRefreshCooldownUntil = 0;
+    /* إعادة فتح أوفلاين بدخول محفوظ من غير نسخة محفوظة:
+       مفيش جلسة لسه، فالنت لما يرجع يعيد الاستعادة لوحده
+       بدل ما العميل يكتب الرقم والباسورد من الأول */
+    if(!currentLogin && restoreSavedLogin()) return;
     autoRefresh();
   });
   if(typeof setInterval === "function")
@@ -4035,12 +4086,17 @@ function restoreSavedLogin(){
   if(!saved || currentLogin || lookupBusy) return false;
   if(saved.pendingPassword &&
      !savePendingPasswordStore(saved.phoneIntl,
-       saved.pendingPassword, saved.pendingPasswordTs))
+       saved.pendingPassword, saved.pendingPasswordTs,
+       saved.password))
     /* المخزن مليان: المعلّق يفضل في الذاكرة لحد ما
        الدخول الناجح يحفظه معاه، بدل ما يضيع بصمت */
     _pendingRestoreFallback = { phoneIntl:saved.phoneIntl,
       pendingPassword:saved.pendingPassword,
       ts:saved.pendingPasswordTs };
+  /* الخانات تتملي من المحفوظ: لو النت واقع وما فيش نسخة
+     محفوظة، العميل يشوف بياناته ويقدر يعيد بضغطة واحدة */
+  if(elPhone) elPhone.value = saved.phone || "";
+  if(elPassword) elPassword.value = saved.password || "";
   doLookup(saved.phone, saved.password, false, true,
     saved.docId, saved.cid, saved.phoneIntl);
   return true;

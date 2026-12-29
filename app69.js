@@ -407,6 +407,7 @@ var SYNC_FU_SKIP = { id:1, _u:1, _by:1, _fu:1,
   plans:1, deletedPlans:1, standardPlansSeeded:1,
   portalPassword:1, portalPasswordU:1,
   portalPrevPassword:1, portalPrevPasswordUntil:1,
+  portalPrevPhone:1, portalPrevPhoneUntil:1,
   portalCode:1, portalLegacyCode:1, portalCodeMigratedAt:1 };
 function syncFuCollection(c){
   /* سجلات القرار (موافقة/رفض تجديد، إشعار باسورد) دمجها
@@ -565,6 +566,13 @@ function syncStampLocalEdits(){
       if(pwChanged &&
          num(r.portalPasswordU) === num(prevRec.portalPasswordU))
         r.portalPasswordU = stamp;
+      /* رقم واتساب العميل اتغير محلياً بأي طريق: الرقم
+         السابق يفضل مرشح فك داخلي 7 أيام فطلب تجديد
+         مدفوع اتبعت بيه ولسه ما اتعالجش يبان ويتأكد */
+      if(c === "customers" &&
+         String(prevRec.phone || "") !== String(r.phone || "") &&
+         typeof portalRememberPrevPhone === "function")
+        portalRememberPrevPhone(r, prevRec.phone, r.phone);
       r._u = stamp; r._by = dev; stamped = true;
       base[r.id] = { j:syncStampJson(r), u:stamp };
     });
@@ -836,6 +844,28 @@ function syncKeepPortalPassword(winner, loser){
   }else{
     delete winner.portalPrevPassword;
     delete winner.portalPrevPasswordUntil;
+  }
+  /* الرقم السابق المؤقت لفك تجديد قديم: أحدث مهلة صالحة
+     من الطرفين تفضل، وما يتنشرش للعميل */
+  var prevPhonePick = null;
+  var winnerPhone = typeof normalizePhone === "function"
+    ? normalizePhone(winner.phone) : "";
+  [winner, loser].forEach(function(r){
+    var prevPhone = String(r.portalPrevPhone || "");
+    var untilPhone = num(r.portalPrevPhoneUntil);
+    if(/^\d{8,15}$/.test(prevPhone) &&
+       prevPhone !== winnerPhone &&
+       untilPhone > Date.now() &&
+       untilPhone <= Date.now() + 8 * 24 * 3600 * 1000 &&
+       (!prevPhonePick || untilPhone > prevPhonePick.until))
+      prevPhonePick = { prev:prevPhone, until:untilPhone };
+  });
+  if(prevPhonePick){
+    winner.portalPrevPhone = prevPhonePick.prev;
+    winner.portalPrevPhoneUntil = prevPhonePick.until;
+  }else{
+    delete winner.portalPrevPhone;
+    delete winner.portalPrevPhoneUntil;
   }
 }
 /* طلبات تغيير كلمة المرور اللي العملاء بعتوها: المعالجة
@@ -1395,6 +1425,13 @@ function syncCapPayloadStamps(payload){
     if(n > limit + 24 * 60 * 60 * 1000) return 0;
     return Math.min(n, limit);
   }
+  /* شاهد الحذف ما يتصفرش أبداً (تصفيره يرجّع المحذوف):
+     يتقص للسقف بس، زي cappedTombStamp في app1 */
+  function capTomb(v){
+    var n = num(v);
+    if(!isFinite(n) || !(n > 0)) return 0;
+    return Math.min(n, limit);
+  }
   function capRec(r){
     if(!r || typeof r !== "object") return;
     if(r._u != null) r._u = capV(r._u);
@@ -1415,7 +1452,7 @@ function syncCapPayloadStamps(payload){
     if(r.deletedPlans && typeof r.deletedPlans === "object" &&
        !Array.isArray(r.deletedPlans))
       Object.keys(r.deletedPlans).forEach(function(k){
-        r.deletedPlans[k] = capV(r.deletedPlans[k]);
+        r.deletedPlans[k] = capTomb(r.deletedPlans[k]);
       });
   }
   SYNC_COLLECTIONS.concat(["renewalLog", "pwNoticeLog",
@@ -1443,7 +1480,7 @@ function syncCapPayloadStamps(payload){
         if(!inner || typeof inner !== "object" ||
            Array.isArray(inner)) return;
         Object.keys(inner).forEach(function(id){
-          inner[id] = capV(inner[id]);
+          inner[id] = capTomb(inner[id]);
         });
       });
   }

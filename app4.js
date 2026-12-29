@@ -257,7 +257,7 @@ function bindSearch(){
   }));
   var c = $("#custSearch");
   if(c) c.addEventListener("input", debounced("custSearch", function(v){
-    custSearch = v; resetListShowAll(["customers", "custSubs-*"]);
+    custSearch = v; resetListShowAll(["customers", "custSubs-*", "custSales-*"]);
   }));
   var r = $("#renewSearch");
   if(r) r.addEventListener("input", debounced("renewSearch", function(v){
@@ -743,8 +743,10 @@ function subsExpiringSoon(){
   (state.subscriptions || []).forEach(function(s){
     if(String(s.status || "") === "cancelled") return;
     if(!_validYmd(s.end) && !parseDate(s.end)) return;
-    /* اشتراك لسه مبدأش مش «هيخلص قريب» حتى لو مدته قصيرة */
-    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today)
+    /* اشتراك لسه مبدأش مش «هيخلص قريب» حتى لو مدته قصيرة،
+       بس نهاية قبل بداية ما تستبعدش المنتهي/القريب */
+    if((_validYmd(s.start) || parseDate(s.start)) && s.start > today &&
+       String(s.start) <= String(s.end))
       return;
     var d;
     if(_validYmd(s.end)){
@@ -906,10 +908,10 @@ function accountCard(a, usedOverride){
          بتواريخ فاضية) */
       (a.status !== "paused" && validDateStr(a.end) &&
        a.end >= todayStr() && a.end < "9999-12-31"
-        ? '<a class="btn btn-sm btn-gcal" href="'+esc(googleCalendarUrl(a, used))+'" target="_blank" rel="noopener">📅 تقويم جوجل</a>'
+        ? '<a class="btn btn-sm btn-gcal" href="'+esc(googleCalendarUrl(a, used))+'" target="_blank" rel="noopener" aria-label="تقويم جوجل لحساب '+esc(platName)+" — "+esc(a.name)+'">📅 تقويم جوجل</a>'
         : "")+
-      '<button class="btn btn-sm" type="button" data-action="edit-account" data-id="'+esc(a.id)+'">تعديل</button>'+
-      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-account" data-id="'+esc(a.id)+'">حذف</button>'+
+      '<button class="btn btn-sm" type="button" data-action="edit-account" data-id="'+esc(a.id)+'" aria-label="تعديل حساب '+esc(platName)+" — "+esc(a.name)+'">تعديل</button>'+
+      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-account" data-id="'+esc(a.id)+'" aria-label="حذف حساب '+esc(platName)+" — "+esc(a.name)+'">حذف</button>'+
     "</div></div>";
 }
 var listShowAll = {};
@@ -1045,12 +1047,12 @@ function subLine(customer, s){
     "</div></div></div>"+
     (s.notes ? '<div class="meta">📝 '+esc(s.notes)+"</div>" : "")+
     '<div class="actions">'+
-      (!cancelled && wa ? '<a class="btn btn-sm btn-wa" href="'+esc(wa)+'" target="_blank" rel="noopener">واتساب</a>' : "")+
-      (subOwed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sub" data-id="'+esc(s.id)+'">تسجيل دفع</button>' : "")+
+      (!cancelled && wa ? '<a class="btn btn-sm btn-wa" href="'+esc(wa)+'" target="_blank" rel="noopener" aria-label="واتساب '+esc(customer.name)+" — "+esc(platName)+'">واتساب</a>' : "") +
+      (subOwed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sub" data-id="'+esc(s.id)+'" aria-label="تسجيل دفع اشتراك '+esc(platName)+'">تسجيل دفع</button>' : "")+
       (!cancelled ? '<button class="btn btn-sm btn-primary" type="button" data-action="renew-sub" data-id="'+esc(s.id)+'" aria-label="تجديد اشتراك '+esc(platName)+'">تجديد</button>' : "")+
       '<button class="btn btn-sm" type="button" data-action="toggle-sub-actions" data-id="'+esc(s.id)+'" aria-expanded="'+(!!openSubActions[s.id])+'" aria-label="باقي إجراءات اشتراك '+esc(platName)+'">⋯</button>'+
       (openSubActions[s.id]
-        ? (!cancelled ? '<button class="btn btn-sm" type="button" data-action="cancel-sub" data-id="'+esc(s.id)+'">إلغاء الاشتراك</button>' : "")+
+        ? (!cancelled ? '<button class="btn btn-sm" type="button" data-action="cancel-sub" data-id="'+esc(s.id)+'" aria-label="إلغاء اشتراك '+esc(platName)+'">إلغاء الاشتراك</button>' : "")+
           '<button class="btn btn-sm" type="button" data-action="edit-sub" data-id="'+esc(s.id)+'" aria-label="تعديل اشتراك '+esc(platName)+'">تعديل</button>'+
           '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sub" data-id="'+esc(s.id)+'" aria-label="حذف اشتراك '+esc(platName)+'">حذف</button>'
         : "")+
@@ -1192,7 +1194,7 @@ function customerResultsHtml(out){
        بالاسم الوحيد بس، والاسم المكرر ما بنخمّنش صاحبه */
     /* فهرس الأسماء بيتبني بس لو فيه بيع قديم من غير معرّف
        محتاجه فعلاً، مش مع كل حرف بحث */
-    var nameCount = null, nameToId = null;
+    var saleIndex = null;
     /* فهرس أسماء العملاء مخزّن لكل نسخة بيانات: بيع قديم
        واحد من غير معرّف كان بيبنيه من الصفر (تطبيع كل
        عميل) مع كل تحديث بحث */
@@ -1205,14 +1207,8 @@ function customerResultsHtml(out){
          _custNameIndexCache.stateRef === state &&
          _custNameIndexCache.fp === fp)
         return _custNameIndexCache;
-      var nc = Object.create(null), ni = Object.create(null);
-      state.customers.forEach(function(c){
-        var qq = normalizeText(c.name);
-        nc[qq] = (nc[qq] || 0) + 1;
-        ni[qq] = c.id;
-      });
       _custNameIndexCache = { ver:ver, stateRef:state, fp:fp,
-        nameCount:nc, nameToId:ni };
+        saleIndex:saleNameIndex(state.customers) };
       return _custNameIndexCache;
     }
     /* البيع اليدوي للعملاء المعروضين بيتجمع مع حساب الباقي في
@@ -1222,13 +1218,8 @@ function customerResultsHtml(out){
     (state.sales || []).forEach(function(x){
       var cid = x.customerId;
       if(!cid){
-        if(!nameCount){
-          var _cni = custNameIndex();
-          nameCount = _cni.nameCount;
-          nameToId = _cni.nameToId;
-        }
-        var qn = normalizeText(x.customerName || "");
-        cid = nameCount[qn] === 1 ? nameToId[qn] : "";
+        if(!saleIndex) saleIndex = custNameIndex().saleIndex;
+        cid = saleNameIndexLookup(saleIndex, x.customerName || "");
       }
       if(!cid || !shownIds[cid]) return;
       (salesByCustomer[cid] = salesByCustomer[cid] || []).push(x);
@@ -1285,8 +1276,8 @@ function customerResultsHtml(out){
         (function(){
           var mySales = (salesByCustomer[c.id] || []).slice()
             .sort(function(a,b){
-              return String(a.date || "") < String(b.date || "") ? 1 :
-                (String(a.date || "") > String(b.date || "") ? -1 : 0);
+              var ad = validDateStr(a.date), bd = validDateStr(b.date);
+              return ad < bd ? 1 : (ad > bd ? -1 : 0);
             });
           if(!mySales.length) return "";
           var cappedSales = listCap(mySales, "custSales-" + c.id);
@@ -1306,14 +1297,14 @@ function customerResultsHtml(out){
                 esc(money(saleCancelled ? Math.max(0, num(x.paid))
                   : num(x.amount))) + '</div></div>' +
                 '<div class="actions">' +
-                (owedSale > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(x.id) + '">تسجيل دفع</button>' : "") +
-                '<button class="btn btn-sm" type="button" data-action="edit-sale" data-id="' + esc(x.id) + '">تعديل</button>' +
-                '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(x.id) + '">حذف</button>' +
+                (owedSale > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(x.id) + '" aria-label="تسجيل دفع بيع ' + esc(x.service || "بيع") + '">تسجيل دفع</button>' : "") +
+                '<button class="btn btn-sm" type="button" data-action="edit-sale" data-id="' + esc(x.id) + '" aria-label="تعديل بيع ' + esc(x.service || "بيع") + '">تعديل</button>' +
+                '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(x.id) + '" aria-label="حذف بيع ' + esc(x.service || "بيع") + '">حذف</button>' +
                 '</div>';
             }).join("") + cappedSales.more;
         })()+
         '<div class="actions">'+
-          '<button class="btn btn-sm btn-primary" type="button" data-action="add-sub" data-id="'+esc(c.id)+'">＋ اشتراك</button>'+
+          '<button class="btn btn-sm btn-primary" type="button" data-action="add-sub" data-id="'+esc(c.id)+'" aria-label="إضافة اشتراك لـ'+esc(c.name)+'">＋ اشتراك</button>'+
           '<button class="btn btn-sm" type="button" data-action="toggle-customer-actions" data-id="'+esc(c.id)+'" aria-expanded="'+(!!openCustomerActions[c.id])+'" aria-label="باقي إجراءات '+esc(c.name)+'">⋯</button>'+
           (openCustomerActions[c.id]
             ? '<button class="btn btn-sm" type="button" data-action="edit-customer" data-id="'+esc(c.id)+'" aria-label="تعديل '+esc(c.name)+'">تعديل</button>'+
@@ -1384,16 +1375,18 @@ function planRowsHtml(){
         (num(pn.price) > 0 ? 'السعر ' + esc(money(num(pn.price)))
           : 'من غير سعر') + '</div></div>' +
         '<button class="btn btn-sm" type="button" data-action="edit-plan" data-id="' +
-        esc(pn.id || "") + '" data-platform="' + esc(pl.id) + '">تعديل</button></div>';
+        esc(pn.id || "") + '" data-platform="' + esc(pl.id) +
+        '" aria-label="تعديل باقة ' + esc(pl.name) + " " +
+        esc(pn.name || "باقة") + '">تعديل</button></div>';
     }).join("") || '<p class="meta">مفيش باقات لسه.</p>';
     return '<div style="margin-bottom:14px">' + head + rows +
       '<div class="entity-head" style="padding:8px 0"><div class="entity-text"></div>' +
       '<button class="btn btn-sm" type="button" data-action="add-plan" data-platform="' +
-      esc(pl.id) + '">＋ باقة</button>' +
+      esc(pl.id) + '" aria-label="إضافة باقة ' + esc(pl.name) + '">＋ باقة</button>' +
       '<button class="btn btn-sm" type="button" data-action="rename-platform" data-id="' +
-      esc(pl.id) + '">تعديل الاسم</button>' +
+      esc(pl.id) + '" aria-label="تعديل اسم ' + esc(pl.name) + '">تعديل الاسم</button>' +
       '<button class="btn btn-sm btn-danger" type="button" data-action="delete-platform" data-id="' +
-      esc(pl.id) + '">حذف المنصة</button></div></div>';
+      esc(pl.id) + '" aria-label="حذف منصة ' + esc(pl.name) + '">حذف المنصة</button></div></div>';
   }).join("");
 }
 /* إعادة تسمية منصة بنفس الاسم الجديد في كل حتة: المنصة
@@ -3558,7 +3551,10 @@ document.addEventListener("submit", function(ev){
   function save(msg, after){
     return saveAndRender(msg).then(function(ok){
       release();
-      if(ok && after) after();
+      /* سياق الحفظ راح أثناء الحفظ (قفل/إغلاق/نافذة جديدة):
+         البيانات اتحفظت ورسالتها ظهرت، بس الانتقال/النموذج
+         اللي بعد الحفظ ما يفرضش نفسه على مكان المستخدم */
+      if(ok && after && !lastSaveContextStale && state) after();
       return ok;
     });
   }
@@ -3827,8 +3823,8 @@ document.addEventListener("submit", function(ev){
     if(id && !findAccount(id)){
       release(); toast("السجل ده مش موجود"); return;
     }
-    var platTyped = String(fd.get("platform")||"").trim();
-    var accName = String(fd.get("name")||"").trim();
+    var platTyped = stripBidiControls(fd.get("platform")).trim();
+    var accName = stripBidiControls(fd.get("name")).trim();
     var accEnd = String(fd.get("end")||"");
     var seatsRaw = String(fd.get("seats")||"").trim();
     /* عدد أماكن صحيح مكتوب كرقم بس: «5-3» و«5/2» و«5e2»
@@ -4028,7 +4024,7 @@ document.addEventListener("submit", function(ev){
        })){
       release(); toast("السجل ده مش موجود"); return;
     }
-    var typedPlatform = String(fd.get("platform")||"").trim();
+    var typedPlatform = stripBidiControls(fd.get("platform")).trim();
     var planPrice = num(fd.get("price"));
     /* المدة من العلامات الأربع بس، واسم الباقة يتولد منها.
        «keep» معناها باقة قديمة بمدة بره الأربع مدد وعلّم على
@@ -4306,7 +4302,7 @@ document.addEventListener("submit", function(ev){
       release(); toast("السجل ده مش موجود"); return;
     }
     var cdata = {
-      name: String(fd.get("name")||"").trim(),
+      name: stripBidiControls(fd.get("name")).trim(),
       phone: String(fd.get("phone")||"").trim()
     };
     /* اسم تطويل/تشكيل/شرطات بس تطبيعه فارغ: ما يتحفظش
@@ -4345,6 +4341,16 @@ document.addEventListener("submit", function(ev){
          محفوظ جوه الاسم وخانة الواتساب فاضية */
       "(?:\\+[2٢۲２][0٠۰０]|[0٠۰０]{2}[2٢۲２][0٠۰０])[ -]?[1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
       "|[0٠۰０][1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
+      /* كود مصر العاري (20100…) والمشترك العاري من غير صفر
+         (100…) جوه الاسم بيتنقلوا لخانتهم زي +20 و01 بالظبط،
+         بس لو بادئة موبايل مصري صالحة فعلاً (010/011/012/015)
+         وحدودهم واضحة: قبلهم مش رقم (شرط البادئة فوق) وبعدهم
+         مش رقم (النظرة السالبة تحت)، فتاريخ أو مبلغ أو رقم
+         طلب شبه الرقم ما يتلقطش إلا لو رقم موبايل صالح */
+      (ccNow === "20"
+        ? "|[2٢۲２][0٠۰０][ -]?[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ -]?[0-9٠-٩۰-۹０-９]){8}" +
+          "|[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ -]?[0-9٠-٩۰-۹０-９]){8}"
+        : "") +
       "|(?:\\+|[0٠۰０]{2})(?:[ -]?[0-9٠-٩۰-۹０-９]){8,15}" +
       (ccNow !== "20" ? "|[0٠۰０](?:[ -]?[0-9٠-٩۰-۹０-９]){7,10}" : "") +
       ")(?![0-9٠-٩۰-۹０-９])", "g");
@@ -4571,6 +4577,7 @@ document.addEventListener("submit", function(ev){
       var c = findCustomer(id);
       if(c){
         var oldName = c.name;
+        var oldPhone = c.phone;
         /* خانة ما اتلمستش في النموذج وقيمتها اتغيرت
            بالمزامنة وهو مفتوح: الجديد يفضل، ما يرجعش
            القديم بصمت فوق تعديل الجهاز التاني */
@@ -4581,18 +4588,25 @@ document.addEventListener("submit", function(ev){
              c[k] !== orig) return;
           c[k] = cdata[k];
         });
+        /* رقم اتغير فعلاً في الحفظ ده: الرقم السابق يفضل
+           مرشح فك داخلي 7 أيام فطلب تجديد مدفوع اتبعت بيه
+           ولسه ما اتعالجش يبان ويتأكد، مش يختفي */
+        if(typeof portalRememberPrevPhone === "function")
+          portalRememberPrevPhone(c, oldPhone, c.phone);
         state.subscriptions.forEach(function(x){
           if(x.customerId === c.id) x.customerName = c.name;
         });
-        var oldNameTaken = state.customers.some(function(x){
-          return x.id !== c.id &&
-            normalizeText(x.name) === normalizeText(oldName);
-        });
+        /* بيع قديم بلا معرّف واسمه معكوس/من غير مسافة يتبع
+           التسمية زي ما saleBelongsToCustomer بيحسبه ديناً
+           عليه، بشرط ما فيش عميل تاني بيطابق اسم البيع */
         (state.sales || []).forEach(function(x){
           if(x.customerId === c.id ||
-             (!x.customerId && !oldNameTaken &&
-              normalizeText(x.customerName || "") ===
-                normalizeText(oldName))){
+             (!x.customerId &&
+              saleNameMatch(x.customerName, oldName) &&
+              !state.customers.some(function(o){
+                return o.id !== c.id &&
+                  saleNameMatch(x.customerName, o.name);
+              }))){
             x.customerName = c.name;
             x.customerId = c.id;
           }
@@ -4649,7 +4663,7 @@ document.addEventListener("submit", function(ev){
       toast("اختار العميل من النتائج تحت");
       return;
     }
-    var subPlatTyped = String(fd.get("platform")||"").trim();
+    var subPlatTyped = stripBidiControls(fd.get("platform")).trim();
     var price = num(fd.get("price"));
     var isPaid = !!fd.get("paid");
     var start = String(fd.get("start")||""), end = String(fd.get("end")||"");
@@ -4993,6 +5007,25 @@ document.addEventListener("submit", function(ev){
               last.price = num(last.price) + priceDelta;
             } else {
               var priceCut = -priceDelta;
+              /* السعر الكلي أكبر من سعر آخر فترة = فيه دين
+                 قديم مرحّل جواه: الخفض لحد الدين ده مسامحة
+                 في القديم، فيتخصم من الفترات الأقدم الأول
+                 وسعر الفترة الحالية ما يتلمسش، وإلا سعر
+                 التجديد الافتراضي الجاي ينزل بلا سبب. اللي
+                 يزيد عن الدين القديم بس يمشي بالعكس زي قبل */
+              var carriedOld = Math.max(0,
+                oldPrice - Math.max(0, num(last.price)));
+              var oldCut = Math.min(priceCut, carriedOld);
+              for(var oi=0; oi<s.history.length && oldCut>0; oi++){
+                if(s.history[oi] === last) continue;
+                if(String(s.history[oi].type || "").trim() === "دفع")
+                  continue;
+                var cutOld = Math.min(
+                  Math.max(0, num(s.history[oi].price)), oldCut);
+                s.history[oi].price =
+                  Math.max(0, num(s.history[oi].price)) - cutOld;
+                oldCut -= cutOld; priceCut -= cutOld;
+              }
               for(var ci=s.history.length-1; ci>=0 && priceCut>0; ci--){
                 if(String(s.history[ci].type || "").trim() === "دفع")
                   continue;
@@ -5304,11 +5337,11 @@ document.addEventListener("submit", function(ev){
     var sPaid = num(fd.get("paid"));
     var sDate = String(fd.get("date") || "");
     if(!validDateStr(sDate)) sDate = todayStr();
-    var sCust = String(fd.get("customerName") || "").trim();
+    var sCust = stripBidiControls(fd.get("customerName")).trim();
     /* اسم منصة مكتوب بصيغة تانية (netflix) يتحفظ بصيغته
        المسجلة، فربح الخدمة ما يتقسمش سطرين في المالية */
     var sService = canonicalPlatformName(
-      String(fd.get("service") || "").trim());
+      stripBidiControls(fd.get("service")).trim());
     if(!sService){ release(); toast("اكتب اسم الخدمة أو الباقة"); return; }
     if(moneyTooBig(fd.get("amount")) || moneyTooBig(fd.get("paid"))){
       release(); toast("المبلغ كبير قوي، راجعه"); return;
@@ -5473,7 +5506,7 @@ document.addEventListener("submit", function(ev){
     var eAmt = num(fd.get("amount"));
     var eDate = String(fd.get("date") || "");
     if(!validDateStr(eDate)) eDate = todayStr();
-    var eTitle = String(fd.get("title") || "").trim();
+    var eTitle = stripBidiControls(fd.get("title")).trim();
     if(!eTitle){ release(); toast("اكتب اسم المصروف"); return; }
     if(moneyTooBig(fd.get("amount"))){
       release(); toast("مبلغ المصروف كبير قوي، راجعه"); return;
@@ -5501,7 +5534,7 @@ document.addEventListener("submit", function(ev){
       return;
     }
     var eData = {
-      title: eTitle, category: String(fd.get("category") || "").trim(),
+      title: eTitle, category: stripBidiControls(fd.get("category")).trim(),
       date: eDate, amount: eAmt, notes: String(fd.get("notes") || "").trim()
     };
     if(id){

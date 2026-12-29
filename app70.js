@@ -87,6 +87,28 @@ function portalRememberPrevPassword(c, prev, next){
       7 * 24 * 3600 * 1000;
   }
 }
+/* طلب تجديد مدفوع اتبعت برقم الواتساب القديم وبعده أحمد
+   غيّر رقم العميل: الرقم السابق يفضل مرشح فك داخلي 7 أيام
+   بس زي الكلمة السابقة، ما يتنشرش وما يفتحش دخول العميل،
+   فالطلب يبان في «التجديدات» ويتأكد أو يترفض بدل ما
+   يختفي لحد مهلة الاحتفاظ ويتمسح */
+function portalRememberPrevPhone(c, prev, next){
+  var oldPhone = normalizePhone(prev);
+  var newPhone = normalizePhone(next);
+  if(c && /^\d{8,15}$/.test(oldPhone) && oldPhone !== newPhone){
+    c.portalPrevPhone = oldPhone;
+    c.portalPrevPhoneUntil =
+      (typeof syncNowMs === "function" ? syncNowMs() : Date.now()) +
+      7 * 24 * 3600 * 1000;
+  }
+}
+function portalPrevPhoneOf(c){
+  var prev = String((c && c.portalPrevPhone) || "");
+  var until = num(c && c.portalPrevPhoneUntil);
+  var now = typeof syncNowMs === "function" ? syncNowMs() : Date.now();
+  return /^\d{8,15}$/.test(prev) && until > now &&
+    until <= now + 8 * 24 * 3600 * 1000 ? prev : "";
+}
 function portalPrevPasswordOf(c){
   var prev = portalNormalizePassword(c && c.portalPrevPassword);
   var until = num(c && c.portalPrevPasswordUntil);
@@ -331,8 +353,12 @@ function portalMergeSubOption(options, x, forPublish){
   });
 }
 function portalSubOptions(x, platById){
+  /* نفس إزالة تكرار المدة بتاعة النشر: باقتان نفس المدة
+     بسعرين (استيراد/مزامنة) التأكيد يقبل سعر باقة العميل
+     نفسه بس اللي شافه منشوراً، ولو باقته مش معروفة وسط
+     المكررين المدة ما تتأكدش أصلاً زي ما ما اتنشرتش */
   return portalMergeSubOption(
-    portalPlatformOptions(portalSubPlatform(x, platById)), x);
+    portalPlatformOptions(portalSubPlatform(x, platById)), x, true);
 }
 /* شروط تجديد حالية لمدة من بيانات أحمد دلوقتي، أو null لو
    المدة مش متاحة: {price:السعر الكامل, cash:النقدي بعد خصم
@@ -932,23 +958,14 @@ function portalDesiredDocs(){
   /* باقي البيع اليدوي لكل عميل مرة واحدة للنشر كله، بنفس
      ربط كارت العميل: معرّف، أو اسم وحيد للبيع القديم */
   var salesBalanceByCustomer = Object.create(null);
-  var saleNameCount = null, saleNameToId = null;
+  var saleIndex = null;
   (state.sales || []).forEach(function(x){
     var rest = portalSaleRemaining(x);
     if(!rest) return;
     var cid = x.customerId;
     if(!cid){
-      if(!saleNameCount){
-        saleNameCount = Object.create(null);
-        saleNameToId = Object.create(null);
-        (state.customers || []).forEach(function(cu){
-          var q = normalizeText(cu.name);
-          saleNameCount[q] = (saleNameCount[q] || 0) + 1;
-          saleNameToId[q] = cu.id;
-        });
-      }
-      var qn = normalizeText(x.customerName || "");
-      cid = saleNameCount[qn] === 1 ? saleNameToId[qn] : "";
+      if(!saleIndex) saleIndex = saleNameIndex(state.customers);
+      cid = saleNameIndexLookup(saleIndex, x.customerName || "");
     }
     if(cid) salesBalanceByCustomer[cid] =
       (salesBalanceByCustomer[cid] || 0) + rest;
@@ -1997,13 +2014,18 @@ function portalRunPool(items, worker){
     if(firstError) throw firstError;
   });
 }
-function portalCandidatesByPhone(customers){
+/* الرقم السابق مرشح فك لطلبات التجديد المدفوعة بس:
+   طلب تغيير كلمة مرور اتبعت بالرقم القديم ما يتطبقش
+   بعد تغيير الرقم، صاحبه يدخل بالجديد ويطلب من جديد */
+function portalCandidatesByPhone(customers, includePrevPhone){
   var byPhone = Object.create(null);
   (customers || []).forEach(function(c){
     if(!portalPasswordValid(c.portalPassword)) return;
     var phone = normalizePhone(c.phone);
-    if(!phone) return;
-    (byPhone[phone] = byPhone[phone] || []).push(c);
+    if(phone) (byPhone[phone] = byPhone[phone] || []).push(c);
+    var prevPhone = includePrevPhone ? portalPrevPhoneOf(c) : "";
+    if(prevPhone && prevPhone !== phone)
+      (byPhone[prevPhone] = byPhone[prevPhone] || []).push(c);
   });
   return byPhone;
 }
@@ -2196,17 +2218,13 @@ function portalProcessPwChanges(password){
      توصله رسالة الرفض. أكتر من مرشح: الصاحب مش معروف
      فما نبعتش لحد غلط */
   function notifyUndecrypted(items){
-    items.forEach(function(item){
-      /* الطلب ده نجح قبل كده ومسح مستنده فشل: ما تبعتش
-         رفض بعد النجاح، المستند هيتمسح في الجولة دي */
-      var already = (processState.pwNoticeLog || []).some(
-        function(n){ return n && n.id === "pw-" + item.id; });
-      if(already) return;
-      var candidates = byPhone[item.phone] || [];
-      if(candidates.length === 1)
-        recordPwNotice(candidates[0], item.id, "pwno", true,
-          item.createdAt || item.rawCreatedAt);
-    });
+    /* طلب ما فكش صاحبه مش معروف يقيناً: مرشحان بنفس الرقم
+       ما نعرفش مين، ومرشح واحد ممكن يكون الباقي بعد حذف
+       صاحب الطلب فالرفض كان بيروح لعميل تاني ويمسح معلّقه.
+       ما نبعتش رفض غير موثّق لحد؛ جهاز العميل نفسه بينضّف
+       المعلّق البائت لما يدخل بباسورد غير اللي طلب منه
+       (pendingPasswordEntry.from في البوابة) */
+    return items;
   }
   /* جولة: نفك كل الطلبات الأول قبل ما نطبق أي تغيير، فطلبين
      اتبعتوا قبل المزامنة واتشفروا بنفس الكلمة الحالية ما
@@ -2636,7 +2654,7 @@ function portalProcessRenewals(password){
      معروضاً لو كان معروضاً ويكمل الجولة الجاية */
   var budget = { left:12 };
   var malformedDeletes = 0;
-  var byPhone = portalCandidatesByPhone(processState.customers);
+  var byPhone = portalCandidatesByPhone(processState.customers, true);
   function deleteRequest(id){
     portalKeepForget("r", id);
     return portalRenewalDelete(password, id)
@@ -2723,6 +2741,20 @@ function portalProcessRenewals(password){
       ? portalNormalizePayNumber(payload.payerPhone)
           .replace(/[^0-9]/g, "").slice(0, 15) : "";
     if(payerPhone.length < 8) payerPhone = "";
+    /* لقطة اسم المنصة للعرض بس: من الاشتراك الحي لو موجود،
+       وإلا من الطلب نفسه (البوابة بتبعته) أو من آخر مرة
+       شفنا الاشتراك حياً في الجلسة دي. حذف الاشتراك بعد
+       الطلب كان بيخلي كارت الرفض وإشعار العميل بلا منصة:
+       «طلب التجديد اترفض — شهر» بدل «— Netflix — شهر» */
+    var platSnap = sub && typeof subPlatformName === "function"
+      ? subPlatformName(sub)
+      : (sub && sub.platformName) ||
+        (typeof payload.platform === "string"
+          ? portalText(payload.platform, 100) : "") ||
+        (portalRenewalCache[id] &&
+         portalRenewalCache[id].platform) || "";
+    if(platSnap && portalRenewalCache[id])
+      portalRenewalCache[id].platform = platSnap;
     /* رقم الاستلام ممكن يبقى عنوان إنستاباي نصي، فحروفه
        و@ والنقطة والشرطة تفضل بدل ما تتمسح ويضيع العنوان */
     var payTo = typeof payload.payTo === "string"
@@ -2740,6 +2772,7 @@ function portalProcessRenewals(password){
       invalid:terms ? "" :
         portalRenewalInvalidReason(cust, sub, terms),
       requestedEnd:typeof payload.end === "string" ? payload.end : "",
+      platform:platSnap,
       payMethod:payMethod, payerPhone:payerPhone, payTo:payTo });
   }
   function handle(doc){
@@ -2789,7 +2822,10 @@ function portalProcessRenewals(password){
       if(cached.payload){
         var owner = (processState.customers || []).filter(function(c){
           return c.id === cached.customerId; })[0];
-        if(!owner || normalizePhone(owner.phone) !== phone)
+        /* صاحب الطلب غيّر رقمه بعد ما الطلب اتفك واتخزن:
+           الرقم السابق المؤقت يخليه يبان ويتأكد عادي */
+        if(!owner || (normalizePhone(owner.phone) !== phone &&
+            portalPrevPhoneOf(owner) !== phone))
           return keepOrDelete(id, createdAt, serverAt);
         return validateEntry(id, phone, key, owner,
           cached.payload, createdAt, serverAt);
@@ -3188,7 +3224,7 @@ function portalRenewalSearchCached(key, fpParts, makeHay){
   return hit.hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
 }
 /* زرار واتساب يفتح محادثة العميل على طول من كارت الطلب */
-function portalRenewalWaHtml(phone){
+function portalRenewalWaHtml(phone, name){
   /* رقم شكله غلط (ناقص/زايد رقم، أو فيه امتداد) ما يفتحش
      محادثة لرقم غلط: الزرار يختفي لحد ما الرقم يتصلح */
   if(typeof customerPhoneSuspicious === "function" &&
@@ -3197,7 +3233,8 @@ function portalRenewalWaHtml(phone){
     ? normalizePhone(phone || "") : "";
   if(!n || n.length < 8 || n.length > 15) return "";
   return '<a class="btn btn-sm btn-wa renewal-wa" href="https://wa.me/' +
-    esc(n) + '" target="_blank" rel="noopener">واتساب</a>';
+    esc(n) + '" target="_blank" rel="noopener" aria-label="واتساب' +
+    (name ? " " + esc(name) : " العميل") + '">واتساب</a>';
 }
 /* خانة اللي طلبوا تجديد وتم تجديدهم: أحدث 10 موافقات،
    والباقي ورا «عرض الكل» عشان الشاشة ما تبطأش. كل واحد
@@ -3330,8 +3367,8 @@ function portalRenewalHistoryHtml(){
       (r.newEnd
         ? portalRenewalRowHtml("الانتهاء الجديد",
             esc(fmtDate(r.newEnd))) : "") +
-      (portalRenewalWaHtml(phone)
-        ? '<div class="actions renewal-actions">' + portalRenewalWaHtml(phone) +
+      (portalRenewalWaHtml(phone, name)
+        ? '<div class="actions renewal-actions">' + portalRenewalWaHtml(phone, name) +
           "</div>" : "") +
       "</div>";
   }).join("");
@@ -3510,7 +3547,7 @@ function portalRenewalsCardHtml(){
           '<button class="btn btn-sm btn-danger" type="button" ' +
             'data-action="renewal-reject" data-id="' + esc(entry.id) +
             '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
-          portalRenewalWaHtml(custPhone) +
+          portalRenewalWaHtml(custPhone, custName) +
         "</div></div>";
     var current = terms.cash;
     /* الحساب الرئيسي باسمه وحالته في الكارت، وتحذيره باين
@@ -3576,7 +3613,7 @@ function portalRenewalsCardHtml(){
         '<button class="btn btn-sm btn-danger" type="button" ' +
           'data-action="renewal-reject" data-id="' + esc(entry.id) +
           '"' + (acting ? " disabled" : "") + ">ما دفعش</button>" +
-        portalRenewalWaHtml(custPhone) +
+        portalRenewalWaHtml(custPhone, custName) +
       "</div></div>";
   });
   rows = rows.join("");
@@ -3993,7 +4030,7 @@ function portalPasswordLineHtml(c){
   }
   return '<span class="meta" style="display:block;margin-top:6px">كلمة المرور: ' +
     '<button type="button" data-action="portal-password-edit" data-id="' +
-    esc(c.id) + '" aria-label="تعديل كلمة المرور" ' +
+    esc(c.id) + '" aria-label="تعديل كلمة مرور ' + esc(c.name) + '" ' +
     'style="background:none;border:none;padding:10px 8px;margin:-6px 0;' +
     'min-height:44px;display:inline-flex;align-items:center;gap:4px;font:inherit;' +
     'color:inherit;cursor:pointer"><strong dir="ltr">' +

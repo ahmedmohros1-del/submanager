@@ -13,6 +13,7 @@ var OLD_DB_NAME = ["sub","manager","-db"].join("");
 
 /* كل كلمات السر باينة على طول بطلب أحمد، من غير علامة عين */
 var vaultRecord = null, dataKey = null, state = null;
+var lastSaveContextStale = false;
 /* عدّاد نسخة البيانات: بيزيد مع كل حفظ (persist) وكل تطبيع
    كامل (فتح/استيراد/تطبيق مزامنة)، وكاش المالية في app5
    بيتبني عليه فأي تغيير بيانات يبطل الكاش فوراً */
@@ -33,8 +34,15 @@ var accSearch = "", custSearch = "", expSearch = "", renewSearch = "";
 /* ---------- أدوات ---------- */
 function $(s, r){ return (r||document).querySelector(s); }
 function $all(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
+/* عوازل/قلب اتجاه ملصوقة في اسم من واتساب ما تعكسش النص
+   اللي بعدها على الشاشة: بتتشال من العرض ومن الإدخال،
+   وعوازل التاريخ \u2066..\u2069 بتفضل زي ما هي */
+function stripBidiControls(s){
+  return String(s==null?"":s)
+    .replace(/[\u202A-\u202E\u206A-\u206F\u061C]/g, "");
+}
 function esc(s){
-  return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+  return stripBidiControls(s).replace(/[&<>"']/g, function(c){
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
   });
 }
@@ -231,9 +239,14 @@ function warnBeforeSave(form, key, msg, pressWord, btnWord){
   var now = Date.now();
   /* دوسة مزدوجة بالغلط ما تعديش التحذير: التأكيد لازم
      ييجي بعد ما التحذير يتلحق يتشاف (600ms على الأقل) */
-  if(Object.prototype.hasOwnProperty.call(seen, key))
-    return now - Math.min(num(seen[key]),
-      num(form.dataset.warnAt) || num(seen[key])) >= 600;
+  if(Object.prototype.hasOwnProperty.call(seen, key)){
+    var elapsed = now - Math.min(num(seen[key]),
+      num(form.dataset.warnAt) || num(seen[key]));
+    /* تأكيد أقدم من 5 دقائق ما يعديش: النافذة اتسابت مفتوحة
+       ورجع بعد فترة، فالتحذير يظهر من جديد قبل الحفظ */
+    if(elapsed <= 300000) return elapsed >= 600;
+    delete seen[key];
+  }
   seen[key] = now;
   form.dataset.warnConfirmed = key;
   form.dataset.warnAt = String(now);
@@ -261,8 +274,11 @@ function warnBeforeSave(form, key, msg, pressWord, btnWord){
    يتلحق يتشاف، فالدوسة المزدوجة ما تتعداش أي تحذير */
 function warnConfirmedReady(form, field, key){
   if(!form || !form.dataset) return true;
-  if(form.dataset[field] === key)
-    return Date.now() - num(form.dataset[field + "At"]) >= 600;
+  if(form.dataset[field] === key){
+    var elapsed = Date.now() - num(form.dataset[field + "At"]);
+    /* نفس حد الـ5 دقائق: تأكيد قديم ما يعديش من غير تحذير جديد */
+    if(elapsed <= 300000) return elapsed >= 600;
+  }
   form.dataset[field] = key;
   form.dataset[field + "At"] = String(Date.now());
   return false;
@@ -1094,7 +1110,18 @@ function saveAndRender(msg){
   var modalAtSave = null;
   try{ var mrSave = $("#modalRoot");
     modalAtSave = mrSave ? mrSave.firstChild : null; }catch(e){}
+  var lockGenAtSave = typeof lockGeneration !== "undefined"
+    ? lockGeneration : 0;
+  lastSaveContextStale = false;
   return persist(snapshotAtSave).then(function(){
+    /* قفل أثناء الحفظ: البيانات اتحفظت، بس لا رسالة نجاح
+       ولا رسم ولا نافذة على شاشة القفل، واللي بعد الحفظ
+       (after) ما يتنفذش في سياق راح */
+    if(!state || (typeof lockGeneration !== "undefined" &&
+       lockGeneration !== lockGenAtSave)){
+      lastSaveContextStale = true;
+      return true;
+    }
     /* حفظ من فوق قائمة البيع اليدوي: القائمة ترجع محدّثة
        بدل ما تضيع ويدوّر عليها من الأول */
     var modalNow = null;
@@ -1102,6 +1129,10 @@ function saveAndRender(msg){
       modalNow = mrNow ? mrNow.firstChild : null; }catch(e){}
     var under = modalStack.length
       ? modalStack[modalStack.length - 1].node : null;
+    /* المستخدم قفل النافذة أو فتح غيرها أو مشي أثناء حفظ
+       بطيء: الحفظ تم، بس after ما يشدّوش من مكانه الجديد
+       ولا يغطي شغله بنموذج قديم */
+    if(modalNow !== modalAtSave) lastSaveContextStale = true;
     if(!modalAtSave || modalNow !== modalAtSave){
       /* نافذة اتفتحت/اتبدلت أثناء الحفظ: تفضل زي ما هي */
       render();
@@ -1229,12 +1260,23 @@ function cappedStamp(v){
   if(n > limit + 24 * 60 * 60 * 1000) return 0;
   return Math.min(n, limit);
 }
+/* شاهد الحذف استثناء: تصفيره يعني «مفيش حذف» فيرجع
+   المحذوف من جهاز قديم. ساعة جهاز متقدمة أكثر من يوم
+   حذفت أوفلاين قبل تصحيح السيرفر: الشاهد يتقص لدلوقتي
+   +5 دقايق ويفضل حذفاً، وأختام السجلات تفضل تتصفر */
+function cappedTombStamp(v){
+  var n = num(v);
+  if(!isFinite(n) || !(n > 0)) return 0;
+  var limit = (typeof syncNowMs === "function"
+    ? syncNowMs() : Date.now()) + 5 * 60 * 1000;
+  return Math.min(n, limit);
+}
 function planDeletedAfter(platform, pn){
   var del = platform && platform.deletedPlans;
   if(!del || typeof del !== "object" || Array.isArray(del)) return false;
   var pu = cappedStamp(pn && pn._pu);
-  return cappedStamp(del[pn && pn.id]) > pu ||
-    cappedStamp(del["dur:" + planDurKey(pn)]) > pu;
+  return cappedTombStamp(del[pn && pn.id]) > pu ||
+    cappedTombStamp(del["dur:" + planDurKey(pn)]) > pu;
 }
 /* أسعار الباقات ما تضيعش أبداً: منصة مكررة بنفس الاسم
    (بذرة جاهزة من نسخة/جهاز تاني بمعرّفات مختلفة) باقاتها
@@ -1337,7 +1379,7 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
         var carryDel = target.deletedPlans;
         if(carryDel && typeof carryDel === "object" &&
            !Array.isArray(carryDel) &&
-           cappedStamp(carryDel[carryId]) > cappedStamp(sp._pu))
+           cappedTombStamp(carryDel[carryId]) > cappedStamp(sp._pu))
           return;
         var copy = { id:carryId, name:sp.name || "باقة",
           durValue:num(sp.durValue) || 1,
@@ -1716,7 +1758,7 @@ function normalizeState(){
        !Array.isArray(p.deletedPlans)){
       var cleanDel = {};
       Object.keys(p.deletedPlans).forEach(function(k){
-        var ts = cappedStamp(p.deletedPlans[k]);
+        var ts = cappedTombStamp(p.deletedPlans[k]);
         if(ts > 0 && k.length <= 500) cleanDel[k] = ts;
       });
       var delKeys = Object.keys(cleanDel);
@@ -1780,6 +1822,16 @@ function normalizeState(){
     }else
       c.portalPrevPassword =
         _portalPwNormForRepair(c.portalPrevPassword);
+    /* رقم سابق مؤقت لفك طلب تجديد اتبعت قبل تغيير الرقم:
+       7 أيام بس، وبعدها أو لو تالف أو هو الرقم الحالي يتمسح */
+    if(!/^\d{8,15}$/.test(String(c.portalPrevPhone || "")) ||
+       String(c.portalPrevPhone) === normalizePhone(c.phone) ||
+       !(num(c.portalPrevPhoneUntil) > Date.now()) ||
+       num(c.portalPrevPhoneUntil) >
+         Date.now() + 8 * 24 * 3600 * 1000){
+      delete c.portalPrevPhone;
+      delete c.portalPrevPhoneUntil;
+    }
     return c;
   });
   delete state.learn; /* بقايا بوت قديمة */
@@ -1813,15 +1865,9 @@ function normalizeState(){
     if(!x.customerId && x.customerName){
       /* فهرس أسماء مرة واحدة بدل لف على كل العملاء وتطبيع
          أسمائهم من جديد لكل اشتراك قديم من غير معرّف */
-      if(!custNameIndex){
-        custNameIndex = Object.create(null);
-        state.customers.forEach(function(c){
-          var q = normalizeText(c.name);
-          if(custNameIndex[q] === undefined) custNameIndex[q] = c.id;
-          else custNameIndex[q] = "";
-        });
-      }
-      var hitId = custNameIndex[normalizeText(x.customerName)];
+      if(!custNameIndex)
+        custNameIndex = saleNameIndex(state.customers);
+      var hitId = saleNameIndexLookup(custNameIndex, x.customerName);
       if(hitId) x.customerId = hitId;
     }
     if(x.customerId && x.customerName){
@@ -2306,6 +2352,7 @@ function normalizeState(){
       }
     }
     ["tomb", "baseU", "pendingU"].forEach(function(mapName){
+      var capFn = mapName === "tomb" ? cappedTombStamp : cappedStamp;
       var byColl = syncMeta[mapName];
       if(!byColl || typeof byColl !== "object" ||
          Array.isArray(byColl)) return;
@@ -2314,7 +2361,7 @@ function normalizeState(){
         if(!inner || typeof inner !== "object" ||
            Array.isArray(inner)) return;
         Object.keys(inner).forEach(function(id){
-          inner[id] = cappedStamp(inner[id]);
+          inner[id] = capFn(inner[id]);
         });
       });
     });
@@ -2370,6 +2417,40 @@ function saleNameMatch(name, custName){
   if(a.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return true;
   var ka = a.split(" ").sort().join(""), kb = b.split(" ").sort().join("");
   return ka === kb;
+}
+/* فهرس أسماء بمفتاحي saleNameMatch (من غير مسافات، وكلمات
+   مفرزة ملزوقة): أي مسار بيجمع بيعاً قديماً بلا معرّف على
+   عميله بالفهرس ده يطابق saleBelongsToCustomer بالظبط،
+   بدل مطابقة الاسم المطبّع الحرفي اللي كانت بتضيّع البيع
+   المعكوس/من غير مسافة من الكارت والنشر والتذكيرات.
+   مفتاح لعميلين أو مفتاحا البيع لعميلين مختلفين = ما
+   بنخمّنش صاحب البيع */
+function saleNameKeys(name){
+  var a = normalizeText(name || "");
+  if(!a) return [];
+  var k1 = a.replace(/\s+/g, "");
+  var k2 = a.split(" ").sort().join("");
+  return k1 === k2 ? [k1] : [k1, k2];
+}
+function saleNameIndex(customers){
+  var map = Object.create(null);
+  (customers || []).forEach(function(c){
+    saleNameKeys(c && c.name).forEach(function(k){
+      if(!(k in map)) map[k] = c.id;
+      else if(map[k] !== c.id) map[k] = "";
+    });
+  });
+  return map;
+}
+function saleNameIndexLookup(index, name){
+  var keys = saleNameKeys(name), found = "";
+  for(var i = 0; i < keys.length; i++){
+    if(!(keys[i] in index)) continue;
+    if(!index[keys[i]]) return "";
+    if(found && found !== index[keys[i]]) return "";
+    found = index[keys[i]];
+  }
+  return found;
 }
 function saleCustomerIdFor(name){
   if(!normalizeText(name || "")) return "";
@@ -2616,7 +2697,7 @@ function accountSeatPeak(accountId, excludeSubId, from, to){
 var _canonNameCache = (typeof Map === "function") ? new Map() : null;
 var _canonCtxCache = null;
 function canonicalPlatformName(name){
-  var typed = String(name||"").trim();
+  var typed = stripBidiControls(name).trim();
   if(!typed || !state) return typed;
   var q = normalizeText(typed);
   /* المالية بتنادي هنا لكل خدمة مختلفة، وكل نداء كان بيبني
@@ -2758,6 +2839,27 @@ function ensurePlatform(name){
     icon:st ? st.icon : "", color:st ? st.color : "#0e7a5f",
     notes:"", active:true, plans:[] });
   state.platforms.push(p);
+  /* منصة اتحذفت ورجعت بنفس الاسم: اشتراكاتها المنتهية/
+     الملغية لسه شايلة المعرّف القديم، فمن غير إعادة ربط
+     العميل يفقد خيارات التجديد بصمت رغم إن المنصة رجعت
+     مسعّرة. اليتيم اللي اسمه مطابق يتربط بالجديدة، وباقته
+     باقة نفس المدة لو موجودة وإلا تتفضى */
+  (state.subscriptions || []).forEach(function(x){
+    if(!x || !x.platformName ||
+       !samePlatformName(x.platformName, name)) return;
+    var alive = state.platforms.some(function(q){
+      return q !== p && q.id === x.platformId;
+    });
+    if(alive) return;
+    x.platformId = p.id; x.platformName = p.name;
+    var match = (p.plans || []).filter(function(pn){
+      return pn && String(pn.durUnit || "months") ===
+          String(x.durUnit || "months") &&
+        num(pn.durValue) === num(x.durValue);
+    })[0];
+    x.planId = match ? match.id : "";
+    if(match) x.planName = match.name || x.planName;
+  });
   return p;
 }
 function ensurePlan(platform){
@@ -3893,7 +3995,20 @@ function normalizePhone(raw){
        بيتنشر وبيتبعت واتساب برقم غلط والعميل ما يلاقيش نفسه */
     var known = ["20","966","971","965","974","973","968","962","961",
       "964","963","970","967","218","213","216","212","249","222",
-      "252","253","269"], intl = false;
+      "252","253","269",
+      /* أكواد غير عربية قصيرة (سنغافورة 65، آيسلندا 354،
+         دنمارك 45…): نفس قائمة customerPhoneSuspicious،
+         من غير 1 و7 لأن مجموعهما فوق 10 أرقام و1 كانت
+         هتبلع الرقم المصري المحلي 10 أرقام من غير صفر.
+         من غيرها الرقم الدولي القصير بلا + كان بيتلزق قبله
+         كود مصر في واتساب والنشر فيروح لرقم غلط */
+      "233","234","254","255","351","352","353","354","356","358",
+      "359","370","371","372","374","375","380","381","382","385",
+      "386","387","389","420","421","593","880","886","977","992",
+      "993","994","995","996","998","27","30","31","32","33","34",
+      "36","39","40","41","43","44","45","46","47","48","49","51",
+      "52","54","55","56","57","61","62","63","64","65","66","81",
+      "82","84","86","90","91","92","94","98"], intl = false;
     for(var i = 0; i < known.length; i++){
       var rest = digits.slice(known[i].length);
       if(digits.indexOf(known[i]) === 0 && rest.length >= 7 &&
@@ -3941,10 +4056,31 @@ function waRenewLink(customer, sub){
     var waOpts = waPlat &&
       typeof portalPlatformOptions === "function"
       ? portalPlatformOptions(waPlat) : [];
-    var waOpt = waOpts.filter(function(o){
-      return o.m === waMonths; })[0];
-    if(!waOpt) return "";
-    periodPrice = waOpt.p;
+    var waSame = waOpts.filter(function(o){
+      return o.m === waMonths; });
+    if(!waSame.length) return "";
+    /* باقتان نفس المدة بسعرين: سعر باقة اشتراكه نفسه زي
+       المنشور له في My Subscriptions، مش الأرخص. باقته
+       مش معروفة وسط المكررين = مفيش وعد بسعر والزرار
+       يختفي لحد ما أحمد يصلح الباقات المكررة */
+    var waPrices = [];
+    waSame.forEach(function(o){
+      if(waPrices.indexOf(o.p) < 0) waPrices.push(o.p); });
+    if(waPrices.length === 1){
+      periodPrice = waSame[0].p;
+    } else {
+      var waOwn = sub.planId && waPlat
+        ? (waPlat.plans || []).filter(function(pn){
+            return pn && pn.id === sub.planId &&
+              !(typeof portalDurIsDays === "function" &&
+                portalDurIsDays(pn.durUnit)) &&
+              num(pn.durValue) === waMonths &&
+              typeof portalValidPrice === "function" &&
+              portalValidPrice(pn.price);
+          })[0] : null;
+      if(!waOwn) return "";
+      periodPrice = portalValidPrice(waOwn.price);
+    }
   } else if(!(periodPrice > 0)) return "";
   var owed = Math.max(0, num(sub.price) - num(sub.paid));
   if(owed <= 0.005) owed = 0;
@@ -4212,6 +4348,9 @@ function normalizeText(s){
        .replace(/þ/g, "th");
   /* الشرطة والشرطة التحتية فاصل كلمات: Watch-It هي Watch It،
      وإلا اتعملت منصة تانية بنفس الاسم */
+  /* مسافة حوالين + أو / أو & ما تعملش منصة تانية:
+     «Disney +» هي «Disney+» و«A / B» هي «A/B» */
+  s = s.replace(/\s*([+\/&])\s*/g, "$1");
   s = s.replace(/[؟?.,،؛;:!()\[\]{}"'«»\-_–—]/g, " ");
   return s.replace(/\s+/g, " ").trim();
 }

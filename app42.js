@@ -83,7 +83,11 @@
       /* اشتراك لسه هيبدأ مش «بيخلص قريب» حتى لو مدته قصيرة */
       var startDiff = s.start ? diffFromToday(s.start) : NaN;
       var d = diffFromToday(s.end);
-      if(isFinite(startDiff) && startDiff > 0) return;
+      /* بداية مستقبلية تستبعد بس لو النهاية بعدها فعلاً:
+         نهاية قبل بداية (استيراد/مزامنة) المنتهي يبان في
+         التذكيرات زي الشارة وتنبيه العميل، مش يختفي */
+      if(isFinite(startDiff) && startDiff > 0 &&
+         isFinite(d) && startDiff <= d) return;
       if(!isFinite(d) || d > 5) return;
       var c = custById[s.customerId] || null;
       /* نفس subPlatformName بس من الفهرس بدل بحث خطي لكل اشتراك */
@@ -120,15 +124,8 @@
     }
     /* بيع قديم من غير معرّف: الاسم يربطه بعميله بس لو الاسم
        وحيد، زي saleBelongsToCustomer، والمكرر ما بنخمّنش صاحبه */
-    var custByUniqueName = Object.create(null);
-    (state.customers || []).forEach(function(c, ci){
-      var q = typeof normalizeText === "function"
-        ? normalizeText(c.name || "")
-        : String(c.name || "").trim().toLowerCase();
-      if(!q) return;
-      custByUniqueName[q] = custByUniqueName[q] === undefined
-        ? { c: c, i: ci } : null;
-    });
+    var custSaleIndex = typeof saleNameIndex === "function"
+      ? saleNameIndex(state.customers) : null;
     (state.sales || []).forEach(function(x, xi){
       /* بيع ملغي: الباقي مش دين، فمفيش تذكير فلوس قديمة عليه */
       if(String(x.status || "") === "cancelled") return;
@@ -146,13 +143,11 @@
         if(x.customerName)
           addDebt("id:" + x.customerId, x.customerName, r);
       }else if(x.customerName){
-        var q = typeof normalizeText === "function"
-          ? normalizeText(x.customerName)
-          : String(x.customerName).trim().toLowerCase();
-        var unique = q ? custByUniqueName[q] : null;
-        if(unique)
-          addDebt(unique.c.id ? "id:" + unique.c.id
-            : "cust:" + unique.i, unique.c.name, r);
+        var hitId = custSaleIndex
+          ? saleNameIndexLookup(custSaleIndex, x.customerName) : "";
+        var hitCust = hitId ? custById[hitId] : null;
+        if(hitCust)
+          addDebt("id:" + hitCust.id, hitCust.name, r);
         else addDebt("sale:" + (x.id || ("#" + xi)),
           x.customerName, r);
       }

@@ -39,7 +39,9 @@
               '<button class="btn btn-sm btn-primary" type="button" ' +
                 'style="margin-top:8px;width:100%" ' +
                 'data-action="renew-sub" data-id="' +
-                esc(x.subId) + '">تجديد</button></div>';
+                esc(x.subId) + '" aria-label="تجديد اشتراك ' +
+                esc(x.custName || "عميل") + " — " +
+                esc(x.plat || "منصة") + '">تجديد</button></div>';
           }).join("") +
           (total > shown.length
             ? '<button class="btn btn-block" type="button" ' +

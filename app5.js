@@ -538,8 +538,8 @@ function financeSaleRow(r){
       ' • <span style="color:var(--red);font-weight:700">الباقي ' + esc(money(owed)) + "</span></div>" : "") +
     (r.notes ? '<div class="meta">📝 ' + esc(r.notes) + "</div>" : "") +
     (manual ? '<div class="actions">' +
-      (owed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(r.id) + '">تسجيل دفع</button>' : "") +
-      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(r.id) + '">حذف</button>' +
+      (owed > 0 ? '<button class="btn btn-sm btn-primary" type="button" data-action="pay-sale" data-id="' + esc(r.id) + '" aria-label="تسجيل دفع بيع ' + esc(r.service || "بيع") + (r.customer ? " — " + esc(r.customer) : "") + '">تسجيل دفع</button>' : "") +
+      '<button class="btn btn-sm btn-danger" type="button" data-action="delete-sale" data-id="' + esc(r.id) + '" aria-label="حذف بيع ' + esc(r.service || "بيع") + (r.customer ? " — " + esc(r.customer) : "") + '">حذف</button>' +
       "</div>" : "") +
   "</div>";
 }
@@ -548,8 +548,8 @@ function financeSaleRow(r){
    عشان البيع اللي مش مربوط بعميل يفضل يوصل له تعديل ودفع وحذف */
 function manualSalesModal(){
   var rows = (state.sales || []).slice().sort(function(a, b){
-    return String(a.date || "") < String(b.date || "") ? 1 :
-      (String(a.date || "") > String(b.date || "") ? -1 : 0);
+    var ad = validDateStr(a.date), bd = validDateStr(b.date);
+    return ad < bd ? 1 : (ad > bd ? -1 : 0);
   }).map(function(s){
     var cancelledSale = String(s.status || "") === "cancelled";
     return { kind:"manual", id:s.id, date:s.date || "",
@@ -574,8 +574,8 @@ function financeExpenseRow(e){
     "</div>" +
     '<div class="b" style="overflow-wrap:anywhere;min-width:0;text-align:end">' + esc(money(expenseAmount(e))) + "</div></div>" +
     (e.notes ? '<div class="meta">📝 ' + esc(e.notes) + "</div>" : "") +
-    '<div class="actions"><button class="btn btn-sm" type="button" data-action="edit-expense" data-id="' + esc(e.id) + '">تعديل</button>' +
-    '<button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '">حذف</button></div>' +
+    '<div class="actions"><button class="btn btn-sm" type="button" data-action="edit-expense" data-id="' + esc(e.id) + '" aria-label="تعديل مصروف ' + esc(e.title || e.name || "مصروف") + '">تعديل</button>' +
+    '<button class="btn btn-sm btn-danger" type="button" data-action="delete-expense" data-id="' + esc(e.id) + '" aria-label="حذف مصروف ' + esc(e.title || e.name || "مصروف") + '">حذف</button></div>' +
   "</div>";
 }
 /* آخر حساب مالية اتعرض: بحث المصروفات بيحدّث قائمة المصروفات
@@ -595,8 +595,8 @@ function expenseSearchRows(){
      _expSearchIndex.fp === fp)
     return _expSearchIndex.rows;
   var rows = (state.expenses || []).slice().sort(function(a, b){
-    return String(a.date || "") < String(b.date || "") ? 1 :
-      (String(a.date || "") > String(b.date || "") ? -1 : 0);
+    var ad = validDateStr(a.date), bd = validDateStr(b.date);
+    return ad < bd ? 1 : (ad > bd ? -1 : 0);
   }).map(function(x){
     var text = (x.title || x.name || "") + " " + (x.category || "") +
       " " + (x.notes || "");

@@ -29,7 +29,10 @@
       try{
         if(r && r.kind === "manual" && r.id){
           var btn = '<button class="btn btn-sm" type="button" data-action="edit-sale" data-id="' +
-            esc(r.id) + '">تعديل</button>';
+            esc(r.id) + '" aria-label="تعديل بيع ' +
+            esc(r.service || "بيع") +
+            (r.customer ? " — " + esc(r.customer) : "") +
+            '">تعديل</button>';
           var marker = '<div class="actions">';
           var at = html.indexOf(marker);
           if(at >= 0) html = html.slice(0, at + marker.length) + btn + html.slice(at + marker.length);
@@ -47,10 +50,11 @@
     var plansNew = function(){
       var html = plansOrig.apply(this, arguments);
       try{
-        html = html.replace(/(<button class="btn btn-sm" type="button" data-action="edit-plan" data-id="([^"]*)" data-platform="([^"]*)">تعديل<\/button>)/g,
-          function(all, whole, planId, platId){
+        html = html.replace(/(<button class="btn btn-sm" type="button" data-action="edit-plan" data-id="([^"]*)" data-platform="([^"]*)" aria-label="تعديل باقة ([^"]*)">تعديل<\/button>)/g,
+          function(all, whole, planId, platId, planLabel){
             return whole + '<button class="btn btn-sm btn-danger" type="button" data-action="delete-plan" data-id="' +
-              planId + '" data-platform="' + platId + '">حذف</button>';
+              planId + '" data-platform="' + platId +
+              '" aria-label="حذف باقة ' + planLabel + '">حذف</button>';
           });
       }catch(e){}
       return html;
@@ -383,9 +387,9 @@
     if(!sale){ closeModal(); toast("البيع ده مش موجود"); return; }
     var fd = new FormData(form);
     var service = (typeof canonicalPlatformName === "function")
-      ? canonicalPlatformName(String(fd.get("service") || "").trim())
-      : String(fd.get("service") || "").trim();
-    var cust = String(fd.get("customerName") || "").trim();
+      ? canonicalPlatformName(stripBidiControls(fd.get("service")).trim())
+      : stripBidiControls(fd.get("service")).trim();
+    var cust = stripBidiControls(fd.get("customerName")).trim();
     var amount = num(fd.get("amount"));
     var paid = num(fd.get("paid"));
     var date = String(fd.get("date") || "").trim();
