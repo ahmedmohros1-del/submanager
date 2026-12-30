@@ -213,7 +213,7 @@ function syncEnsureMeta(){
      يختم أحدث ويغطي تعديل عملة/دفع من جهاز تاني. القيم
      نفسها عند صاحبها في app70، والفاضية قصداً تفضل فاضية */
   if(typeof portalPayDefaults !== "undefined")
-    ["payName", "payInstapay", "payWallet"].forEach(function(k){
+    ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
       if(typeof s[k] !== "string") s[k] = portalPayDefaults[k];
     });
   if(!state._sync || typeof state._sync !== "object" || Array.isArray(state._sync))
@@ -385,7 +385,7 @@ function syncSettingsPart(){
      جهاز يعدّلها توصل لباقي الفريق وتنشر للعملاء. الخانة
      الناقصة من جهاز قديم ما بتتبعتش فاضية، والفاضية قصداً
      (أحمد مسحها) بتتبعت زي ما هي */
-  ["payName", "payInstapay", "payWallet"].forEach(function(k){
+  ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
     if(typeof s[k] === "string") part[k] = s[k];
   });
   return part;
@@ -474,11 +474,11 @@ function syncInitStampBaseline(m, snapshotOnly){
        !m.pendingSettingsHash){
       var onlyPayDefaults = false;
       if(typeof portalPayDefaults !== "undefined" &&
-         ["payName", "payInstapay", "payWallet"].every(function(k){
+         ["payName", "payInstapay", "payWallet", "forgotContact"].every(function(k){
            return part[k] === portalPayDefaults[k];
          })){
         var legacySettings = syncClone(part);
-        ["payName", "payInstapay", "payWallet"].forEach(function(k){
+        ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
           delete legacySettings[k];
         });
         onlyPayDefaults =
@@ -717,11 +717,11 @@ function syncBuildPayload(stamp){
     if(m.baseSettings && m.baseSettings !== setHash &&
        !m.pendingSettingsHash &&
        typeof portalPayDefaults !== "undefined" &&
-       ["payName", "payInstapay", "payWallet"].every(function(k){
+       ["payName", "payInstapay", "payWallet", "forgotContact"].every(function(k){
          return payload.settings[k] === portalPayDefaults[k];
        })){
       var legacySettings = syncClone(payload.settings);
-      ["payName", "payInstapay", "payWallet"].forEach(function(k){
+      ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
         delete legacySettings[k];
       });
       if(syncStableHash(legacySettings) === m.baseSettings)
@@ -2009,7 +2009,8 @@ function syncMergePayloads(a, b){
     if(k === "portalEnabled")
       return typeof settings[k] === "boolean";
     if(k === "payName" || k === "payInstapay" ||
-       k === "payWallet") return typeof settings[k] === "string";
+       k === "payWallet" || k === "forgotContact")
+      return typeof settings[k] === "string";
     return settings[k] !== undefined;
   }
   function settingsEff(hasFu, fu, wholeU, k){
@@ -2092,7 +2093,7 @@ function syncApplyPayload(payload, updateTime, guard){
     state.settings.portalEnabled = appliedSettings.portalEnabled;
   if(appliedSettings.portalUrl)
     state.settings.portalUrl = appliedSettings.portalUrl;
-  ["payName", "payInstapay", "payWallet"].forEach(function(k){
+  ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
     if(typeof appliedSettings[k] === "string")
       state.settings[k] = appliedSettings[k];
   });

@@ -2265,6 +2265,17 @@ function normalizeState(){
     if(typeof st[k] !== "string") delete st[k];
     else if(st[k].length > 64) st[k] = "";
   });
+  /* رقم/لينك نسيت كلمة المرور: نوع غلط يتمسح، والأطول
+     من 500 يتفرّغ بدل ما يتقص لينك غلط */
+  if(st.forgotContact != null){
+    if(typeof st.forgotContact === "number" &&
+       isFinite(st.forgotContact))
+      st.forgotContact = String(st.forgotContact);
+    if(typeof st.forgotContact !== "string")
+      delete st.forgotContact;
+    else if(st.forgotContact.length > 500)
+      st.forgotContact = "";
+  }
   /* حقول غريبة ضخمة من استيراد/مزامنة في الإعدادات أو أي
      سجل: النص الطويل يتقص بسقف سخي والكائن/المصفوفة
      الضخمة تتشال، فما تتخزنش وتتزامن للأبد. الحقول

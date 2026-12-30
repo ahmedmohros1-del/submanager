@@ -700,6 +700,36 @@ function renewPopstate(){
 }
 /* طرق الدفع المنشورة: من غيرها (نشر قديم) مفيش تجديد خالص،
    لا طرق دفع تتعرض ولا طلب يتبعت */
+/* رقم أو لينك «نسيت كلمة المرور» اللي أحمد حاطه بنفسه:
+   لينك http/https بس (أو نطاق يبقى https) أو رقم،
+   وأي مخطط تاني (javascript: وغيره) يترفض هنا كمان
+   حتى لو وصل من نشر غلط */
+function normalizeForgotContact(raw){
+  var text = textValue(raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n\t]/g, "");
+  if(!text || text.length > 500) return "";
+  if(/^https?:\/\//i.test(text)){
+    var host = text.replace(/^https?:\/\//i, "")
+      .split(/[\/?#]/)[0];
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(host)
+      ? text : "";
+  }
+  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(text) &&
+     !/^[0-9.]+$/.test(text))
+    return "https://" + text;
+  var num = text.replace(/[٠-٩]/g, function(c){
+      return String(c.charCodeAt(0) - 0x0660); })
+    .replace(/[۰-۹]/g, function(c){
+      return String(c.charCodeAt(0) - 0x06F0); })
+    .replace(/[０-９]/g, function(c){
+      return String(c.charCodeAt(0) - 0xFF10); });
+  if(/^[0-9+()][0-9\s\-().\/]*$/.test(num))
+    num = num.replace(/[\s\-().\/]/g, "");
+  return (/^01\d{9}$/.test(num) ||
+    /^\+[1-9]\d{7,14}$/.test(num) ||
+    /^00[1-9]\d{7,13}$/.test(num) ||
+    /^[1-9]\d{9,14}$/.test(num)) ? num : "";
+}
 function payInfo(data){
   var pay = data && typeof data === "object" ? data.pay : null;
   if(!pay || typeof pay !== "object" || Array.isArray(pay)) return null;
@@ -725,8 +755,10 @@ function payInfo(data){
   var info = { name:textValue(pay.name)
       .replace(/[\u202A-\u202E\u2066-\u2069\u206A-\u206F\u061C\r\n]/g, "").trim(),
     instapay:cleanPay(pay.instapay),
-    wallet:cleanPay(pay.wallet) };
-  if(!info.instapay && !info.wallet) return null;
+    wallet:cleanPay(pay.wallet),
+    contact:normalizeForgotContact(pay.contact) };
+  if(!info.instapay && !info.wallet && !info.contact)
+    return null;
   return info;
 }
 function renewSid(sub){
@@ -777,8 +809,10 @@ function renewOptions(sub){
   return [];
 }
 function canRenew(sub, data){
+  var pay = payInfo(data);
   return !!(sub && sub.status !== "cancelled" &&
-    renewSid(sub) != null && payInfo(data));
+    renewSid(sub) != null && pay &&
+    (pay.instapay || pay.wallet));
 }
 function monthsLabel(m){
   if(m === 1) return "شهر";
@@ -3368,7 +3402,8 @@ function saveAdminContact(data){
       return;
     }
     var contactText = JSON.stringify(
-      { wallet:pay.wallet, instapay:pay.instapay });
+      { wallet:pay.wallet, instapay:pay.instapay,
+        contact:pay.contact || "" });
     if(contactText === lastAdminContactText) return;
     localStorage.setItem(CONTACT_KEY, contactText);
     lastAdminContactText = contactText;
@@ -3439,9 +3474,10 @@ function adminContactRaw(){
       localStorage.getItem(CONTACT_KEY) || "null");
     if(parsed && typeof parsed === "object")
       return { wallet:textValue(parsed.wallet).trim(),
-        instapay:textValue(parsed.instapay).trim() };
+        instapay:textValue(parsed.instapay).trim(),
+        contact:normalizeForgotContact(parsed.contact) };
   }catch(e){}
-  return { wallet:"", instapay:"" };
+  return { wallet:"", instapay:"", contact:"" };
 }
 function adminWhatsAppNumber(){
   try{
@@ -3455,7 +3491,12 @@ function adminWhatsAppNumber(){
   return "";
 }
 function forgotPasswordUrl(){
-  var num = adminWhatsAppNumber();
+  /* اللي أحمد حاطه بنفسه الأول: لينك يتفتح زي ما هو،
+     ورقم يروح واتساب. الفاضي يرجع لرقم المحفظة زي قبل */
+  var own = adminContactRaw().contact;
+  if(/^https?:\/\//i.test(own)) return own;
+  var num = (own && intlPhoneValue(own)) ||
+    adminWhatsAppNumber();
   if(!num) return "";
   /* الرقم في نص الرسالة بس لو شكله رقم نضيف: امتداد أو
      حروف كانت أرقامها بتتلزق في الرقم المكتوب للإدارة */

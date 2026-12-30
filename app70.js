@@ -151,12 +151,38 @@ function portalNormalizePayNumber(raw){
    وتتنشر في مستند كل عميل. الخانة الناقصة/التالفة ترجع
    للابتدائية، والفاضية قصداً (أحمد مسحها) تفضل فاضية */
 var portalPayDefaults = { payName:"مكرم",
-  payInstapay:"01220765169", payWallet:"01124263297" };
+  payInstapay:"01220765169", payWallet:"01124263297",
+  forgotContact:"" };
+/* رقم أو لينك «نسيت كلمة المرور» اللي أحمد بيحطه بنفسه:
+   لينك http/https (أو نطاق زي facebook.com/… يبقى https)
+   أو رقم موبايل/واتساب. أي حاجة تانية (javascript: وغيره)
+   ترجع فاضية فما تتنشرش ولا تتفتح عند العميل */
+function portalNormalizeForgotContact(raw){
+  var text = String(raw == null ? "" : raw).trim()
+    .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n\t]/g, "");
+  if(!text || text.length > 500) return "";
+  if(/^https?:\/\//i.test(text)){
+    var host = text.replace(/^https?:\/\//i, "")
+      .split(/[\/?#]/)[0];
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(host)
+      ? text : "";
+  }
+  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(text) &&
+     !/^[0-9.]+$/.test(text))
+    return "https://" + text;
+  var num = portalNormalizePayNumber(text);
+  return (/^01\d{9}$/.test(num) ||
+    /^\+[1-9]\d{7,14}$/.test(num) ||
+    /^00[1-9]\d{7,13}$/.test(num) ||
+    /^[1-9]\d{9,14}$/.test(num)) ? num : "";
+}
 function portalPaySettings(){
-  if(!state) return { name:"", instapay:"", wallet:"" };
+  if(!state) return { name:"", instapay:"", wallet:"",
+    contact:"" };
   if(!state.settings || typeof state.settings !== "object" ||
      Array.isArray(state.settings)) state.settings = {};
-  ["payName", "payInstapay", "payWallet"].forEach(function(k){
+  ["payName", "payInstapay", "payWallet",
+   "forgotContact"].forEach(function(k){
     if(typeof state.settings[k] !== "string")
       state.settings[k] = portalPayDefaults[k];
   });
@@ -173,7 +199,9 @@ function portalPaySettings(){
   return { name:portalText(String(state.settings.payName)
       .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n]/g, ""), 100),
     instapay:payNumber(state.settings.payInstapay),
-    wallet:payNumber(state.settings.payWallet) };
+    wallet:payNumber(state.settings.payWallet),
+    contact:portalNormalizeForgotContact(
+      state.settings.forgotContact) };
 }
 /* مدة الاشتراك بالشهور لو مدته شهرية أصلاً، وصفر لو بالأيام:
    طلب التجديد بالشهور بس، فالمدة اليومية ما تتقربش لشهور،
@@ -3913,7 +3941,7 @@ function portalRejectRenewal(id){
 }
 /* حفظ طرق الدفع من الإعدادات: تتزامن مع الفريق وتتنشر في
    مستند كل عميل على طول، فأي تعديل يوصل للعملاء */
-function portalSavePaySettings(name, instapay, wallet){
+function portalSavePaySettings(name, instapay, wallet, contact){
   if(!state) return Promise.resolve(false);
   portalPaySettings();
   state.settings.payName = portalText(
@@ -3925,6 +3953,8 @@ function portalSavePaySettings(name, instapay, wallet){
   var waN = portalNormalizePayNumber(wallet);
   state.settings.payInstapay = ipN.length <= 64 ? ipN : "";
   state.settings.payWallet = waN.length <= 64 ? waN : "";
+  state.settings.forgotContact =
+    portalNormalizeForgotContact(contact);
   portalS.lastFingerprint = "";
   portalS.lastCheckAt = 0;
   return saveAndRender("اتحفظت طرق الدفع ✅").then(function(ok){
@@ -4077,6 +4107,12 @@ function portalCardHtml(){
       '<div class="field"><label for="payWalletInput">المحفظة</label>' +
       '<input id="payWalletInput" type="tel" dir="ltr" autocomplete="tel" ' +
         'maxlength="128" value="' + esc(pay.wallet) + '"></div>' +
+      '<div class="field"><label for="forgotContactInput">' +
+        'رقم أو لينك نسيت كلمة المرور</label>' +
+      '<input id="forgotContactInput" type="text" dir="ltr" ' +
+        'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
+        'maxlength="500" placeholder="01… أو facebook.com/…" value="' +
+        esc(pay.contact) + '"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>' +
     "</form>");
 }
@@ -4214,6 +4250,7 @@ document.addEventListener("submit", function(ev){
   var name = document.getElementById("payNameInput");
   var instapay = document.getElementById("payInstapayInput");
   var wallet = document.getElementById("payWalletInput");
+  var contact = document.getElementById("forgotContactInput");
   /* رقم دفع ناقص/غلط بيتنشر للعملاء زي ما هو والعميل
      يحوّل عليه، ومسح الرقمين بيوقف تجديد الكل بصمت:
      أول ضغطة تحذّر والتانية تحفظ بنفس القيم */
@@ -4244,16 +4281,22 @@ document.addEventListener("submit", function(ev){
      !/^[^\s@]+@[^\s@]+$/.test(instaN))
     payWarn.push("إنستاباي «" + instaN +
       "» شكله مش رقم ولا عنوان مظبوط");
+  var contactRaw = contact ? contact.value.trim() : "";
+  if(contactRaw &&
+     !portalNormalizeForgotContact(contactRaw))
+    payWarn.push("رقم أو لينك نسيت كلمة المرور مش مظبوط، " +
+      "هيتفرّغ والعميل هيروح لرقم المحفظة");
   if(payWarn.length && typeof warnBeforeSave === "function" &&
      !warnBeforeSave(form,
-       "pay-settings|" + (name ? name.value : "") + "|" + instaN + "|" + walletN,
+       "pay-settings|" + (name ? name.value : "") + "|" + instaN + "|" + walletN + "|" + contactRaw,
        payWarn.join("، "), "حفظ", "احفظ")){
     payRelease(); return;
   }
   var payP;
   try{
     payP = portalSavePaySettings(name ? name.value : "",
-      instapay ? instapay.value : "", wallet ? wallet.value : "");
+      instapay ? instapay.value : "", wallet ? wallet.value : "",
+      contactRaw);
   }catch(e){ payRelease(); throw e; }
   if(payP && payP.then) payP.then(payRelease, payRelease);
   else payRelease();
