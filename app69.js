@@ -390,6 +390,29 @@ function syncSettingsPart(){
   });
   return part;
 }
+/* ترحيل إعدادات: الفرق الوحيد عن بصمة الأساس هو مفاتيح دفع
+   ظهرت بقيمها الابتدائية (مفتاح جديد في نسخة أحدث، زي
+   forgotContact الفاضية، والأساس أصلاً فيه باقي مفاتيح
+   الدفع من نسخة أقدم). بنجرّب حذف أي مجموعة من مفاتيح
+   الدفع اللي قيمتها ابتدائية: لو بصمة الباقي هي الأساس،
+   ده ظهور ابتدائي مش تعديل، فما يتختمش أحدث ويمسح قيمة
+   حقيقية اتحطت على جهاز تاني */
+function syncOnlyPayDefaults(part, baseHash){
+  if(typeof portalPayDefaults === "undefined" || !baseHash)
+    return false;
+  var keys = ["payName", "payInstapay", "payWallet",
+    "forgotContact"].filter(function(k){
+      return part[k] === portalPayDefaults[k];
+    });
+  for(var mask = 1; mask < (1 << keys.length); mask++){
+    var legacy = syncClone(part);
+    keys.forEach(function(k, i){
+      if(mask & (1 << i)) delete legacy[k];
+    });
+    if(syncStableHash(legacy) === baseHash) return true;
+  }
+  return false;
+}
 /* ---------- ختم التعديل وقت الحفظ المحلي ----------
    الختم كان بيتحط وقت بناء payload المزامنة، فتعديل أوفلاين
    قديم يتختم «دلوقتي» عند رجوع النت ويحيي سجل اتحذف بعده
@@ -472,21 +495,19 @@ function syncInitStampBaseline(m, snapshotOnly){
     var setHash = syncStableHash(part);
     if(m.baseSettings && m.baseSettings !== setHash &&
        !m.pendingSettingsHash){
-      var onlyPayDefaults = false;
-      if(typeof portalPayDefaults !== "undefined" &&
-         ["payName", "payInstapay", "payWallet", "forgotContact"].every(function(k){
-           return part[k] === portalPayDefaults[k];
-         })){
-        var legacySettings = syncClone(part);
-        ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
-          delete legacySettings[k];
-        });
-        onlyPayDefaults =
-          syncStableHash(legacySettings) === m.baseSettings;
-      }
+      var onlyPayDefaults =
+        syncOnlyPayDefaults(part, m.baseSettings);
       if(!onlyPayDefaults){
         var sStamp = Math.max(now, num(m.settingsU) + 1);
         Object.keys(part).forEach(function(k){
+          /* مفتاح دفع بقيمته الابتدائية ما يتختمش في ختم
+             الكل ده: ممكن يكون لسه ظاهر من الترحيل، وختمه
+             يمسح قيمة حقيقية من جهاز تاني. المسح/الرجوع
+             للابتدائية قصداً من الواجهة بيتختم وقت الحفظ
+             بمقارنة اللقطة، مش من هنا */
+          if(typeof portalPayDefaults !== "undefined" &&
+             k in portalPayDefaults &&
+             part[k] === portalPayDefaults[k]) return;
           m.settingsFU[k] = sStamp;
         });
         m.settingsU = sStamp;
@@ -716,17 +737,8 @@ function syncBuildPayload(stamp){
        الابتدائية بيختم عادي زي أي تعديل */
     if(m.baseSettings && m.baseSettings !== setHash &&
        !m.pendingSettingsHash &&
-       typeof portalPayDefaults !== "undefined" &&
-       ["payName", "payInstapay", "payWallet", "forgotContact"].every(function(k){
-         return payload.settings[k] === portalPayDefaults[k];
-       })){
-      var legacySettings = syncClone(payload.settings);
-      ["payName", "payInstapay", "payWallet", "forgotContact"].forEach(function(k){
-        delete legacySettings[k];
-      });
-      if(syncStableHash(legacySettings) === m.baseSettings)
-        m.baseSettings = setHash;
-    }
+       syncOnlyPayDefaults(payload.settings, m.baseSettings))
+      m.baseSettings = setHash;
     if(m.pendingSettingsHash === setHash && m.pendingSettingsU){
       /* نفس الإعدادات المعلّقة بتتعاد (حتى لو هي رجوع لنسخة
          الأساس بعد تعديل وصل السيرفر ورده ضاع): ختمها ثابت

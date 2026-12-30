@@ -342,20 +342,25 @@ function syncNavHeight(){
   }catch(e){}
 }
 if(typeof document !== "undefined" && document.addEventListener){
-  document.addEventListener("focusin", function(ev){
-    var t = ev.target, tag = t && String(t.tagName || "").toUpperCase();
+  /* خانات الكيبورد بس: القائمة المنسدلة ومنتقي التاريخ
+     والوقت واللون مفيهومش كيبورد، فالشريط السفلي ما
+     يختفيش وحشوة الجسم ما تنهارش وهم مركزين */
+  function kbField(t){
+    var tag = t && String(t.tagName || "").toUpperCase();
     var type = String((t && t.type) || "").toLowerCase();
-    if((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") &&
-       ["checkbox","radio","file","button","submit","hidden"]
-         .indexOf(type) < 0)
+    return tag === "TEXTAREA" || (tag === "INPUT" &&
+      ["checkbox","radio","file","button","submit","hidden",
+       "reset","image","date","time","month","week",
+       "datetime-local","color","range"].indexOf(type) < 0);
+  }
+  document.addEventListener("focusin", function(ev){
+    if(kbField(ev.target))
       document.body.classList.add("kb-open");
   });
   document.addEventListener("focusout", function(ev){
     var t = ev.target;
     setTimeout(function(){
-      var act = document.activeElement;
-      var tag = act && String(act.tagName || "").toUpperCase();
-      if(tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT")
+      if(!kbField(document.activeElement))
         document.body.classList.remove("kb-open");
     }, 60);
   });
@@ -3264,7 +3269,11 @@ document.addEventListener("click", function(ev){
       break;
     }
     case "import-backup": startImport(); break;
-    case "cancel-import": pendingImport = null; closeModal(); break;
+    case "cancel-import":
+      /* زي إغلاق النافذة: ضغطة تانية سريعة بعد فتح نافذة
+         كلمة مرور النسخة ما تلغيش الاستيراد بصمت */
+      if(typeof modalTapGuarded === "function" && modalTapGuarded()) break;
+      pendingImport = null; closeModal(); break;
     case "retry-init": initVault(); break;
     case "dur": {
       var startIn = $("#sbStart"), endIn = $("#sbEnd");

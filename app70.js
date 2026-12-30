@@ -4109,9 +4109,11 @@ function portalCardHtml(){
         'maxlength="128" value="' + esc(pay.wallet) + '"></div>' +
       '<div class="field"><label for="forgotContactInput">' +
         'رقم أو لينك نسيت كلمة المرور</label>' +
+      /* من غير maxlength: لينك أطول من 500 كان بيتقص بصمت
+         قبل فحص الحفظ فيتحفظ مقصوص من غير تحذير «مش مظبوط» */
       '<input id="forgotContactInput" type="text" dir="ltr" ' +
         'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
-        'maxlength="500" placeholder="01… أو facebook.com/…" value="' +
+        'placeholder="01… أو facebook.com/…" value="' +
         esc(pay.contact) + '"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>' +
     "</form>");
