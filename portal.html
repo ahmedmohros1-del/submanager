@@ -40,7 +40,8 @@
   @media (prefers-color-scheme:dark){.btn{color:#06231a}}
   .btn[disabled]{opacity:.55;cursor:wait}
   .error{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
-    border-radius:12px;padding:10px 14px;margin:12px 0;display:none}
+    border-radius:12px;padding:10px 14px;margin:12px 0;display:none;
+    overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
   .sub-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--surface2)}
   .sub-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .sub-head>span{min-width:0}
@@ -3897,24 +3898,31 @@ function doLookup(phone, password, _remember, fromSaved,
     return false;
   });
 }
-/* «نسيت الباسورد»: لو رقم الإدارة معروف من طرق الدفع
-   المنشورة يفتح واتساب على طول، ولو مش متاح قبل الدخول
-   رسالة قصيرة تقوله يعمل إيه، من غير أي بيانات تتسرب */
+/* «نسيت الباسورد»: الضغطة ما تبقاش صامتة أبداً. الغلاف
+   القديم (APK قبل v2.10) بيمنع أي لينك غير wa.me بصمت،
+   فالرقم/اللينك يظهر مكتوباً في رسالة دايماً قبل محاولة
+   الفتح، والعميل يقدر يقراه وينسخه حتى لو الفتح اتمنع */
+function forgotContactText(){
+  var raw = adminContactRaw();
+  if(/^https?:\/\//i.test(raw.contact))
+    return "كلّم الإدارة: " +
+      raw.contact.replace(/^https?:\/\//i, "");
+  var num = (raw.contact && intlPhoneValue(raw.contact)) ||
+    adminWhatsAppNumber();
+  if(num)
+    return "كلّم الإدارة واتساب: " +
+      (/^20\d{10}$/.test(num) ? "0" + num.slice(2) : "+" + num);
+  /* المتاح عنوان دفع بس (إنستاباي IPA مثلاً): يظهر نفسه */
+  if(raw.instapay || raw.wallet)
+    return "كلّم الإدارة: " + (raw.instapay || raw.wallet);
+  return "";
+}
 if(elForgot && elForgot.addEventListener)
   elForgot.addEventListener("click", function(ev){
     var url = forgotPasswordUrl();
+    showError(forgotContactText() || "كلّم الإدارة على واتساب");
     if(url){ elForgot.href = url; return; }
     if(ev && ev.preventDefault) ev.preventDefault();
-    /* المتاح عنوان دفع بس (إنستاباي IPA مثلاً) والمحفظة
-       فاضية: مفيش رقم واتساب يتفتح، فالرسالة تقول كده
-       بوضوح وبديلها بدل الصمت أو رسالة عامة مضللة */
-    var raw = adminContactRaw();
-    if(raw.instapay || raw.wallet)
-      showError("رقم واتساب الإدارة مش متاح هنا " +
-        "عنوان دفع بس " +
-        "واطلب كلمة المرور");
-    else
-      showError("كلّم الإدارة على واتساب");
   });
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
