@@ -424,12 +424,20 @@ function swStatusText(){
              window.APP_RUNNING_CACHE) || "—";
   var latest = (window.APP_LATEST && window.APP_LATEST.cache) || "—";
   if(latest === "—" || run === "—" || run === latest) return "";
+  /* «أحدث» للأحدث فعلاً بس: لو النشر رجع لورا أو version.json
+     ما اتحدثش، نسخة أقدم من الشغالة ما تتقالش تحديثاً */
+  var runNum = parseInt(String(run).slice(
+    String(run).lastIndexOf("-") + 1), 10);
+  var latestNum = parseInt(String(latest).slice(
+    String(latest).lastIndexOf("-") + 1), 10);
+  if(!isFinite(runNum) || !isFinite(latestNum) ||
+     latestNum <= runNum) return "";
   return "⬆️ فيه تحديث أحدث";
 }
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.25";
+  return "نسخة التطبيق: 3.31";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -460,9 +468,20 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
         "--update-bar-h", bar.offsetHeight + "px");
   }
   /* رقم النسخة الجديدة جنب كلمة «تحديث» على الزرار نفسه
-     (طلب أحمد): «تحديث 3.25» من version.json، ولو ما
+     (طلب أحمد): «تحديث 3.27» من version.json، ولو ما
      وصلش أو شكله مش سليم يفضل «تحديث» بس */
   var updateVersionLabelBusy = false;
+  var updateVersionLabelSeq = 0;
+  /* مقارنة أرقام نسخ بصيغة 3.27: الأحدث بس هو اللي يتعرض
+     جنب «تحديث»، والأقدم/المساوي يفضل «تحديث» بس */
+  function appVersionNewer(candidate, running){
+    var a = String(candidate).split("."), b = String(running).split(".");
+    for(var i = 0; i < Math.max(a.length, b.length); i++){
+      var x = parseInt(a[i] || "0", 10), y = parseInt(b[i] || "0", 10);
+      if(x !== y) return x > y;
+    }
+    return false;
+  }
   function labelUpdateButton(){
     /* الرقم يتجاب من جديد مع كل ظهور للشريط: جلب فشل
        (نت قطع لحظياً) ما يسيبش الزرار من غير رقم للأبد،
@@ -470,6 +489,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
        برقم اللي قبله. مهلة 10 ثواني زي fetchSwText */
     if(updateVersionLabelBusy) return;
     updateVersionLabelBusy = true;
+    var mySeq = ++updateVersionLabelSeq;
     var ctl = null, timer = null, opts = { cache:"no-store" };
     try{
       if(typeof AbortController !== "undefined"){
@@ -480,24 +500,40 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
     function done(){
       if(timer) clearTimeout(timer);
       timer = null;
-      updateVersionLabelBusy = false;
+      /* جلب قديم وصل متأخر ما يحرّرش حارس جلب أحدث شغال */
+      if(mySeq === updateVersionLabelSeq)
+        updateVersionLabelBusy = false;
     }
     if(typeof setTimeout === "function")
       timer = setTimeout(function(){
         /* المهلة تحرّر الحارس بنفسها كمان: لو الشبكة علّقت
-           والـabort ما رجّعش رفض، الظهور الجاي يعيد الجلب */
+           والـabort ما رجّعش رفض، الظهور الجاي يعيد الجلب،
+           والجلب القديم لو وصل بعدها ما يكتبش فوق الأحدث */
         try{ if(ctl) ctl.abort(); }catch(e){}
-        done();
+        if(mySeq === updateVersionLabelSeq){
+          updateVersionLabelSeq++;
+          updateVersionLabelBusy = false;
+        }
+        if(timer) clearTimeout(timer);
+        timer = null;
       }, 10000);
     try{
       fetch("version.json?check=" + Date.now(), opts)
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(v){
+          var isLatest = mySeq === updateVersionLabelSeq;
           done();
+          if(!isLatest) return;
           var btn = document.getElementById("updateBtn");
+          var running = (appVersionText().match(/[\d.]+$/) || [])[0];
           if(btn && v && typeof v.appVersion === "string" &&
-             /^\d+(\.\d+){1,3}$/.test(v.appVersion))
+             /^\d+(\.\d+){1,3}$/.test(v.appVersion) &&
+             running && appVersionNewer(v.appVersion, running))
             btn.textContent = "تحديث " + v.appVersion;
+          else if(btn && v)
+            /* جلب نجح بس الرقم مساوي/أقدم/مشوّه: رقم ظهور
+               سابق ما يفضلش مكتوب على الزرار */
+            btn.textContent = "تحديث";
           fitUpdateBar();
         }).catch(function(){ done(); });
     }catch(e){ done(); }

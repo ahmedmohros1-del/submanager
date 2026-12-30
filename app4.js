@@ -1,5 +1,65 @@
 /* ---------- الشاشات ---------- */
 var VIEW_TITLES = { home:"الرئيسية", accounts:"حساباتي", customers:"عملائي", renewals:"التجديدات", finance:"المالية", settings:"الإعدادات" };
+/* طلب تجديد معلّق مدفوع لعميل مش موجود في النسخة
+   المستوردة: الطلب مشفر بباسورد العميل فبعد تبديل
+   الحالة مش هيتفك ولا يبان، فيختفي بصمت رغم إنه
+   مدفوع. لقطته بتتنقل ليتامى المستوردة زي لقطة حذف
+   العميل من الواجهة، فتبان في «التجديدات» غير
+   صالحة لحد ما أحمد يرفضها، والعميل ما يرجعش */
+function carryOrphanRenewalsOnImport(prevState, importedState,
+    liveList){
+  if(!importedState || typeof importedState !== "object") return;
+  var importedCustIds = Object.create(null);
+  (importedState.customers || []).forEach(function(c){
+    if(c && c.id != null) importedCustIds[c.id] = true;
+  });
+  var prevPending = [];
+  if(Array.isArray(liveList))
+    prevPending = prevPending.concat(liveList);
+  if(prevState && Array.isArray(prevState.orphanRenewals))
+    prevPending = prevPending.concat(prevState.orphanRenewals);
+  var orphanSnaps = [];
+  prevPending.forEach(function(e){
+    if(!e || !e.id || !e.customerId ||
+       importedCustIds[e.customerId] ||
+       orphanSnaps.some(function(x){ return x.id === e.id; }))
+      return;
+    var prevCust = prevState &&
+      (prevState.customers || []).filter(function(c){
+        return c && c.id === e.customerId; })[0];
+    var prevSub = prevState &&
+      (prevState.subscriptions || []).filter(function(x){
+        return x && x.id === e.sid; })[0];
+    orphanSnaps.push({
+      id:e.id, customerId:e.customerId, sid:e.sid,
+      name:e.name || (prevCust && prevCust.name) || "",
+      phone:e.phone || (prevCust && prevCust.phone) || "",
+      password:e.password ||
+        (prevCust &&
+         typeof portalNormalizePassword === "function" &&
+         typeof portalPasswordValid === "function" &&
+         portalPasswordValid(prevCust.portalPassword)
+          ? portalNormalizePassword(prevCust.portalPassword)
+          : ""),
+      platform:e.platform || (prevSub
+        ? subPlatformName(prevSub) : ""),
+      plan:e.plan || (prevSub ? subPlanName(prevSub) : ""),
+      months:e.months, price:e.price,
+      fullPrice:e.fullPrice || 0, at:e.at || 0,
+      payMethod:e.payMethod || "",
+      payerPhone:e.payerPhone || "",
+      payTo:e.payTo || "" });
+  });
+  if(!orphanSnaps.length) return;
+  if(!Array.isArray(importedState.orphanRenewals))
+    importedState.orphanRenewals = [];
+  orphanSnaps.forEach(function(snap){
+    importedState.orphanRenewals =
+      importedState.orphanRenewals
+        .filter(function(x){ return !x || x.id !== snap.id; });
+    importedState.orphanRenewals.push(snap);
+  });
+}
 var _lastRenderView = null;
 var _settingsDrafts = null;
 function render(){
@@ -1076,9 +1136,14 @@ function customerSearchIndex(){
   var fp = (state.customers || []).length + "," +
     (state.subscriptions || []).length + "," +
     (state.platforms || []).length;
+  /* اليوم جزء من مفتاح الكاش: كلمة الحالة (شغال/منتهي)
+     بتتغير بعد نص الليل والتطبيق مفتوح من غير أي حفظ،
+     فمن غيره بحث «منتهي» يفضل على حالة إمبارح */
+  var indexDay = todayStr();
   if(_custSearchIndex && _custSearchIndex.ver === ver &&
      _custSearchIndex.stateRef === state &&
-     _custSearchIndex.fp === fp)
+     _custSearchIndex.fp === fp &&
+     _custSearchIndex.day === indexDay)
     return _custSearchIndex.rows;
   /* بحث بالمنصة: منصات اشتراكات العميل (الاسم الحالي
      ولقطة الاشتراك واسم الباقة) جزء من نص بحثه */
@@ -1116,7 +1181,8 @@ function customerSearchIndex(){
       ? _searchHay(r.hay) : r.hay;
     return r;
   }).sort(function(a,b){ return _arCompare(a.c.name, b.c.name); });
-  _custSearchIndex = { ver:ver, stateRef:state, fp:fp, rows:rows };
+  _custSearchIndex = { ver:ver, stateRef:state, fp:fp,
+    day:indexDay, rows:rows };
   return rows;
 }
 function customerListFiltered(){
@@ -3606,6 +3672,39 @@ document.addEventListener("submit", function(ev){
            الباقات الحالية: المسعّرة بتتنقل للمستوردة */
         if(prev.state && typeof carryPricedPlans === "function")
           carryPricedPlans(prev.state.platforms, state.platforms);
+        /* ذاكرة مستندات البوابة المنشورة من الجهاز ده قبل
+           الاستيراد بتتنقل للمستوردة: النشر بيمسح المعروف
+           بس وبيحمي المجهول (ممكن يكون عميل جهاز تاني)،
+           فمن غير النقل مستند عميل ما قبل الاستيراد يفضل
+           على السيرفر للأبد ويدخل البوابة ببياناته القديمة
+           رغم إن الاستيراد شاله محلياً. ذاكرة الجهاز الحالي
+           تكسب عند تعارض نفس المعرف لأن بصمتها هي آخر ما
+           نشره الجهاز ده فعلاً، وذاكرة النسخة المستوردة
+           تملأ المعرفات اللي الجهاز ما يعرفهاش بس */
+        var prevKnown = prev.state && prev.state._sync &&
+          prev.state._sync.portalKnownDocs;
+        if(prevKnown && typeof prevKnown === "object" &&
+           !Array.isArray(prevKnown)){
+          if(!state._sync || typeof state._sync !== "object" ||
+             Array.isArray(state._sync)) state._sync = {};
+          var mergedKnown = {};
+          var importedKnown = state._sync.portalKnownDocs;
+          if(importedKnown && typeof importedKnown === "object" &&
+             !Array.isArray(importedKnown))
+            Object.keys(importedKnown).forEach(function(id){
+              mergedKnown[id] = importedKnown[id];
+            });
+          Object.keys(prevKnown).forEach(function(id){
+            var entry = prevKnown[id];
+            mergedKnown[id] = entry && typeof entry === "object"
+              ? Object.assign({}, entry) : entry;
+          });
+          state._sync.portalKnownDocs = mergedKnown;
+        }
+        carryOrphanRenewalsOnImport(prev.state, state,
+          (typeof portalRenewalsList !== "undefined" &&
+           Array.isArray(portalRenewalsList))
+            ? portalRenewalsList : []);
       }catch(normalizeErr){
         /* التطبيع وقع بعد التبديل (تداخل عميق مثلاً): الحالة
            الحالية ترجع زي ما كانت فعلاً قبل رسالة الرفض */

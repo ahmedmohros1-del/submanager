@@ -1,6 +1,6 @@
 {
- "version": "socialdeals-088322",
- "appVersion": "3.25",
+ "version": "socialdeals-088328",
+ "appVersion": "3.31",
  "files": [
   "app1.js",
   "app20.js",
@@ -19,20 +19,20 @@
   "portal.html"
  ],
  "hashes": {
-  "app1.js": "7345b822d1a9b53707e7cda55e795d3840a703ce862a8bda7b44ecb0bff01150",
+  "app1.js": "67b7892c65805598355fae77e22f0e75b5d50722e75afffcce6ce105bec7706e",
   "app20.js": "008ed82a3275ce7654e96c338c49e3fd0db3e546cdf8ab800ac1ee61470b0e8c",
-  "app4.js": "cdb6a30b4f5d8e92395c3e8e8ced6fddcf854387ae1d60117f172c4feba9afa7",
+  "app4.js": "306559efd3567d48b39897cba44f796f59e80e66314355f98a787f9efa5063f6",
   "app42.js": "fd88049797ca147fb8983b6d455d2ce1ee61206c4d691bc499445dc613595d25",
   "app43.js": "cc293460ab62adb261f8ceb0a70a0f3df58a69d0cbb756c91fe183ee70ec4d89",
   "app5.js": "a66657bbf696eb054601470c965b2cd6d52b270d5e3f6f41cce492142de9bd56",
   "app56.js": "f6e22ba711c4266b3fccbd0a24a648b21c48ac936e6ff275d9ace8452d3bd5cd",
   "app59.js": "e97627c13b631de82cb4256a11da23e96a04f80a9079ff084ee626d9b918931a",
-  "app69.js": "1c70a4db7cef7076f2667ab8369cfd53a56e6b5726b1f2f38fb0b9d0a1b7cf08",
-  "app70.js": "9ee908217ff037d20d489d684f8bbfd0efa775f192f4accb45e53476cd276fe2",
+  "app69.js": "35757872ca16bf9974de45f9e16130a7c1d7303b9c4eacf13b08ed3391899e8d",
+  "app70.js": "743bff80d745c588ecf21246598dc302d687832e840c591d76459ceedf6325f4",
   "icon.svg": "e8e23eaa0fe2840e517e9f1cb49405d270219785749603af56beb8097178621f",
-  "index.html": "5af2ead4bf53f6ab2113fae03f039b59b87efa7ebc10c1febbe91c0d850aef04",
+  "index.html": "0638238a88f57d1f32a42d1539a644d24f4ee4e014ad6ca76b79b615d031043c",
   "manifest.webmanifest": "7970a678bd02cddef7cfe2e228d8a3e80f267995b76c670c0a8cf0b1176aa06e",
-  "sw.js": "74d5ec08a9f5c7b45a2e8db0b0ffcb0037251fde9c23d50dfdce98387cb7ab8e",
-  "portal.html": "56d143671d073daa38a5979fc4a9dd6de5b841ce5b0a8732a93609be8efc5c09"
+  "sw.js": "65d9ae29aa5361f330db812289d55331391d87b0e9a8d9955bfafaea96d42dcd",
+  "portal.html": "9dea586c6e163e286dc9bc32887c5afca0f81383e7eaec01fb70536162ae2b84"
  }
 }

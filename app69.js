@@ -1748,6 +1748,29 @@ function syncMergePayloads(a, b){
     var xi = String(x.id), yi = String(y.id);
     return xi < yi ? -1 : (xi > yi ? 1 : 0);
   });
+  /* حساب رئيسي اتحذف بشاهد واشتراك اتربط بيه على جهاز
+     تاني قبل ما يعرف: حذف الحساب من الواجهة بيفك الربط،
+     فالدمج يفكه زيها بدل ما يفضل accountId معلّق على
+     حساب مش موجود (الاشتراك يبان بلا اسم وتجديده ما
+     يفحصش مقاعد). بالشاهد بس، عشان حساب لسه ما وصلش
+     بالمزامنة ما يتفكش ربطه. ختم الحقل يعدّي الشاهد
+     وختم الربط الحالي فنسخة قديمة ما ترجّعش الربط */
+  var mergedAccountIds = Object.create(null);
+  (out.accounts || []).forEach(function(acc){
+    mergedAccountIds[acc.id] = true;
+  });
+  var accountTomb =
+    (out._meta.tomb && out._meta.tomb.accounts) || {};
+  (out.subscriptions || []).forEach(function(s){
+    if(!s.accountId || mergedAccountIds[s.accountId] ||
+       !accountTomb[s.accountId]) return;
+    var unlinkStamp = Math.max(num(accountTomb[s.accountId]),
+      syncFieldEffStamp(s, "accountId")) + 1;
+    s.accountId = null;
+    if(!syncFuMap(s)) s._fu = { _:syncFuDefault(s) };
+    if(unlinkStamp >= num(s._fu._)) s._fu.accountId = unlinkStamp;
+    else delete s._fu.accountId;
+  });
   var mergedSaleIds = Object.create(null);
   (out.sales || []).forEach(function(s){ mergedSaleIds[s.id] = true; });
   var saleTomb = (out._meta.tomb && out._meta.tomb.sales) || {};

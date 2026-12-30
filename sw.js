@@ -1,7 +1,7 @@
 /* Social Deals service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088322';
-var BUILD_DATE = '2026-12-28';
+var CACHE = 'socialdeals-088328';
+var BUILD_DATE = '2026-12-30';
 var ASSETS = [
   './',
   './index.html',
@@ -116,9 +116,18 @@ self.addEventListener('fetch', function(event){
        هما، والتنصيب بيجيب الملفات reload. أوفلاين ومن
        غير كاش للصفحة نفسها: portal ترجع portal/index
        ترجع index، مش أي تنقل يفتح index */
-    var isPortal = /\/portal\.html$/.test(url.pathname);
-    var isIndex = /\/$/.test(url.pathname) ||
-      /\/index\.html$/.test(url.pathname);
+    /* صفحات التطبيق في جذر نطاق الـSW بس: mysubscriptions
+       تطبيق أخ حقيقي في مجلد فرعي على نفس النطاق، وتنقّل
+       لصفحته ما يتقدّمش من كاش Social Deals */
+    var scopePath = '/';
+    try{
+      scopePath = new URL((self.registration &&
+        self.registration.scope) || './',
+        self.location.href).pathname;
+    }catch(e){}
+    var isPortal = url.pathname === scopePath + 'portal.html';
+    var isIndex = url.pathname === scopePath ||
+      url.pathname === scopePath + 'index.html';
     if(!isPortal && !isIndex){
       /* تنقل لصفحة تانية على نفس النطاق: شبكة، وأوفلاين
          نسختها هي من الكاش لو موجودة، مش index التطبيق */

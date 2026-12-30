@@ -2394,10 +2394,13 @@ function submitRenew(){
   }
   var state = renewState, session = currentLogin;
   var option = state.options[state.selected];
+  /* طرق الدفع اتشالت من النشر واللوحة مفتوحة: ما ترجعش
+     صامت هنا، renewMaterialCheck تحت بيقفل اللوحة برسالة
+     «بيانات الاشتراك اتغيرت» بدل ما العميل يفتكرها علّقت */
   if(state.step !== 2 || !option || !validMonths(option.m) ||
      validCashPrice(option.p, option.f) == null ||
-     (state.sub && state.sub.status === "cancelled") ||
-     !payInfo(lastData)) return Promise.resolve(false);
+     (state.sub && state.sub.status === "cancelled"))
+    return Promise.resolve(false);
   var payFrom = option.p === 0 ? null : capturePayFrom();
   if(option.p > 0 &&
      (!payFrom || PAY_METHODS.indexOf(payFrom.method) < 0)){
@@ -3376,6 +3379,14 @@ function intlPhoneValue(raw){
        String(raw).trim().replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")))
     return "";
   var d = digitsOnly(raw);
+  /* دولي صريح (+ أو 00) كوده مكتوب قصداً؛ العاري القصير
+     (محفظة ناقصها رقم) مش رقم واتساب دولي: 100123456 كانت
+     بتتقرأ كود 1 وصفر محلي فتطلع 10123456 لرقم غلط،
+     و12345678 كانت بتعدي زي ما هي. العاري لازم 10 أرقام
+     على الأقل (كود دولة + مشترك) عشان يبقى لينك */
+  var explicitIntl = String(raw).trim()
+      .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F]/g, "")
+      .charAt(0) === "+" || d.indexOf("00") === 0;
   if(d.indexOf("00") === 0) d = d.slice(2);
   if(/^01\d{9}$/.test(d)) return "20" + d.slice(1);
   /* مشترك مصري من غير صفر (1012345678) مش كود أمريكا 1
@@ -3411,10 +3422,13 @@ function intlPhoneValue(raw){
     if(d.indexOf(cc + "0") === 0){
       var rest = d.slice(cc.length + 1);
       if(rest.length >= 7 && rest.length <= 11 &&
-         cc.length + rest.length <= 15) return cc + rest;
+         cc.length + rest.length <= 15 &&
+         cc.length + rest.length >= (explicitIntl ? 8 : 10))
+        return cc + rest;
     }
   }
-  if(d.length >= 8 && d.length <= 15 && d.charAt(0) !== "0")
+  if(d.length >= (explicitIntl ? 8 : 10) && d.length <= 15 &&
+     d.charAt(0) !== "0")
     return d;
   return "";
 }

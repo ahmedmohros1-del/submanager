@@ -4206,8 +4206,14 @@ document.addEventListener("submit", function(ev){
   var walletN = portalNormalizePayNumber(
     wallet ? wallet.value : "");
   function payPhoneOk(v){
-    return /^\+?\d{8,15}$/.test(v) &&
-      !(v.charAt(0) === "0" && v.length !== 11);
+    /* العاري القصير (8/9 أرقام) محفظة ناقصها رقم مش رقم
+       دولي، كان بيتحفظ ويتنشر بلا تحذير و«نسيت كلمة
+       المرور» يروح لرقم غلط: المصري 01… ‏11 رقم، والدولي
+       الصريح +/00 أو العاري 10 أرقام فأكتر بس */
+    return /^01\d{9}$/.test(v) ||
+      /^\+[1-9]\d{7,14}$/.test(v) ||
+      /^00[1-9]\d{7,13}$/.test(v) ||
+      /^[1-9]\d{9,14}$/.test(v);
   }
   if(instaN.length > 64 || walletN.length > 64)
     payWarn.push("رقم/عنوان الدفع أطول من 64 حرف، " +

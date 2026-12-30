@@ -1564,8 +1564,13 @@ function normalizeState(){
       return x && typeof x === "object" && !Array.isArray(x);
     });
   }
+  /* النص بس (ورقم منتهي زي هاتف/باسورد رقمي من استيراد)
+     يعدّي: كائن/مصفوفة/بوليان كانوا بيبقوا "[object Object]"
+     و"true" ويتخزنوا ويتعرضوا، فبيرجعوا فاضي والافتراضي
+     بتاع الحقل يشتغل */
   function str(v){ return cleanLoneSurrogates(
-    typeof v === "string" ? v : (v == null ? "" : String(v))); }
+    typeof v === "string" ? v :
+    (typeof v === "number" && isFinite(v) ? String(v) : "")); }
   /* سقوف سخية للنصوص: اسم/ملاحظة بميجا من استيراد أو مزامنة
      كانوا بيعدّوا ويتخزنوا ويتعرضوا زي ما هما. القص بالحروف
      الكاملة عشان الإيموجي ما يتقطعش نصين، والسقوف أوسع من
@@ -1668,7 +1673,7 @@ function normalizeState(){
     var rawIds = Object.create(null),
       dupGroups = Object.create(null), keepers = [];
     list.forEach(function(r){
-      var rawId = r.id == null ? "" : String(r.id);
+      var rawId = str(r.id);
       if(!rawId) return;
       rawIds[rawId] = true;
       (dupGroups[rawId] = dupGroups[rawId] || []).push(r);
@@ -1687,7 +1692,7 @@ function normalizeState(){
     var seenIds = Object.create(null),
       baseCounts = Object.create(null);
     list.forEach(function(r){
-      var rawId = r.id == null ? "" : String(r.id);
+      var rawId = str(r.id);
       if(rawId && (keeperSet ? keeperSet.has(r)
                              : keepers.indexOf(r) >= 0)){
         r.id = rawId;
@@ -1710,7 +1715,7 @@ function normalizeState(){
   function dupGroupsOf(list){
     var groups = Object.create(null);
     list.forEach(function(r){
-      var rawId = r.id == null ? "" : String(r.id);
+      var rawId = str(r.id);
       if(!rawId) return;
       (groups[rawId] = groups[rawId] || []).push(r);
     });
@@ -1952,8 +1957,8 @@ function normalizeState(){
             var payRow = { date:pDate, amount:pAmt };
             /* معرّف الدفعة يفضل محفوظ: دمج جهازين بيفرّق بيه
                بين دفعتين متزامنتين ونفس الدفعة المتزامنة */
-            if(pp.id != null && String(pp.id) !== "")
-              payRow.id = String(pp.id).slice(0, 100);
+            if(str(pp.id) !== "")
+              payRow.id = str(pp.id).slice(0, 100);
             payOut.push(payRow);
           }
         }
@@ -2245,9 +2250,20 @@ function normalizeState(){
      الرقم الأطول يتفرّغ بدل ما يتقص (رقم ناقص العميل
      يحوّل عليه أخطر من غيابه، زي النشر بالظبط)، والغائب
      يفضل غائب عشان القيم الابتدائية ترجع في النشر */
-  if(typeof st.payName === "string") st.payName = cap(st.payName, 100);
+  /* نوع غلط (كائن/مصفوفة/بوليان) يتمسح فيرجع غائب زي ما
+     كان، بدل ما يتعرض "[object Object]" في الإعدادات */
+  if(st.payName != null){
+    if(typeof st.payName === "string" ||
+       typeof st.payName === "number")
+      st.payName = cap(st.payName, 100);
+    else delete st.payName;
+  }
   ["payInstapay", "payWallet"].forEach(function(k){
-    if(typeof st[k] === "string" && st[k].length > 64) st[k] = "";
+    if(st[k] == null) return;
+    if(typeof st[k] === "number" && isFinite(st[k]))
+      st[k] = String(st[k]);
+    if(typeof st[k] !== "string") delete st[k];
+    else if(st[k].length > 64) st[k] = "";
   });
   /* حقول غريبة ضخمة من استيراد/مزامنة في الإعدادات أو أي
      سجل: النص الطويل يتقص بسقف سخي والكائن/المصفوفة
@@ -4246,6 +4262,14 @@ function downloadFile(content, filename, type){
     document.body.appendChild(a); a.click();
     document.body.removeChild(a);
   }catch(e){
+    /* الضغطة رمت بعد الإضافة: العنصر يتشال برضه، وإلا كل
+       فشل يكدّس عنصراً فاضياً في الصفحة */
+    try{
+      if(a.parentNode) a.parentNode.removeChild(a);
+      else if(document.body && document.body.contains &&
+              document.body.contains(a))
+        document.body.removeChild(a);
+    }catch(e2){}
     if(androidSave && fileSavePendingKind === kind)
       fileSavePendingKind = "";
     setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
