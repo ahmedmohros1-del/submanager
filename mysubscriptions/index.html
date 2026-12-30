@@ -1,4 +1,4 @@
-<!-- My Subscriptions 2.13 (mysub-000213) -->
+<!-- Dealora Plus 2.14 (mysub-000214) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#0e7a5f" />
-<title>متابعة اشتراكي — Social Deals</title>
+<title>متابعة اشتراكي — Dealora Plus</title>
 <style>
   :root{
     --bg:#eef3f1; --surface:#ffffff; --surface2:#f4f8f6; --ink:#16211d; --muted:#5d6f68;
@@ -287,7 +287,7 @@ function moneyText(v){
   return n.toLocaleString("en-US", {maximumFractionDigits:2});
 }
 /* مستند تالف الشكل ما يتحسبش دخول ناجح، وما يقفلش بديل
-   سليم تحت مرشح رقم تاني، زي My Subscriptions */
+   سليم تحت مرشح رقم تاني، زي Dealora Plus */
 function validCustomerData(data){
   /* الاسم ما بيظهرش عند العميل (فوق رقم الواتساب) والعرض
      بيفلتر العناصر التالفة: مستند ناقص الاسم أو فيه عنصر
@@ -299,15 +299,15 @@ function validCustomerData(data){
 var COUNTRY_CODES = ["20","966","971","965","974","973","968","962","961",
   "964","963","970","967","218","213","216","212","249","222","252",
   "253","269"];
-/* أكواد دول تانية شائعة زي My Subscriptions: كود دولة
-   Social Deals ممكن يكون أي دولة (ألمانيا 49 مثلاً) */
+/* أكواد دول تانية شائعة زي Dealora Plus: كود دولة
+   Dealora ممكن يكون أي دولة (ألمانيا 49 مثلاً) */
 var EXTRA_COUNTRY_CODES = ["1","7","27","30","31","32","33","34","36","39",
   "40","41","43","44","45","46","47","48","49","51","52","54","55","56",
   "57","61","62","63","64","65","66","81","82","84","86","90","91","92",
   "94","98","233","234","254","255","351","352","353","354","356","358","359","370","371","372",
   "374","375","380","381","382","385","386","387","389","420","421","593","880","886","977",
   "992","993","994","995","996","998"];
-/* نفس ترتيب My Subscriptions: المرشح الأرجح الأول، وباقي
+/* نفس ترتيب Dealora Plus: المرشح الأرجح الأول، وباقي
    الاحتمالات آخر حاجة على دفعات متوازية صغيرة. الدخول
    بالرقم وكلمة المرور معاً، فكل مرشح رقم بيتحسب له معرف
    مستند بـPBKDF2 تقيل */
@@ -902,7 +902,7 @@ function loadPendingRenewals(){
       map = parsed;
   }catch(e){}
   var originalPending = snapshotStoredMap(map);
-  /* تنضيف الخريطة كلها عند التحميل زي My Subscriptions:
+  /* تنضيف الخريطة كلها عند التحميل زي Dealora Plus:
      منتهي (90 يوم) أو تالف من أي عميل/اشتراك يتمسح،
      وسقف 100 للأحدث بس */
   var now = portalNowMs(), kept = [], changed = false;
@@ -1427,7 +1427,7 @@ if(typeof window !== "undefined" && window.addEventListener){
     }
   });
 }
-/* صياغة عدد الأيام واحدة مع My Subscriptions: يوم واحد/
+/* صياغة عدد الأيام واحدة مع Dealora Plus: يوم واحد/
    يومين/3-10 أيام/أكتر من 10 يوم */
 function daysCountText(n){
   n = Math.abs(Math.round(Number(n) || 0));
@@ -1913,7 +1913,7 @@ function addMonthsClamped(date, months, anchorDay){
   d.setDate(Math.min(day, last));
   return d;
 }
-/* يوم التثبيت زي تأكيد Social Deals: anchorDay المنشور لو
+/* يوم التثبيت زي تأكيد Dealora: anchorDay المنشور لو
    موجود، وإلا يوم البدء لو الانتهاء الحالي اتقصّ لآخر شهر
    أقصر (بدأ 31 يناير وخلص 28 فبراير: التجديد يخلص
    31 مارس مش 28، و31 تفضل مثبتة في الشهور اللي تستوعبها) */
@@ -2803,7 +2803,7 @@ function render(data, isCached){
     return;
   }
   /* تحديث دوري من غير جديد: ما نعيدش الرسم على الفاضي
-     زي My Subscriptions. البصمة فيها البيانات واليوم
+     زي Dealora Plus. البصمة فيها البيانات واليوم
      وطلبات التجديد المعلقة المحلية */
   try{
     var sig = JSON.stringify(data) + "|" +
@@ -2933,7 +2933,7 @@ function render(data, isCached){
 function fetchDoc(id, timeoutMs){
   var url = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
     "/databases/(default)/documents/portal/" + id + "?key=" + API_KEY;
-  /* مهلة 15 ثانية زي My Subscriptions: شبكة واقفة من غيرها
+  /* مهلة 15 ثانية زي Dealora Plus: شبكة واقفة من غيرها
      بتعلّق الدخول وزراره للأبد */
   var controller = null, timer = null;
   var opts = { cache:"no-store" };
@@ -3433,7 +3433,7 @@ function intlPhoneValue(raw){
   if(d.indexOf("00") === 0) d = d.slice(2);
   if(/^01\d{9}$/.test(d)) return "20" + d.slice(1);
   /* مشترك مصري من غير صفر (1012345678) مش كود أمريكا 1
-     وصفر محلي: نفس حارس Social Deals */
+     وصفر محلي: نفس حارس Dealora */
   if(/^1\d{9}$/.test(d)) return "20" + d;
   /* كود دولة عربية معروفة: طول المشترك لازم يطابق طوله
      المعروف، ف«+20» ورقم ناقص/زايد ما يبقاش لينك واتساب
@@ -4071,7 +4071,7 @@ if(elForgot && elForgot.addEventListener)
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
   /* بحث شغال أصلاً: إرسال تاني بالEnter ما يعملش بحث
-     مكرر فوقه، زي My Subscriptions */
+     مكرر فوقه، زي Dealora Plus */
   if(lookupBusy || pwBusy) return;
   doLookup(elPhone.value, elPassword.value);
 });

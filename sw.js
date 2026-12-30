@@ -1,6 +1,6 @@
-/* Social Deals service worker — بيفتح التطبيق من غير نت.
+/* Dealora service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088336';
+var CACHE = 'socialdeals-088337';
 var BUILD_DATE = '2026-12-30';
 var ASSETS = [
   './',
@@ -118,7 +118,7 @@ self.addEventListener('fetch', function(event){
        ترجع index، مش أي تنقل يفتح index */
     /* صفحات التطبيق في جذر نطاق الـSW بس: mysubscriptions
        تطبيق أخ حقيقي في مجلد فرعي على نفس النطاق، وتنقّل
-       لصفحته ما يتقدّمش من كاش Social Deals */
+       لصفحته ما يتقدّمش من كاش Dealora */
     var scopePath = '/';
     try{
       scopePath = new URL((self.registration &&
