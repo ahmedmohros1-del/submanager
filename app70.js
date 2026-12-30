@@ -4108,7 +4108,7 @@ function portalCardHtml(){
       '<input id="payWalletInput" type="tel" dir="ltr" autocomplete="tel" ' +
         'maxlength="128" value="' + esc(pay.wallet) + '"></div>' +
       '<div class="field"><label for="forgotContactInput">' +
-        'رقم أو لينك نسيت كلمة المرور</label>' +
+        'متابعة العملاء لنا</label>' +
       /* من غير maxlength: لينك أطول من 500 كان بيتقص بصمت
          قبل فحص الحفظ فيتحفظ مقصوص من غير تحذير «مش مظبوط» */
       '<input id="forgotContactInput" type="text" dir="ltr" ' +
@@ -4286,7 +4286,7 @@ document.addEventListener("submit", function(ev){
   var contactRaw = contact ? contact.value.trim() : "";
   if(contactRaw &&
      !portalNormalizeForgotContact(contactRaw))
-    payWarn.push("رقم أو لينك نسيت كلمة المرور مش مظبوط، " +
+    payWarn.push("متابعة العملاء لنا مش مظبوطة، " +
       "هيتفرّغ والعميل هيروح لرقم المحفظة");
   if(payWarn.length && typeof warnBeforeSave === "function" &&
      !warnBeforeSave(form,
