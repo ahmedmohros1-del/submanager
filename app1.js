@@ -1840,10 +1840,25 @@ function normalizeState(){
     return c;
   });
   delete state.learn; /* بقايا بوت قديمة */
+  /* معرّف منصة قديم/يتيم (منصة اتحذفت واتعملت من جديد
+     بمعرّف تاني، والسجل وصل بعدها بالمزامنة/الاستيراد)
+     والاسم يطابق منصة حالية واحدة بس: يتربط بيها، بدل
+     ما يفضل يتيماً وخيارات التجديد فاضية أو حذف المنصة
+     يعدي رغم الحساب اللي عليها. الاسم المكرر ما يتخمّنش */
+  function platRelinkId(id, name){
+    if(id && state.platforms.some(function(pl){
+      return pl.id === id; })) return id;
+    var q = normalizeText(name || ""), hits = [];
+    if(q) state.platforms.forEach(function(pl){
+      if(normalizeText(pl.name) === q) hits.push(pl);
+    });
+    return hits.length === 1 ? hits[0].id : id;
+  }
   state.accounts = repairIds(objs(state.accounts)).map(function(a){
     a.name = cap(a.name, 200).trim() || "حساب";
     a.platformId = str(a.platformId);
     a.platformName = cap(a.platformName, 200);
+    a.platformId = platRelinkId(a.platformId, a.platformName);
     a.email = cap(a.email, 254); a.notes = cap(a.notes, 1000, true);
     a.start = validDateValue(a.start); a.end = validDateValue(a.end);
     a.seats = seatsVal(a.seats);
@@ -1890,13 +1905,7 @@ function normalizeState(){
     /* اشتراك قديم باسم منصة بس من غير معرّف، والاسم يطابق
        منصة واحدة بس: يتربط بيها فخيارات تجديده تظهر.
        الاسم المكرر ما يتخمّنش صاحبه */
-    if(!x.platformId && x.platformName){
-      var platQ = normalizeText(x.platformName), platHits = [];
-      if(platQ) state.platforms.forEach(function(p){
-        if(normalizeText(p.name) === platQ) platHits.push(p);
-      });
-      if(platHits.length === 1) x.platformId = platHits[0].id;
-    }
+    x.platformId = platRelinkId(x.platformId, x.platformName);
     x.planId = str(x.planId); x.planName = cap(x.planName, 200);
     x.start = validDateValue(x.start); x.end = validDateValue(x.end);
     x.price = nonNeg(x.price); x.cost = nonNeg(x.cost); x.paid = nonNeg(x.paid);

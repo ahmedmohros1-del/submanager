@@ -918,8 +918,16 @@ function portalDesiredDocs(){
     entries.push(entry);
     (byKey[entry.key] = byKey[entry.key] || []).push(entry);
   });
+  /* عميلان بنفس الرقم+الباسورد (استيراد/مزامنة، النموذج
+     بيمنعها): استبعاد الاتنين كان بيقفل دخول العميل بصمت.
+     هما هوية دخول واحدة أصلاً، فبيتنشر مستند واحد بأولهم
+     واشتراكات/إشعارات/باقي الاتنين معاً لحد ما أحمد يصلح
+     التكرار بنفسه، من غير تغيير باسورد حد بصمت */
   var publishable = entries.filter(function(e){
-    return byKey[e.key].length === 1;
+    return byKey[e.key][0] === e;
+  });
+  publishable.forEach(function(e){
+    e.twinIds = byKey[e.key].map(function(x){ return x.c.id; });
   });
   /* عميل اتحذف وطلب تجديده المعلّق اترفض بعد حذفه: مستند
      إشعار بس (من غير اشتراكات) لفترة الاحتفاظ، عشان رسالة
@@ -1095,9 +1103,14 @@ function portalDesiredDocs(){
     return slice();
   }
   function buildOne(e){
-      var subs = subsByCustomer[e.c.id] || [];
-      var notices = noticesByCustomer[e.c.id] || [];
-      var salesBal = salesBalanceByCustomer[e.c.id] || 0;
+      var twinIds = e.twinIds && e.twinIds.length
+        ? e.twinIds : [e.c.id];
+      var subs = [], notices = [], salesBal = 0;
+      twinIds.forEach(function(cid){
+        subs = subs.concat(subsByCustomer[cid] || []);
+        notices = notices.concat(noticesByCustomer[cid] || []);
+        salesBal += salesBalanceByCustomer[cid] || 0;
+      });
       var fp = "";
       try{
         fp = syncHash(JSON.stringify({
@@ -3741,6 +3754,17 @@ function portalConfirmRenewal(id){
       return Promise.resolve(false);
     }
   }
+  /* لقطة التحذيرات وقت الضغط: أي تغيير أثناء فحص السيرفر
+     (تجديد يدوي، تأكيد طلب تاني لنفس الاشتراك، حساب
+     اتوقف) لازم يعيد التحذير بعد الفحص، مش يعدي بصمت */
+  var startEnd = warnSub ? String(warnSub.end || "") : "";
+  var startAccKey = "";
+  if(warnCust && warnSub && warnSub.customerId === warnCust.id){
+    var startWarnEnd = typeof renewalEndForMonths === "function"
+      ? renewalEndForMonths(warnSub, entry.months) : "";
+    startAccKey = portalRenewalAccountWarn(warnSub,
+      startWarnEnd).key;
+  }
   portalRenewalActing[id] = true;
   if(typeof render === "function") render();
   var confirmState = state;
@@ -3794,12 +3818,35 @@ function portalConfirmRenewal(id){
     if(!cust || !sub || !terms ||
        String(sub.status || "") === "cancelled" ||
        typeof applyRenewal !== "function"){
-      /* ما عادش صالح دلوقتي (سعر اتصفر مثلاً): المستند ما
-         يتمسحش فوراً، يفضل لمهلة الاحتفاظ يمكن يتصلح
-         ويبان تاني، ويتشال من القائمة الحالية بس — ولقطة
-         العميل المحذوف تفضل معاه لحد قرار الرفض */
-      portalRenewalRemove(id, true);
+      /* ما عادش صالح دلوقتي (سعر اتصفر/اشتراك اتحذف أثناء
+         الفحص): المستند ما يتمسحش، والطلب يفضل في القائمة
+         بسببه — شيله كان بيخفي طلباً مدفوعاً من القائمة
+         والشارة لو السرد اللي بعده فشل أوفلاين */
       toast("الطلب ده مش صالح دلوقتي، شوف سببه في التجديدات");
+      return false;
+    }
+    /* إعادة فحص التحذيرات بعد رد السيرفر: الانتهاء أو حالة
+       الحساب اتغيروا أثناء الفحص = تحذير جديد وضغطة تانية،
+       زي ما كان هيحصل لو التغيير قبل الضغط بالظبط */
+    if(String(sub.end || "") !== startEnd){
+      var endKey2 = "end|" + (entry.requestedEnd || startEnd) +
+        "|" + (sub.end || "");
+      if(!portalRenewalWarnedHas(id, endKey2)){
+        portalRenewalWarnedAdd(id, endKey2);
+        toast("⚠️ الانتهاء اتغير: كان " + fmtDate(startEnd) +
+          " وبقى " + fmtDate(sub.end || "") +
+          " — لو متأكد اضغط «دفع ✅ تجديد» تاني");
+        return false;
+      }
+    }
+    var recheckEnd = typeof renewalEndForMonths === "function"
+      ? renewalEndForMonths(sub, entry.months) : "";
+    var accWarn2 = portalRenewalAccountWarn(sub, recheckEnd);
+    if(accWarn2.warnings.length && accWarn2.key !== startAccKey &&
+       !portalRenewalWarnedHas(id, accWarn2.key)){
+      portalRenewalWarnedAdd(id, accWarn2.key);
+      toast("⚠️ " + accWarn2.warnings.join("، ") +
+        " — لو متأكد اضغط «دفع ✅ تجديد» تاني");
       return false;
     }
     var newEnd = typeof renewalEndForMonths === "function"
