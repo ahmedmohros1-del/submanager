@@ -29,11 +29,13 @@
     }
   }
   *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%;scroll-padding-top:72px;scroll-padding-bottom:82px}
+  html{-webkit-text-size-adjust:100%;scroll-padding-top:72px;scroll-padding-bottom:calc(var(--nav-h,74px) + 8px)}
+  /* ضغطتين سريعين على زرار ما يكبّروش الصفحة (زوم الويب فيو)، والقرص يفضل شغال */
+  html,body,button,a,input,select,textarea,label{touch-action:manipulation}
   body{
     margin:0; background:var(--bg); color:var(--ink); font-size:14.5px; line-height:1.6;
     font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic","Noto Sans Arabic",system-ui,sans-serif;
-    padding-bottom:calc(74px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    padding-bottom:calc(var(--nav-h,74px) + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
   }
   button,input,select,textarea{font:inherit;color:inherit}
   button{cursor:pointer}
@@ -129,7 +131,9 @@
     align-items:center;justify-content:center;font-size:18px;font-weight:700;
     background:var(--surface2);color:var(--ink)}
   .alert-line .entity-head{gap:12px}
-  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  /* تأكيد الحذف: زرارين بعرض النافذة ومسافة آمنة بينهم */
+  .confirm-actions{gap:12px}.confirm-actions .btn{flex:1}
   .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;vertical-align:middle}
   .badge-green{background:var(--brand-soft);color:var(--brand-dark)}
   @media (prefers-color-scheme:dark){.badge-green{color:var(--brand)}}
@@ -152,7 +156,7 @@
   /* الرئيسية */
   .alert-card{border:2px solid var(--amber);background:var(--amber-soft)}
   .alert-card.bad{border-color:var(--red);background:var(--red-soft)}
-  .alert-line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;
+  .alert-line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;content-visibility:auto;contain-intrinsic-size:auto 44px;
     border-bottom:1px solid var(--line);font-weight:700;flex-wrap:wrap}
   .alert-line:last-child{border-bottom:none}
   .counts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
@@ -191,10 +195,11 @@
   /* نافذة وتنبيه */
   .modal-back{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;background:rgba(8,18,14,.55);z-index:10000;display:flex;overscroll-behavior:contain;
     align-items:flex-end;justify-content:center}
-  .modal{background:var(--surface);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;
+  .modal{background:var(--surface);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;scroll-padding-top:64px;scroll-padding-bottom:96px;
     border-radius:22px 22px 0 0;padding:20px 18px calc(20px + var(--bottom-padding,0px));padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));overscroll-behavior:contain}
   @media (min-width:640px){.modal-back{align-items:center;padding:20px}.modal{border-radius:22px}}
-  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+  /* رأس النافذة ثابت وانت بتمرر نموذج طويل مع الكيبورد، فزرار الإغلاق ما يختفيش */
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-20px;z-index:2;background:var(--surface);margin:-20px -18px 16px;padding:16px 18px 10px}
   .modal-head h2{font-size:16px;min-width:0;overflow-wrap:anywhere}
   .modal p{overflow-wrap:anywhere}
   .icon-btn{background:var(--surface2);border:1px solid var(--line);border-radius:12px;
@@ -206,6 +211,11 @@
     overflow-wrap:anywhere;
     opacity:0;pointer-events:none;transition:opacity .25s}
   #toast.show{opacity:1}
+  /* نافذة مفتوحة: الرسالة فوق خالص بدل ما تغطي خانة أو زرار حفظ مع الكيبورد */
+  body.modal-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}
+  /* الكيبورد مفتوح: الشريط السفلي يختفي بدل ما يطفو فوقه ويتداس بالغلط */
+  body.kb-open #bottomNav{display:none}
+  body.kb-open{padding-bottom:12px}
 
   /* الإعدادات: أقسام مجمعة بهدوء، نفس ألوان التطبيق */
   .settings-card{padding:16px;content-visibility:visible;contain-intrinsic-size:none}
@@ -233,7 +243,7 @@
      يسيب فراغ أبيض، وسطور متقاربة */
   #view .card.renewals-card{content-visibility:visible;
     contain-intrinsic-size:none;padding:11px 13px;margin-bottom:10px}
-  .renewal-entry{padding:7px 0 2px;border-top:1px solid var(--line)}
+  .renewal-entry{padding:7px 0 2px;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 120px}
   .renewal-head{display:flex;align-items:center;gap:6px;width:100%;
     background:none;border:none;padding:4px 0;margin:0;font:inherit;
     color:inherit;text-align:right;cursor:pointer;min-height:36px}
@@ -252,7 +262,7 @@
   .field input[type="text"],.field input[type="email"],.field input[type="number"],
   .field input[type="date"],.field input[type="tel"],.field select,.field textarea,
   .check-label,.btn,.btn-big,.empty,.icon-btn{font-size:15.5px}
-  .btn-sm{min-height:44px;padding:8px 14px;font-size:13.5px;border-radius:12px}
+  .btn-sm{min-height:44px;min-width:44px;padding:8px 14px;font-size:13.5px;border-radius:12px}
   .auth-card,.empty{border-radius:16px}
   .title-line{font-size:16.5px}
   .badge{font-size:13px}
@@ -437,7 +447,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.31";
+  return "نسخة التطبيق: 3.32";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن

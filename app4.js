@@ -266,6 +266,7 @@ function goto(view, fromPop){
   }catch(e){}
   resetListShowAll();
   currentView = view; render();
+  if(typeof syncNavHeight === "function") syncNavHeight();
   window.scrollTo(0, fromPop ? (_viewScroll[view] || 0) : 0);
   if(!fromPop){
     try{ history.pushState({ sdView:view, sdSeq:++_histSeq }, "");
@@ -327,6 +328,50 @@ function bindSearch(){
   if(x) x.addEventListener("input", debounced("expSearch", function(v){
     expSearch = v; resetListShowAll(["expenses"]);
   }));
+}
+/* الموبايل: الشريط السفلي يختفي والكيبورد مفتوح بدل ما
+   يطفو فوقه، وارتفاعه الفعلي (خط نظام كبير) يتحسب فآخر
+   المحتوى ما يتغطاش، وزرار بحث الكيبورد يقفل الكيبورد
+   ويبين النتائج بدل ما يسيبه مغطيها */
+function syncNavHeight(){
+  try{
+    var nav = document.getElementById("bottomNav");
+    if(nav && nav.offsetHeight)
+      document.documentElement.style.setProperty(
+        "--nav-h", nav.offsetHeight + "px");
+  }catch(e){}
+}
+if(typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("focusin", function(ev){
+    var t = ev.target, tag = t && String(t.tagName || "").toUpperCase();
+    var type = String((t && t.type) || "").toLowerCase();
+    if((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") &&
+       ["checkbox","radio","file","button","submit","hidden"]
+         .indexOf(type) < 0)
+      document.body.classList.add("kb-open");
+  });
+  document.addEventListener("focusout", function(ev){
+    var t = ev.target;
+    setTimeout(function(){
+      var act = document.activeElement;
+      var tag = act && String(act.tagName || "").toUpperCase();
+      if(tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT")
+        document.body.classList.remove("kb-open");
+    }, 60);
+  });
+  document.addEventListener("keydown", function(ev){
+    var t = ev.target;
+    if((ev.key === "Enter" || ev.keyCode === 13) && t &&
+       ((t.classList && t.classList.contains("search")) ||
+        t.id === "sbCustomerSearch")){
+      ev.preventDefault();
+      if(t.blur) t.blur();
+    }
+  });
+}
+if(typeof window !== "undefined" && window.addEventListener){
+  window.addEventListener("resize", syncNavHeight);
+  window.addEventListener("orientationchange", syncNavHeight);
 }
 function refreshKeepFocus(id){
   /* بحث العملاء: النتائج بس اللي تتحدث، خانة البحث والكيبورد
@@ -1032,7 +1077,7 @@ function viewAccounts(){
     return ga === 2 ? (ea > eb ? -1 : 1) : (ea < eb ? -1 : 1);
   });
   var html =
-  '<input class="search" id="accSearch" type="search" enterkeyhint="search" aria-label="بحث الحسابات" placeholder="بحث…" value="'+esc(accSearch)+'">'+
+  '<input class="search" id="accSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="بحث الحسابات" placeholder="بحث…" value="'+esc(accSearch)+'">'+
   '<div class="section-head"><h2>حساباتي ('+
   (accSearch ? list.length : state.accounts.length)+')</h2>'+
   '<button class="btn btn-sm btn-primary" type="button" data-action="add-account">＋ حساب رئيسي</button></div>';
@@ -1680,7 +1725,7 @@ function viewSettings(){
   settingsSection("security","🔒","الأمان والقفل",
     '<form data-form="settings">'+
       '<div class="field"><label for="setCountry">كود الدولة</label>'+
-      '<input id="setCountry" name="countryCode" type="tel" dir="ltr" value="'+esc(s.countryCode||"20")+'"></div>'+
+      '<input id="setCountry" name="countryCode" type="tel" dir="ltr" autocomplete="tel-country-code" inputmode="numeric"  value="'+esc(s.countryCode||"20")+'"></div>'+
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>'+
     "</form>"+
     '<hr class="settings-divider">'+
@@ -1727,7 +1772,7 @@ function accountForm(acc){
     '<div class="field"><label for="acName">اسم الحساب</label>'+
     '<input id="acName" name="name" type="text" maxlength="200" required value="'+esc(acc.name)+'"></div>'+
     '<div class="field"><label for="acEmail">البريد الإلكتروني</label>'+
-    '<input id="acEmail" name="email" type="email" dir="ltr" maxlength="254" value="'+esc(acc.email||"")+'"></div>'+
+    '<input id="acEmail" name="email" type="email" dir="ltr" maxlength="254" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"  value="'+esc(acc.email||"")+'"></div>'+
     '<div class="field"><label for="acEnd">تاريخ الانتهاء</label>'+
     '<input id="acEnd" name="end" type="date" required value="'+esc(acc.end)+'"></div>'+
     '<div class="field"><label for="acSeats">عدد الأماكن</label>'+
@@ -1752,7 +1797,7 @@ function customerForm(c){
     '<div class="field"><label for="cuName">اسم العميل</label>'+
     '<input id="cuName" name="name" type="text" maxlength="200" required value="'+esc(c.name)+'"></div>'+
     '<div class="field"><label for="cuPhone">رقم الواتساب</label>'+
-    '<input id="cuPhone" name="phone" type="tel" dir="ltr" maxlength="32" value="'+esc(c.phone||"")+'"></div>'+
+    '<input id="cuPhone" name="phone" type="tel" dir="ltr" maxlength="32" autocomplete="tel"  value="'+esc(c.phone||"")+'"></div>'+
     '<button class="btn btn-primary btn-big" type="submit">'+(isEdit?"حفظ":"ضيف العميل")+"</button>"+
   "</form>");
 }
@@ -2179,7 +2224,7 @@ function subForm(sub, presetCustomerId){
        ظاهر ومختار زي ما كان، ونقله لعميل موجود باختياره
        صراحة من البحث لسه شغال */
     '<div class="field"><label for="sbCustomerSearch">العميل</label>'+
-    '<input id="sbCustomerSearch" type="text" autocomplete="off" '+
+    '<input id="sbCustomerSearch" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" '+
       'role="combobox" aria-expanded="false" aria-controls="sbCustomerResults" '+
       'placeholder="اكتب الاسم أو الرقم…" value="'+esc(customerLabel)+'">'+
     '<input id="sbCustomer" name="customerId" type="hidden" value="'+
@@ -3153,6 +3198,7 @@ $("#importFile").addEventListener("change", function(){
 /* ---------- الضغطات ---------- */
 document.addEventListener("click", function(ev){
   if(ev.target.classList && ev.target.classList.contains("modal-back")){
+    if(typeof modalTapGuarded === "function" && modalTapGuarded()) return;
     pendingImport = null; closeModal(); return;
   }
   var el = ev.target.closest ? ev.target.closest("[data-action]") : null;
@@ -3174,8 +3220,11 @@ document.addEventListener("click", function(ev){
     case "toggle-settings-section": toggleSettingsSection(id, el); break;
     case "toggle-change-password": toggleChangePasswordForm(); break;
     case "cancel-change-password": toggleChangePasswordForm(false); break;
-    case "close-modal": pendingImport = null; closeModal(); break;
+    case "close-modal":
+      if(typeof modalTapGuarded === "function" && modalTapGuarded()) break;
+      pendingImport = null; closeModal(); break;
     case "confirm-ok": {
+      if(typeof modalTapGuarded === "function" && modalTapGuarded()) break;
       var cb = confirmCallback;
       /* تأكيد فوق قائمة البيع اليدوي (حذف بيع منها):
          نقفل التأكيد بس ونرجع للقائمة، والحفظ يحدّثها
@@ -3194,6 +3243,7 @@ document.addEventListener("click", function(ev){
       /* «تخطي» في تنبيه الرقم: نقفل التنبيه بس ونرجع لنموذج
          العميل اللي تحته بخاناته، ونحفظه من غير رقم */
       closeModal();
+      if(typeof _modalOpenedAt !== "undefined") _modalOpenedAt = 0;
       var skipForm = document.querySelector('form[data-form="customer"]');
       if(skipForm){
         skipForm.dataset.skipPhone = "1";
@@ -3583,6 +3633,11 @@ document.addEventListener("submit", function(ev){
   var kind = form.getAttribute("data-form");
   if(!kind) return;
   ev.preventDefault();
+  /* ضغطة تانية وقعت على حفظ نافذة لسه فاتحة: تتجاهل،
+     والنموذج يفضل مفتوح لضغطة مقصودة بعد لحظة */
+  if(form.closest && form.closest(".modal") &&
+     typeof modalTapGuarded === "function" && modalTapGuarded())
+    return;
   var fd = new FormData(form);
   var id = form.getAttribute("data-id");
   var submitBtn = form.querySelector('[type="submit"]');

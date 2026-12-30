@@ -2722,17 +2722,26 @@ function canonicalPlatformName(name){
      المرشحين (أسماء المنصات وباقاتها وحساباتها) بيتبني مرة
      ويتخزن، وأي تغيير اسم/باقة/حساب يغيّر بصمته فيبطلها،
      ونتيجة كل اسم متخزنة فوق نفس البصمة */
-  var sigParts = [];
-  (state.platforms || []).forEach(function(p){
-    if(!p) return;
-    sigParts.push("P", p.id || "", p.name || "");
-    (p.plans || []).forEach(function(pl){
-      sigParts.push(pl && pl.name || ""); });
-  });
-  (state.accounts || []).forEach(function(a){
-    if(a) sigParts.push("A", a.platformId || "", a.platformName || "");
-  });
-  var ctxKey = JSON.stringify(sigParts);
+  /* سياق المرشحين متخزن على نسخة البيانات: أي حفظ/تطبيع
+     بيحرّك dataVersion فيبطلها، فنداءات نفس الحرف في خانة
+     المنصة ما يعيدوش بناء بصمة كل المنصات والحسابات */
+  var ctxKey = null;
+  if(_canonCtxCache && _canonCtxCache.ver === dataVersion &&
+     _canonCtxCache.key)
+    ctxKey = _canonCtxCache.key;
+  else{
+    var sigParts = [];
+    (state.platforms || []).forEach(function(p){
+      if(!p) return;
+      sigParts.push("P", p.id || "", p.name || "");
+      (p.plans || []).forEach(function(pl){
+        sigParts.push(pl && pl.name || ""); });
+    });
+    (state.accounts || []).forEach(function(a){
+      if(a) sigParts.push("A", a.platformId || "", a.platformName || "");
+    });
+    ctxKey = JSON.stringify(sigParts);
+  }
   var cacheKey = typed + "\n" + ctxKey;
   if(_canonNameCache){
     var hit = _canonNameCache.get(cacheKey);
@@ -2746,6 +2755,7 @@ function canonicalPlatformName(name){
     return result;
   }
   var ctx = _canonCtxCache;
+  if(ctx && ctx.key === ctxKey) ctx.ver = dataVersion;
   if(!ctx || ctx.key !== ctxKey){
     /* المرشحين: المنصات المسجلة + منصات الحسابات الرئيسية، عشان
        حساب Netflix يتلاقى بـ«نتفليكس» حتى لو المنصة مش في قائمة
@@ -2769,7 +2779,7 @@ function canonicalPlatformName(name){
     });
     ctx = _canonCtxCache = { key:ctxKey, candidates:candidates,
       candNorms:candidates.map(function(n){ return normalizeText(n); }),
-      platByNorm:platByNorm };
+      platByNorm:platByNorm, ver:dataVersion };
   }
   var candidates = ctx.candidates, candNorms = ctx.candNorms;
   for(var ei = 0; ei < candidates.length; ei++)
@@ -3811,7 +3821,15 @@ window.addEventListener("popstate", function(ev){
   if(typeof goto === "function")
     goto(st.sdView || "home", true);
 });
+/* ضغطة تانية سريعة (نفاد صبر على موبايل بطيء) ما تقعش جوه
+   النافذة اللي لسه فاتحة: تأكيد حذف/خلفية/إغلاق/حفظ بيستنوا
+   لحظة قصيرة بعد الفتح */
+var _modalOpenedAt = 0;
+function modalTapGuarded(){
+  return Date.now() - _modalOpenedAt < 300;
+}
 function openModal(title, bodyHtml, replace){
+  _modalOpenedAt = Date.now();
   var root = $("#modalRoot");
   if(!root.innerHTML) modalOpener = document.activeElement;
   /* مسودة النافذة الحالية تتحفظ قبل ما خاناتها تتشال أو
@@ -3899,7 +3917,7 @@ function closeModal(all){
 }
 function openConfirm(title, text, okLabel, cb){
   openModal(title, "<p>"+esc(text)+"</p>"+
-    '<div class="actions">'+
+    '<div class="actions confirm-actions">'+
       '<button class="btn btn-danger" type="button" data-action="confirm-ok">'+esc(okLabel)+"</button>"+
       /* «رجوع» مش «إلغاء»: في نافذة إلغاء الاشتراك الزرارين كانوا
          «الغي الاشتراك» و«إلغاء» شبه بعض والإنسان يتلخبط يدوس أنهي */

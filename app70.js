@@ -2017,7 +2017,18 @@ function portalRunPool(items, worker){
 /* الرقم السابق مرشح فك لطلبات التجديد المدفوعة بس:
    طلب تغيير كلمة مرور اتبعت بالرقم القديم ما يتطبقش
    بعد تغيير الرقم، صاحبه يدخل بالجديد ويطلب من جديد */
+/* خريطة الرقم للعميل بتتبني مع كل فحص خمول (كل 2.5 ثانية)
+   مرتين، والعملاء ما اتغيروش بين فحصين: تتخزن على نسخة
+   البيانات، وأي حفظ/تطبيع يبطلها */
+var _byPhoneCache = { ver:-1, plain:null, prev:null };
 function portalCandidatesByPhone(customers, includePrevPhone){
+  var ver = (typeof dataVersion !== "undefined") ? dataVersion : 0;
+  if(customers === (state && state.customers) &&
+     _byPhoneCache.ver === ver){
+    var hitMap = includePrevPhone ? _byPhoneCache.prev
+      : _byPhoneCache.plain;
+    if(hitMap) return hitMap;
+  }
   var byPhone = Object.create(null);
   (customers || []).forEach(function(c){
     if(!portalPasswordValid(c.portalPassword)) return;
@@ -2027,6 +2038,12 @@ function portalCandidatesByPhone(customers, includePrevPhone){
     if(prevPhone && prevPhone !== phone)
       (byPhone[prevPhone] = byPhone[prevPhone] || []).push(c);
   });
+  if(customers === (state && state.customers)){
+    if(_byPhoneCache.ver !== ver)
+      _byPhoneCache = { ver:ver, plain:null, prev:null };
+    if(includePrevPhone) _byPhoneCache.prev = byPhone;
+    else _byPhoneCache.plain = byPhone;
+  }
   return byPhone;
 }
 
@@ -4031,7 +4048,7 @@ function portalPasswordLineHtml(c){
   return '<span class="meta" style="display:block;margin-top:6px">كلمة المرور: ' +
     '<button type="button" data-action="portal-password-edit" data-id="' +
     esc(c.id) + '" aria-label="تعديل كلمة مرور ' + esc(c.name) + '" ' +
-    'style="background:none;border:none;padding:10px 8px;margin:-6px 0;' +
+    'style="background:none;border:none;padding:10px 8px;margin:0;' +
     'min-height:44px;display:inline-flex;align-items:center;gap:4px;font:inherit;' +
     'color:inherit;cursor:pointer"><strong dir="ltr">' +
     esc(shownPassword || "") + "</strong> ✏️</button></span>" +
@@ -4058,7 +4075,7 @@ function portalCardHtml(){
         'autocapitalize="off" autocorrect="off" spellcheck="false" ' +
         'maxlength="128" value="' + esc(pay.instapay) + '"></div>' +
       '<div class="field"><label for="payWalletInput">المحفظة</label>' +
-      '<input id="payWalletInput" type="tel" dir="ltr" ' +
+      '<input id="payWalletInput" type="tel" dir="ltr" autocomplete="tel" ' +
         'maxlength="128" value="' + esc(pay.wallet) + '"></div>' +
       '<button class="btn btn-primary btn-block" type="submit">حفظ</button>' +
     "</form>");
