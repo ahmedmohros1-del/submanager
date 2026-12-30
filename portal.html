@@ -3405,7 +3405,12 @@ function saveAdminContact(data){
     var contactText = JSON.stringify(
       { wallet:pay.wallet, instapay:pay.instapay,
         contact:pay.contact || "" });
-    if(contactText === lastAdminContactText) return;
+    /* الحارس بالذاكرة بس ما يكفيش: التخزين ممكن يتمسح
+       من بره (مساحة/تنضيف) فيفضل الكاش فاضياً رغم إن
+       النص «محفوظ» في الذاكرة، فالتخطي بشرط وجوده فعلاً */
+    if(contactText === lastAdminContactText &&
+       localStorage.getItem(CONTACT_KEY) === contactText)
+      return;
     localStorage.setItem(CONTACT_KEY, contactText);
     lastAdminContactText = contactText;
   }catch(e){}
@@ -3954,37 +3959,113 @@ if(typeof window !== "undefined" && window.addEventListener){
   window.addEventListener("blur", forgotLeftApp);
   window.addEventListener("focus", forgotBackToApp);
 }
+/* تجديد رقم/لينك «متابعة العملاء لنا» من مستند العميل
+   المنشور قبل التحويل: الكاش المحلي كان بيتجدد بس مع
+   دخول/تحديث ناجح، فتغيير أحمد (لينك لرقم مثلاً) ما
+   يوصلش لشاشة الدخول والضغطة تروح للقديم على طول.
+   إعادة التحقق ببيانات موجودة أصلاً (دخول محفوظ بمعرفه،
+   أو رقم وباسورد مكتوبين في الخانات) بمهلة قصيرة،
+   وفشلها/غياب البيانات يرجع للكاش من غير تعطيل.
+   ما بيعرّضش أي بيانات: بيحدّث التواصل بس */
+var forgotRefreshPromise = null;
+var lastContactRefreshAt = 0;
+function refreshAdminContact(){
+  if(forgotRefreshPromise) return forgotRefreshPromise;
+  var deadline = Date.now() + 3000;
+  var saved = null;
+  try{
+    if(typeof loadSavedLogin === "function")
+      saved = loadSavedLogin();
+  }catch(e){}
+  var attempt = null;
+  function accept(data){
+    return (data && validCustomerData(data)) ? data : null;
+  }
+  if(saved && saved.docId &&
+     typeof fetchDoc === "function"){
+    attempt = fetchDoc(saved.docId, 2500).then(accept,
+      function(){ return null; }).then(function(data){
+      if(data) return data;
+      /* المعرف المحفوظ ما جابش (باسورد اتغير/معلّق اتفعّل):
+         جرّب المعلّق وبعده الحالي ببحث عادي ضمن المهلة */
+      var pw = saved.pendingPassword || saved.password;
+      if(!pw || typeof lookupDetailed !== "function")
+        return null;
+      return lookupDetailed(saved.phone, pw,
+        { phoneIntl:saved.phoneIntl, docId:null }, deadline)
+        .then(function(r){ return accept(r && r.data); },
+          function(){ return null; });
+    });
+  }else if(saved && typeof lookupDetailed === "function"){
+    attempt = lookupDetailed(saved.phone, saved.password,
+      { phoneIntl:saved.phoneIntl, docId:saved.docId || null },
+      deadline).then(function(r){
+        return accept(r && r.data); },
+        function(){ return null; });
+  }else if(elPhone && elPassword &&
+      digitsOnly(elPhone.value).length >= 8 &&
+      validPassword(normalizePassword(elPassword.value)) &&
+      typeof lookupDetailed === "function"){
+    attempt = lookupDetailed(elPhone.value,
+      normalizePassword(elPassword.value), null, deadline)
+      .then(function(r){ return accept(r && r.data); },
+        function(){ return null; });
+  }
+  if(!attempt) return Promise.resolve(false);
+  lastContactRefreshAt = Date.now();
+  forgotRefreshPromise = withDeadline(attempt, deadline)
+    .then(function(data){
+      forgotRefreshPromise = null;
+      if(!data) return false;
+      saveAdminContact(data);
+      return true;
+    }, function(){
+      forgotRefreshPromise = null;
+      return false;
+    });
+  return forgotRefreshPromise;
+}
+var forgotPressSeq = 0;
 if(elForgot && elForgot.addEventListener)
   elForgot.addEventListener("click", function(ev){
-    var url = forgotPasswordUrl();
+    if(ev && ev.preventDefault) ev.preventDefault();
+    var seq = ++forgotPressSeq;
     if(forgotFallbackTimer){
       clearTimeout(forgotFallbackTimer);
       forgotFallbackTimer = null;
     }
     clearForgotMsg();
     forgotWentAway = false;
-    if(!url){
-      if(ev && ev.preventDefault) ev.preventDefault();
-      showError(forgotContactText() ||
-        "كلّم الإدارة على واتساب");
-      forgotMsgShown = true;
-      return;
+    function go(){
+      if(seq !== forgotPressSeq) return;
+      var url = forgotPasswordUrl();
+      if(!url){
+        showError(forgotContactText() ||
+          "كلّم الإدارة على واتساب");
+        forgotMsgShown = true;
+        return;
+      }
+      /* تحويل مباشر: مفيش رسالة قبل الفتح ولا بعده لو
+         التطبيق اتبدل. الاحتياطي بعد مهلة قصيرة بس لو
+         الصفحة لسه باينة (الفتح اتمنع) */
+      elForgot.href = url;
+      var text = forgotContactText() ||
+        "كلّم الإدارة على واتساب";
+      forgotFallbackTimer = setTimeout(function(){
+        forgotFallbackTimer = null;
+        if(forgotWentAway) return;
+        if(typeof document !== "undefined" &&
+           (document.hidden ||
+            document.visibilityState === "hidden")) return;
+        showError(text);
+        forgotMsgShown = true;
+      }, 1200);
+      if(typeof window !== "undefined" && window.location)
+        window.location.href = url;
     }
-    /* تحويل مباشر: مفيش رسالة قبل الفتح ولا بعده لو
-       التطبيق اتبدل. الاحتياطي بعد مهلة قصيرة بس لو
-       الصفحة لسه باينة (الفتح اتمنع) */
-    elForgot.href = url;
-    var text = forgotContactText() ||
-      "كلّم الإدارة على واتساب";
-    forgotFallbackTimer = setTimeout(function(){
-      forgotFallbackTimer = null;
-      if(forgotWentAway) return;
-      if(typeof document !== "undefined" &&
-         (document.hidden ||
-          document.visibilityState === "hidden")) return;
-      showError(text);
-      forgotMsgShown = true;
-    }, 1200);
+    /* جدّد التواصل من المنشور الأول لو فيه بيانات دخول،
+       وبعدها حوّل على طول؛ الفشل يحوّل بالكاش */
+    refreshAdminContact().then(go, go);
   });
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
@@ -4156,7 +4237,20 @@ function autoRefresh(){
       pendingAutoRefresh = true;
     return;
   }
-  if(!currentLogin || lookupBusy || pwBusy || document.hidden) return;
+  if(lookupBusy || pwBusy || document.hidden) return;
+  if(!currentLogin){
+    /* على شاشة الدخول وفيه دخول محفوظ (استعادة وقعت
+       بشبكة مثلاً): جدّد تواصل «نسيت كلمة المرور» في
+       الخلفية كل 30 ثانية على الأكثر، فتغيير أحمد يوصل
+       من غير دخول ناجح. من غير محفوظ مفيش حاجة تتجاب */
+    var refreshGap2 = Date.now() - lastContactRefreshAt;
+    if((refreshGap2 < 0 || refreshGap2 >= 30000) &&
+       elForm && elForm.style.display !== "none" &&
+       typeof loadSavedLogin === "function" &&
+       loadSavedLogin())
+      refreshAdminContact();
+    return;
+  }
   try{
     var ae = document.activeElement;
     /* التركيز جوه نموذج الباسورد بعد الإرسال (الخانات
@@ -4247,6 +4341,7 @@ var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   saveCachedData:saveCachedData, loadCachedData:loadCachedData,
   clearCachedData:clearCachedData, tryShowCached:tryShowCached,
   saveAdminContact:saveAdminContact,
+  refreshAdminContact:refreshAdminContact,
   adminWhatsAppNumber:adminWhatsAppNumber,
   forgotPasswordUrl:forgotPasswordUrl,
   forgotContactText:forgotContactText,

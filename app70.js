@@ -4003,6 +4003,7 @@ function portalSavePaySettings(name, instapay, wallet, contact){
   state.settings.forgotContact =
     portalNormalizeForgotContact(contact);
   portalS.lastFingerprint = "";
+  portalS.lastInputFingerprint = "";
   portalS.lastCheckAt = 0;
   return saveAndRender("اتحفظت طرق الدفع ✅").then(function(ok){
     if(ok) portalPublishExplicit();
