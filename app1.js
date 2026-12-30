@@ -1,6 +1,6 @@
 
 "use strict";
-/* Dealora — بسيط: حساباتي الرئيسية + عملائي.
+/* KYVARA — بسيط: حساباتي الرئيسية + عملائي.
    البيانات مشفرة على الجهاز: AES-256-GCM، والمفتاح ملفوف
    بكلمة المرور عبر PBKDF2. تقويم جوجل للحسابات الرئيسية بس.
    المزامنة اختيارية ومشفرة بكلمة المرور الموحدة. */
@@ -3000,7 +3000,7 @@ function originalPlatformStyle(name){
    الكروت في الشاشة الواحدة. الذاكرة بتتأكد إن المنصة لسه
    موجودة وأيقونتها ولونها ما اتغيروش، وإلا تتحسب من جديد */
 var platformTileCache = {};
-/* أول حرف بصري كامل زي Dealora Plus: العلم (حرفين
+/* أول حرف بصري كامل زي KYVARA Plus: العلم (حرفين
    إقليميين) والإيموجي المربوط بـZWJ ولون البشرة وعلامات
    التشكيل كلها جزء من نفس الحرف، فما يبانش نص علم أو
    أول شخص بس في الأفاتار وأيقونة المنصة */
@@ -3106,7 +3106,7 @@ function showAuth(){
        فوق بيانات ممكن تكون موجودة أصلاً */
     auth.innerHTML =
     '<div class="auth-wrap"><div class="auth-card">'+
-      "<h1>🔐 Dealora</h1>"+ msg +
+      "<h1>🔐 KYVARA</h1>"+ msg +
       (vaultLoadError
         ? '<div class="error-box">معرفتش أقرا بياناتك المحفوظة ' +
           'بياناتك زي ما هي، جرّب تاني ' +
@@ -3120,7 +3120,7 @@ function showAuth(){
   if(!vaultRecord){
     auth.innerHTML =
     '<div class="auth-wrap"><div class="auth-card">'+
-      "<h1>🔐 Dealora</h1>"+
+      "<h1>🔐 KYVARA</h1>"+
       msg +
       '<form data-form="setup">'+
         '<div class="field"><label for="setupPw">اعمل كلمة مرور</label>'+
@@ -3136,7 +3136,7 @@ function showAuth(){
   } else {
     auth.innerHTML =
     '<div class="auth-wrap"><div class="auth-card">'+
-      "<h1>🔐 Dealora</h1>"+
+      "<h1>🔐 KYVARA</h1>"+
       msg +
       '<form data-form="unlock">'+
         '<div class="field"><label for="unlockPw">كلمة المرور</label>'+
@@ -4082,7 +4082,7 @@ function waRenewLink(customer, sub){
   if(!parseDate(sub.end)) return "";
   var expired = parseDate(sub.end) && diffDays(todayStr(), sub.end) < 0;
   /* سعر التجديد سعر باقة نفس المدة الحالي، زي خيارات
-     Dealora Plus بالظبط (قرار أحمد 2026-12-24: التجديد
+     KYVARA Plus بالظبط (قرار أحمد 2026-12-24: التجديد
      مربوط بالباقات اللي عاملها): سعر الفترة القديم كان
      بيتبعت واتساب بعد رفع سعر الباقة فيوعد العميل بسعر
      غير اللي هيلاقيه في التطبيق. مفيش باقة مسعّرة لنفس
@@ -4114,7 +4114,7 @@ function waRenewLink(customer, sub){
       return o.m === waMonths; });
     if(!waSame.length) return "";
     /* باقتان نفس المدة بسعرين: سعر باقة اشتراكه نفسه زي
-       المنشور له في Dealora Plus، مش الأرخص. باقته
+       المنشور له في KYVARA Plus، مش الأرخص. باقته
        مش معروفة وسط المكررين = مفيش وعد بسعر والزرار
        يختفي لحد ما أحمد يصلح الباقات المكررة */
     var waPrices = [];
@@ -4213,7 +4213,7 @@ function utcStamp(d){
 function buildIcs(accounts){
   var lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//SocialDeals//Master Accounts//AR",
     "CALSCALE:GREGORIAN","METHOD:PUBLISH",
-    "X-WR-CALNAME:" + icsEscape("انتهاء حساباتي — Dealora")];
+    "X-WR-CALNAME:" + icsEscape("انتهاء حساباتي — KYVARA")];
   /* معرّف فاضي أو بيتصادم بعد التنضيف (a/b وa:b الاتنين
      a-b) كان بيطلع نفس UID لحسابين فالتقويم يدمجهم حدث
      واحد. البصمة من المعرّف الأصلي ثابتة بين التصديرات،
@@ -4343,13 +4343,13 @@ function exportTestAlarm(){
   var end = new Date(start.getTime() + 10*60000);
   var lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//SocialDeals//Test Alarm//AR",
     "CALSCALE:GREGORIAN","METHOD:PUBLISH",
-    "X-WR-CALNAME:" + icsEscape("تجربة إنذار Dealora"),
+    "X-WR-CALNAME:" + icsEscape("تجربة إنذار KYVARA"),
     "BEGIN:VEVENT",
     "UID:test-alarm-" + now.getTime() + "@socialdeals",
     "DTSTAMP:" + utcStamp(now),
     "DTSTART:" + utcStamp(start),
     "DTEND:" + utcStamp(end),
-    "SUMMARY:" + icsEscape("تجربة إنذار Dealora 🔔"),
+    "SUMMARY:" + icsEscape("تجربة إنذار KYVARA 🔔"),
     "DESCRIPTION:" + icsEscape("الإنذار شغال تمام"),
     "BEGIN:VALARM","ACTION:DISPLAY",
     "DESCRIPTION:" + icsEscape("الإنذار شغال 🔔"),

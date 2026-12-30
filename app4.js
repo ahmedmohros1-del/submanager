@@ -162,7 +162,7 @@ function render(){
     }
   }catch(e){}
   _lastRenderView = currentView;
-  $("#pageTitle").textContent = VIEW_TITLES[currentView] || "Dealora";
+  $("#pageTitle").textContent = VIEW_TITLES[currentView] || "KYVARA";
   $("#gearBtn").classList.toggle("active", currentView === "settings");
   $all("#bottomNav button").forEach(function(b){
     var isCur = b.getAttribute("data-view") === currentView;
