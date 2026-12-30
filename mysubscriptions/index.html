@@ -1,4 +1,4 @@
-<!-- My Subscriptions 2.11 (mysub-000211) -->
+<!-- My Subscriptions 2.12 (mysub-000212) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -3899,10 +3899,13 @@ function doLookup(phone, password, _remember, fromSaved,
     return false;
   });
 }
-/* «نسيت الباسورد»: الضغطة ما تبقاش صامتة أبداً. الغلاف
-   القديم (APK قبل v2.10) بيمنع أي لينك غير wa.me بصمت،
-   فالرقم/اللينك يظهر مكتوباً في رسالة دايماً قبل محاولة
-   الفتح، والعميل يقدر يقراه وينسخه حتى لو الفتح اتمنع */
+/* «نسيت الباسورد»: تحويل مباشر من غير أي رسالة (طلب أحمد
+   2026-12-30). الرسالة احتياطي بس لو التحويل اتمنع فعلاً:
+   الغلاف القديم (APK قبل v2.10) بيمنع أي لينك غير wa.me
+   بصمت، فلو الصفحة لسه باينة بعد مهلة قصيرة وما حصلش
+   خروج من التطبيق، الرقم/اللينك يظهر مكتوباً قابلاً
+   للنسخ. ولو التطبيق اتبدل فعلاً، الاحتياطي يتلغي وأي
+   رسالة منه تتمسح عند الرجوع */
 function forgotContactText(){
   var raw = adminContactRaw();
   if(/^https?:\/\//i.test(raw.contact))
@@ -3918,12 +3921,71 @@ function forgotContactText(){
     return "كلّم الإدارة: " + (raw.instapay || raw.wallet);
   return "";
 }
+var forgotFallbackTimer = null;
+var forgotWentAway = false;
+var forgotMsgShown = false;
+function clearForgotMsg(){
+  if(forgotMsgShown && elError){
+    elError.textContent = "";
+    elError.style.display = "none";
+  }
+  forgotMsgShown = false;
+}
+function forgotLeftApp(){
+  forgotWentAway = true;
+  if(forgotFallbackTimer){
+    clearTimeout(forgotFallbackTimer);
+    forgotFallbackTimer = null;
+  }
+  clearForgotMsg();
+}
+function forgotBackToApp(){
+  forgotWentAway = false;
+  clearForgotMsg();
+}
+if(typeof document !== "undefined" &&
+   document.addEventListener)
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden || document.visibilityState === "hidden")
+      forgotLeftApp();
+    else forgotBackToApp();
+  });
+if(typeof window !== "undefined" && window.addEventListener){
+  window.addEventListener("pagehide", forgotLeftApp);
+  window.addEventListener("blur", forgotLeftApp);
+  window.addEventListener("focus", forgotBackToApp);
+}
 if(elForgot && elForgot.addEventListener)
   elForgot.addEventListener("click", function(ev){
     var url = forgotPasswordUrl();
-    showError(forgotContactText() || "كلّم الإدارة على واتساب");
-    if(url){ elForgot.href = url; return; }
-    if(ev && ev.preventDefault) ev.preventDefault();
+    if(forgotFallbackTimer){
+      clearTimeout(forgotFallbackTimer);
+      forgotFallbackTimer = null;
+    }
+    clearForgotMsg();
+    forgotWentAway = false;
+    if(!url){
+      if(ev && ev.preventDefault) ev.preventDefault();
+      showError(forgotContactText() ||
+        "كلّم الإدارة على واتساب");
+      forgotMsgShown = true;
+      return;
+    }
+    /* تحويل مباشر: مفيش رسالة قبل الفتح ولا بعده لو
+       التطبيق اتبدل. الاحتياطي بعد مهلة قصيرة بس لو
+       الصفحة لسه باينة (الفتح اتمنع) */
+    elForgot.href = url;
+    var text = forgotContactText() ||
+      "كلّم الإدارة على واتساب";
+    forgotFallbackTimer = setTimeout(function(){
+      forgotFallbackTimer = null;
+      if(forgotWentAway) return;
+      if(typeof document !== "undefined" &&
+         (document.hidden ||
+          document.visibilityState === "hidden")) return;
+      showError(text);
+      forgotMsgShown = true;
+    }, 1200);
   });
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
@@ -4188,6 +4250,7 @@ var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   saveAdminContact:saveAdminContact,
   adminWhatsAppNumber:adminWhatsAppNumber,
   forgotPasswordUrl:forgotPasswordUrl,
+  forgotContactText:forgotContactText,
   intlPhoneValue:intlPhoneValue,
   renewMaterialCheck:renewMaterialCheck,
   savePendingRenewalFor:savePendingRenewalFor,
