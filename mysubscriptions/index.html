@@ -1,4 +1,4 @@
-<!-- KYVARA Plus 2.20 (mysub-000220) -->
+<!-- KYVARA Plus 2.21 (mysub-000221) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -3984,6 +3984,68 @@ if(typeof window !== "undefined" && window.addEventListener){
   window.addEventListener("blur", forgotLeftApp);
   window.addEventListener("focus", forgotBackToApp);
 }
+/* مستند التواصل العام public/contact: فيه «متابعة العملاء
+   لنا» بس (رقم/لينك أحمد حاطه عشان العملاء يكلموه، مش
+   سر)، قراءته عامة وكتابته للفريق بس. العميل الجديد اللي
+   عمره ما دخل وخاناته فاضية ما عندوش كاش ولا بيانات
+   دخول يجيب بيها مستنده، فمن غير المستند ده «نسيت كلمة
+   المرور» كانت ترجع لرقم المحفظة (بلاغ أحمد 2026-12-31).
+   404 = الخانة فاضية عند أحمد فالتواصل يتمسح من الكاش
+   ويفضل بديل المحفظة. 403/فشل نت (قواعد لسه ما اتنشرتش
+   مثلاً) يسيب الكاش زي ما هو من غير تعطيل */
+function savePublicContact(contact){
+  try{
+    var raw = adminContactRaw();
+    var text = JSON.stringify({ wallet:raw.wallet,
+      instapay:raw.instapay,
+      contact:normalizeForgotContact(contact) });
+    if(text !== lastAdminContactText ||
+       localStorage.getItem(CONTACT_KEY) !== text){
+      localStorage.setItem(CONTACT_KEY, text);
+      lastAdminContactText = text;
+    }
+  }catch(e){}
+}
+function fetchPublicContact(){
+  if(typeof fetch !== "function" ||
+     typeof PROJECT === "undefined" ||
+     typeof API_KEY === "undefined")
+    return Promise.resolve(false);
+  var url = "https://firestore.googleapis.com/v1/projects/" +
+    PROJECT + "/databases/(default)/documents/public/contact" +
+    "?key=" + API_KEY;
+  var controller = null, timer = null, settled = false;
+  var opts = { cache:"no-store" };
+  try{
+    if(typeof AbortController !== "undefined"){
+      controller = new AbortController();
+      opts.signal = controller.signal;
+    }
+  }catch(e){}
+  var request = fetch(url, opts).then(function(r){
+    if(r.status === 404){ savePublicContact(""); return true; }
+    if(!r.ok) return false;
+    return r.json().then(function(json){
+      var f = json && json.fields;
+      var v = f && f.contact && f.contact.stringValue;
+      if(typeof v !== "string") return false;
+      savePublicContact(v);
+      return true;
+    }, function(){ return false; });
+  }, function(){ return false; });
+  if(typeof setTimeout !== "function") return request;
+  var timeout = new Promise(function(resolve){
+    timer = setTimeout(function(){
+      settled = true;
+      try{ if(controller) controller.abort(); }catch(e){}
+      resolve(false);
+    }, 2500);
+  });
+  return Promise.race([request, timeout]).then(function(v){
+    if(timer) clearTimeout(timer);
+    return settled ? false : v;
+  });
+}
 /* تجديد رقم/لينك «متابعة العملاء لنا» من مستند العميل
    المنشور قبل التحويل: الكاش المحلي كان بيتجدد بس مع
    دخول/تحديث ناجح، فتغيير أحمد (لينك لرقم مثلاً) ما
@@ -3995,6 +4057,21 @@ if(typeof window !== "undefined" && window.addEventListener){
 var forgotRefreshPromise = null;
 var lastContactRefreshAt = 0;
 function refreshAdminContact(){
+  if(forgotRefreshPromise) return forgotRefreshPromise;
+  /* العام الأول: بيشتغل من غير أي بيانات دخول، فالعميل
+     الجديد يوصل لتواصل أحمد قبل أول دخول. فشله (قواعد
+     لسه ما اتنشرتش/نت واقع) يكمل لمسار مستند العميل */
+  forgotRefreshPromise = fetchPublicContact().then(function(ok){
+    forgotRefreshPromise = null;
+    if(ok){ lastContactRefreshAt = Date.now(); return true; }
+    return refreshAdminContactFromDoc();
+  }, function(){
+    forgotRefreshPromise = null;
+    return refreshAdminContactFromDoc();
+  });
+  return forgotRefreshPromise;
+}
+function refreshAdminContactFromDoc(){
   if(forgotRefreshPromise) return forgotRefreshPromise;
   var deadline = Date.now() + 3000;
   var saved = null;
@@ -4267,12 +4344,11 @@ function autoRefresh(){
     /* على شاشة الدخول وفيه دخول محفوظ (استعادة وقعت
        بشبكة مثلاً): جدّد تواصل «نسيت كلمة المرور» في
        الخلفية كل 30 ثانية على الأكثر، فتغيير أحمد يوصل
-       من غير دخول ناجح. من غير محفوظ مفيش حاجة تتجاب */
+       من غير دخول ناجح، وحتى من غير دخول محفوظ خالص:
+       مستند التواصل العام بييجي قبل أول دخول */
     var refreshGap2 = Date.now() - lastContactRefreshAt;
     if((refreshGap2 < 0 || refreshGap2 >= 30000) &&
-       elForm && elForm.style.display !== "none" &&
-       typeof loadSavedLogin === "function" &&
-       loadSavedLogin())
+       elForm && elForm.style.display !== "none")
       refreshAdminContact();
     return;
   }
@@ -4347,6 +4423,9 @@ function restoreSavedLogin(){
   return true;
 }
 restoreSavedLogin();
+/* عميل جديد على شاشة الدخول: هات تواصل «نسيت كلمة
+   المرور» العام من دلوقتي، فالضغطة تحوّل على طول */
+refreshAdminContact();
 /* للاختبارات بس */
 var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   docId:docId, phoneCandidates:phoneCandidates,

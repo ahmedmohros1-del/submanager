@@ -1413,8 +1413,62 @@ function portalMaskedMatchesKnown(desired, masked){
       String(m.cid || "") === String(desired[id].cid || "");
   });
 }
+/* مستند التواصل العام public/contact: «متابعة العملاء لنا»
+   بس، قراءته عامة وكتابته للفريق. العميل الجديد اللي عمره
+   ما دخل ما يقدرش يجيب مستنده المنشور (محتاج رقمه
+   وباسورده) ف«نسيت كلمة المرور» كانت ترجع لرقم المحفظة
+   (بلاغ أحمد 2026-12-31). بيتنشر مع كل نشر/فتح/حفظ
+   إعدادات، والخانة الفاضية تمسحه. فشله (قواعد لسه ما
+   اتنشرتش) ما يعطّلش نشر العملاء، وبيتعاد بهدوء */
+var portalPublicContact = { value:null, okAt:0, tryAt:0,
+  busy:false };
+function portalPublishPublicContact(password){
+  if(!state || !password || portalPublicContact.busy ||
+     typeof syncApi !== "function")
+    return Promise.resolve(false);
+  var value = portalPaySettings().contact || "";
+  var now = Date.now();
+  if(portalPublicContact.value === value &&
+     portalPublicContact.okAt &&
+     now - portalPublicContact.okAt >= 0 &&
+     now - portalPublicContact.okAt < 10 * 60 * 1000)
+    return Promise.resolve(true);
+  if(portalPublicContact.value === value &&
+     portalPublicContact.tryAt &&
+     now - portalPublicContact.tryAt >= 0 &&
+     now - portalPublicContact.tryAt < 60000 &&
+     !portalPublicContact.okAt)
+    return Promise.resolve(false);
+  portalPublicContact.busy = true;
+  portalPublicContact.value = value;
+  portalPublicContact.tryAt = now;
+  portalPublicContact.okAt = 0;
+  var req = value
+    ? syncApi(password,
+        "/public/contact?updateMask.fieldPaths=contact" +
+        "&updateMask.fieldPaths=updatedAt",
+        { method:"PATCH", body:JSON.stringify({ fields:{
+          contact:{ stringValue:value },
+          updatedAt:{ integerValue:String(syncNowMs()) } } }) })
+    : syncApi(password, "/public/contact", { method:"DELETE" });
+  return req.then(function(r){
+    portalPublicContact.busy = false;
+    if(r.ok || (!value && r.status === 404)){
+      portalPublicContact.okAt = Date.now();
+      return true;
+    }
+    return false;
+  }, function(){
+    portalPublicContact.busy = false;
+    return false;
+  });
+}
 function portalPublish(password, force, freshSync, isRetry, explicit){
   if(!state || !password) return Promise.resolve(false);
+  /* التواصل العام مع كل نشر/فتح/حفظ، حتى لو نشر العملاء
+     هيتخطى بالبصمة: قيمة موجودة توصل للعميل الجديد من
+     غير ما أحمد يعيد الحفظ */
+  portalPublishPublicContact(password).catch(function(){});
   if(portalS.busy){ portalS.rerun = true; return Promise.resolve(false); }
   /* صريح = تعديل محلي أو طلب مباشر (زرار/فتح/حفظ)، مش
      فحص دوري: الفحص الدوري بييجي freshSync من syncNow
@@ -4540,6 +4594,7 @@ var __portal = {
   docId:portalDocId,
   desiredDocs:portalDesiredDocs,
   customerData:portalCustomerData, publish:portalPublish,
+  publishPublicContact:portalPublishPublicContact,
   enabled:portalEnabled, newPassword:portalNewPassword,
   setPassword:portalSetPassword,
   passwordLineHtml:portalPasswordLineHtml,
