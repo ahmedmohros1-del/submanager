@@ -198,9 +198,10 @@ function moneyTextOk(raw){
   if(s.indexOf("٬") >= 0)
     return /^\d{1,3}(٬\d{3})+([.,٫]\d+)?$/.test(s);
   if(s.indexOf("٫") >= 0)
-    return /^\d+٫\d+$/.test(s) || /^٫\d+$/.test(s) ||
-      /^\d{1,3}(,\d{3})+٫\d+$/.test(s) ||
-      /^\d{1,3}(\.\d{3})+٫\d+$/.test(s);
+    /* «150٫» زي «150.» و«150,» بالظبط، وnum بيقراها 150 */
+    return /^\d+٫\d*$/.test(s) || /^٫\d+$/.test(s) ||
+      /^\d{1,3}(,\d{3})+٫\d*$/.test(s) ||
+      /^\d{1,3}(\.\d{3})+٫\d*$/.test(s);
   var hasDot = s.indexOf(".") >= 0, hasComma = s.indexOf(",") >= 0;
   if(hasDot && hasComma)
     return /^\d{1,3}(,\d{3})+\.\d+$/.test(s) ||
@@ -2229,7 +2230,12 @@ function normalizeState(){
         ? Math.min(at, logNow) : 0,
       payMethod:cap(r.payMethod, 20),
       payerPhone:cap(r.payerPhone, 32),
-      payTo:cap(r.payTo, 64) };
+      payTo:cap(r.payTo, 64),
+      /* لقطة طلب تغيير باسورد صاحب رقمه مش موجود (العميل
+         اتحذف): علامتها تفضل عشان تبان وتترفض من مكانها */
+      pwChangeId:cap(r.pwChangeId, 100),
+      invalid:cap(r.invalid, 100),
+      undecryptable:!!r.undecryptable };
     capStamp(row, r);
     row._ord = ord;
     var prev = orphanById[id];
@@ -2882,7 +2888,7 @@ function ensurePlatform(name){
   if(found){ found.active = true; return found; }
   var st = originalPlatformStyle(name);
   var p = ensureStandardPlans({ id:uid(), name:name, category:"",
-    icon:st ? st.icon : "", color:st ? st.color : "#0e7a5f",
+    icon:st ? st.icon : "", color:st ? st.color : "#123f7b",
     notes:"", active:true, plans:[] });
   state.platforms.push(p);
   /* منصة اتحذفت ورجعت بنفس الاسم: اشتراكاتها المنتهية/
@@ -2985,7 +2991,7 @@ var ORIGINAL_PLATFORM_STYLE = [
   { keys:["apple","ابل"], icon:"🍎", color:"#fa2d48" },
   { keys:["chatgpt"], icon:"🤖", color:"#10a37f" },
   { keys:["canva","كانفا"], icon:"🎨", color:"#7d2ae8" },
-  { keys:["game","العاب","ألعاب"], icon:"🎮", color:"#0e7a5f" }
+  { keys:["game","العاب","ألعاب"], icon:"🎮", color:"#123f7b" }
 ];
 function originalPlatformStyle(name){
   var n = String(name||"").toLowerCase();
@@ -3062,7 +3068,7 @@ function platformTile(name, small){
   var st = originalPlatformStyle(name);
   var icon = st ? st.icon
     : (String(name||"").trim() ? firstChar(String(name).trim()).toUpperCase() : "🎬");
-  var color = st ? st.color : "#0e7a5f";
+  var color = st ? st.color : "#123f7b";
   var p = null;
   if(state){
     var want = String(name||"").trim().toLowerCase();
@@ -3075,7 +3081,7 @@ function platformTile(name, small){
     if(p){
       if(p.icon) icon = p.icon;
       if(p.color && /^#[0-9a-fA-F]{6}$/.test(p.color) &&
-         (!st || p.color.toLowerCase() !== "#0e7a5f")) color = p.color;
+         (!st || p.color.toLowerCase() !== "#123f7b")) color = p.color;
     }
   }
   var html = '<span class="plat-tile'+(small?" sm":"")+'" aria-hidden="true"'+
@@ -4331,7 +4337,7 @@ function exportIcs(){
     return;
   }
   if(!downloadFile(buildIcs(accounts),
-      "socialdeals-accounts-" + todayStr() + ".ics",
+      "kyvara-accounts-" + todayStr() + ".ics",
       "text/calendar;charset=utf-8")) return;
   /* على أندرويد النجاح بييجي بعد اختيار المكان في
      __sdFileSaved، مش قبلها */
@@ -4355,7 +4361,7 @@ function exportTestAlarm(){
     "DESCRIPTION:" + icsEscape("الإنذار شغال 🔔"),
     "TRIGGER:-PT1M","END:VALARM","END:VEVENT","END:VCALENDAR"];
   if(!downloadFile(lines.map(foldIcsLine).join("\r\n") + "\r\n",
-      "socialdeals-test-alarm.ics",
+      "kyvara-test-alarm.ics",
       "text/calendar;charset=utf-8")) return;
   var alarmAt = new Date(now.getTime() + 60*60000);
   var timeText;

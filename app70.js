@@ -2299,16 +2299,44 @@ function portalProcessPwChanges(password){
     return portalRunPool(items, function(item){
         if(state !== processState) return null;
         return tryDecrypt(item).then(function(hit){
+          /* مفيش مرشح دلوقتي (العميل اتحذف أو رقمه اتعدل
+             بعد ما بعت): احتفاظ 7 أيام زي التجديدات بدل
+             مسح فوري، وباين في «التجديدات» برقمه لحد ما
+             السبب يتصلح فيتطبق أو أحمد يرفضه، وبعد المهلة
+             يتمسح. رجوع المرشح بيشيل اللقطة */
+          var keepNoCand = !hit && item.noCandidate &&
+            !portalKeepExpired("p", item.id,
+              item.rawCreatedAt, item.serverAt);
+          if(!Array.isArray(processState.orphanRenewals))
+            processState.orphanRenewals = [];
+          var pwOrphanId = "pwchange-" + item.id;
+          if(keepNoCand){
+            if(!processState.orphanRenewals.some(function(e){
+                 return e && e.id === pwOrphanId; })){
+              processState.orphanRenewals.push({
+                id:pwOrphanId, pwChangeId:item.id,
+                customerId:"", sid:"",
+                name:"طلب تغيير باسورد — صاحب الرقم مش معروف",
+                phone:item.phone, password:"",
+                platform:"", plan:"", months:0, price:0,
+                fullPrice:0,
+                at:portalTrustedTs(item.serverAt) ||
+                  portalTrustedTs(item.createdAt) ||
+                  portalNowTrusted(),
+                payMethod:"", payerPhone:"", payTo:"",
+                invalid:"العميل اتحذف", undecryptable:true });
+              changed = true;
+            }
+          } else if(processState.orphanRenewals.some(
+              function(e){ return e && e.id === pwOrphanId; })){
+            processState.orphanRenewals =
+              processState.orphanRenewals.filter(function(e){
+                return !e || e.id !== pwOrphanId; });
+            changed = true;
+          }
           if(hit) successes.push(hit);
           else if(item.invalid) dead.push(item);
-          /* مفيش مرشح دلوقتي (رقم العميل اتعدل أو باسورده
-             بقت غير صالحة بعد ما بعت): احتفاظ 7 أيام زي
-             التجديدات بدل مسح فوري، يمكن السبب يتصلح
-             فيتطبق، وبعد المهلة يتمسح */
-          else if(item.noCandidate &&
-                  !portalKeepExpired("p", item.id,
-                    item.rawCreatedAt, item.serverAt))
-            kept.push(item);
+          else if(keepNoCand) kept.push(item);
           else if(item.noCandidate) dead.push(item);
           else if(item.ambiguous || item.deferred) kept.push(item);
           else remaining.push(item);
@@ -2863,9 +2891,24 @@ function portalProcessRenewals(password){
       return deleteRequest(id);
     }
     var candidates = byPhone[phone] || [];
-    /* مفيش مرشح دلوقتي (رقم العميل اتعدل بعد الدفع مثلاً):
-       احتفاظ 7 أيام بدل مسح فوري لطلب مدفوع */
-    if(!candidates.length) return keepOrDelete(id, createdAt, serverAt);
+    /* مفيش مرشح دلوقتي (العميل اتحذف أو رقمه اتعدل بعد
+       الدفع): الطلب المدفوع يبان في «التجديدات» برقمه
+       وزرار الرفض بس بدل ما يفضل مخفي 7 أيام ويتمسح
+       بصمت، ولو السبب اتصلح (الرقم رجع) السرد الجاي
+       يفكه ويعرضه عادي. مهلة الاحتفاظ 7 أيام زي ما هي */
+    if(!candidates.length){
+      if(portalKeepExpired("r", id, createdAt, serverAt))
+        return deleteRequest(id);
+      var unknownAt = portalTrustedTs(serverAt) ||
+        portalTrustedTs(createdAt) || portalNowTrusted();
+      return Promise.resolve({ id:id, phone:phone,
+        key:phone + "\n" + iv + "\n" + data,
+        customerId:"", name:"صاحب الرقم مش معروف", sid:"",
+        months:0, price:0, fullPrice:0, at:unknownAt,
+        invalid:"العميل اتحذف", undecryptable:true,
+        requestedEnd:"", platform:"",
+        payMethod:"", payerPhone:"", payTo:"" });
+    }
     var key = phone + "\n" + iv + "\n" + data;
     var cached = portalRenewalCache[id];
     if(cached && cached.key === key){
@@ -3597,9 +3640,11 @@ function portalRenewalsCardHtml(){
         row("وقت الطلب", esc(portalRenewalWhenText(entry.at))) +
         '<div class="meta renewal-row">⚠️ الطلب ده مش قابل ' +
         "للتجديد دلوقتي: " +
-        esc(entry.undecryptable
-          ? "مش قادرين نقرا تفاصيله"
-          : portalRenewalInvalidReason(cust, sub, terms)) +
+        esc(entry.invalid && entry.invalid !== "undecryptable"
+          ? entry.invalid
+          : entry.undecryptable
+            ? "مش قادرين نقرا تفاصيله"
+            : portalRenewalInvalidReason(cust, sub, terms)) +
         " — صلّح السبب أو ارفضه</div>" +
         '<div class="actions renewal-actions">' +
           '<button class="btn btn-sm btn-danger" type="button" ' +
@@ -3896,6 +3941,11 @@ function portalConfirmRenewal(id){
    تحاول مسحه وما تعرضوش. الحفظ الفاشل بيرجّع القرار
    والطلب يفضل معلّقاً للمحاولة تاني. المرفوض ما يدخلش
    خانة اللي اتجددوا */
+/* رسالة رفض أحمد القصيرة بالظبط، مكان واحد للتجديد
+   وطلب تغيير الباسورد اليتيم */
+function portalRejectSaved(){
+  return saveAndRender("اترفض الطلب ✅");
+}
 function portalRejectRenewal(id){
   if(portalRenewalActing[id]) return Promise.resolve(false);
   var entry = portalRenewalsList.filter(function(e){
@@ -3923,6 +3973,30 @@ function portalRejectRenewal(id){
     return Promise.resolve(done(false));
   }
   var rejectState = state;
+  /* لقطة طلب تغيير باسورد صاحب رقمه مش موجود: الرفض
+     بيمسح مستند طلب الباسورد نفسه ويشيل اللقطة، من غير
+     سجل قرار تجديد (ده مش تجديد أصلاً) */
+  if(entry.pwChangeId){
+    var pwDel;
+    try{
+      pwDel = syncApi(password,
+        "/pwchanges/" + encodeURIComponent(entry.pwChangeId),
+        { method:"DELETE" });
+    }catch(e){ pwDel = Promise.reject(e); }
+    return Promise.resolve(pwDel).then(function(r){
+      if(state !== rejectState) return false;
+      if(!r || (!r.ok && r.status !== 404))
+        throw new Error("pwchange-delete");
+      portalRenewalRemove(id);
+      portalS.lastFingerprint = "";
+      portalS.lastCheckAt = 0;
+      return portalRejectSaved()
+        .then(function(){ return true; });
+    }).catch(function(){
+      toast("الرفض ما كملش، الطلب لسه موجود");
+      return false;
+    }).then(done, function(){ return done(false); });
+  }
   var check;
   try{
     check = syncApi(password, "/renewals/" + encodeURIComponent(id),
@@ -3973,7 +4047,7 @@ function portalRejectRenewal(id){
     terms, "");
   portalS.lastFingerprint = "";
   portalS.lastCheckAt = 0;
-  return saveAndRender("اترفض الطلب ✅").then(function(ok){
+  return portalRejectSaved().then(function(ok){
     if(!ok) return false;
     portalRenewalRemove(id);
     return portalRenewalDelete(password, id).then(function(){

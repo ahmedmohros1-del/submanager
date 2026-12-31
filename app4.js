@@ -524,6 +524,29 @@ function _searchPrep(query){
      q.split(" ").every(function(t){
        return /^\+?\d+$/.test(t) || !/\d/.test(t); }))
     suffix = digits;
+  /* بادئة دولية صريحة قصيرة أثناء الكتابة («+2» لحد
+     «+201098» أو «00201»): الرقم المحفوظ محلياً ما فيهوش
+     «+20» فالمطابقة النصية كانت ترجع «مفيش نتائج» لحد ما
+     الأرقام توصل 7، و5-6 أرقام منها كانت تتفسر لاحقة رقم
+     مش بادئته. البادئة دي تتطابق على أول الرقم الموحد في
+     searchMatch، وتلغي تفسير اللاحقة لنفس الأرقام */
+  var intlPrefix = null;
+  var qToks = q ? q.split(" ") : [];
+  if(qToks.length && qToks.every(function(t){
+       return /^\+?\d+$/.test(t); }) &&
+     (qToks[0].charAt(0) === "+" ||
+      qToks[0].indexOf("00") === 0)){
+    var pd = qToks[0].indexOf("00") === 0
+      ? digits.slice(2) : digits;
+    if(pd.length >= 1 && pd.length < 7) intlPrefix = pd;
+  }else{
+    var intlToks = qToks.filter(function(t){
+      return /^\+\d+$/.test(t); });
+    if(intlToks.length === 1 && digits.length < 7 &&
+       intlToks[0].length - 1 < 7)
+      intlPrefix = intlToks[0].slice(1);
+  }
+  if(intlPrefix) suffix = null;
   var wants = null;
   if(digits.length >= 7 && typeof canonicalPhone === "function"){
     wants = [canonicalPhone(digits)];
@@ -565,6 +588,7 @@ function _searchPrep(query){
   _searchPrepCache = { raw:raw, cc:ccKey, q:q,
     tokens:q ? q.split(" ") : [], dates:dates,
     digits:digits, wants:wants, suffix:suffix,
+    intlPrefix:intlPrefix,
     aliases:aliases, aliasPairs:aliasPairs,
     /* بحث علامات ترقيم بس («.»/«؟؟») بيبقى فاضي بعد
        التطبيع، فكان بيطابق الكل كأن مفيش بحث: النص
@@ -683,8 +707,23 @@ function searchMatch(haystack, query, preparedHay){
      الرقم بس: «سارة 010…» ما تلاقيش محمد لمجرد إن الرقم رقمه،
      وباقي الكلمات (اسم أو مرادف منصة) لازم تتطابق هي كمان */
   try{
-    if(prep.wants || prep.suffix){
+    if(prep.wants || prep.suffix || prep.intlPrefix){
       var phoneHit = _searchPhones(h).some(function(canon){
+        if(prep.intlPrefix){
+          /* البادئة الدولية على أول الرقم الموحد: الرقم
+             المحلي الموحد يبدأ بصفر بدل كود الدولة
+             («+20109» = «0109…»)، وبادئة أقصر من كود
+             الدولة نفسه («+2») تطابق أرقام الدولة المحلية،
+             والرقم الأجنبي الموحد يفضل بصيغته الدولية */
+          var ip = prep.intlPrefix, ccP = prep.cc || "20";
+          if(canon.indexOf(ip) === 0) return true;
+          if(ip.indexOf(ccP) === 0)
+            return canon.indexOf(
+              "0" + ip.slice(ccP.length)) === 0;
+          if(ccP.indexOf(ip) === 0)
+            return canon.charAt(0) === "0";
+          return false;
+        }
         if(prep.suffix &&
            canon.slice(-prep.suffix.length) === prep.suffix)
           return true;
@@ -3027,7 +3066,7 @@ function exportBackup(confirmedBig){
     backupSavePending = androidSave;
     var downloadStarted = downloadFile(
       JSON.stringify(payload, null, 2),
-      "socialdeals-backup-" + todayStr() + ".json",
+      "kyvara-backup-" + todayStr() + ".json",
       "application/json");
     if(!downloadStarted){
       backupSavePending = false;
@@ -3372,22 +3411,27 @@ document.addEventListener("click", function(ev){
               !live.some(function(x){ return x.id === e.id; }); });
         return live.concat(orphans);
       };
-      var cSubs = [], cPending = [], cCredit = 0;
-      if(c){
-        /* رصيد دفع زيادة هيضيع مع الحذف: يبان في التأكيد
-           زي الدين، مش يختفي بصمت */
-        cCredit = state.subscriptions.reduce(function(sum, x){
-          return x.customerId === c.id &&
+      var custCredit = function(cust){
+        return state.subscriptions.reduce(function(sum, x){
+          return x.customerId === cust.id &&
             String(x.status || "") !== "cancelled"
             ? sum + Math.max(0, num(x.paid) - num(x.price)) : sum;
         }, 0) + (state.sales || []).reduce(function(sum, x){
           return String(x.status || "") !== "cancelled" &&
-            saleBelongsToCustomer(x, c)
+            saleBelongsToCustomer(x, cust)
             ? sum + Math.max(0, num(x.paid) - num(x.amount)) : sum;
         }, 0);
+      };
+      var cSubs = [], cPending = [], cCredit = 0, cSubIds = "";
+      if(c){
+        /* رصيد دفع زيادة هيضيع مع الحذف: يبان في التأكيد
+           زي الدين، مش يختفي بصمت */
+        cCredit = custCredit(c);
         cPending = custPendingRenewals(c.id);
         var cGuard = custDeleteGuard(c);
         cSubs = cGuard.subs;
+        cSubIds = cSubs.map(function(x){ return x.id; })
+          .sort().join(",");
         if(cGuard.active > 0 || cGuard.owed > 0.005){
           custGuardMsg(c, cGuard);
           break;
@@ -3421,6 +3465,18 @@ document.addEventListener("click", function(ev){
           if(pending2.length !== cPending.length){
             toast("العميل عنده " + pending2.length +
               " فيه طلب تجديد معلّق مدفوع، احذف تاني لو متأكد");
+            render(); return;
+          }
+          /* اشتراك أو رصيد دفع زيادة وصل بالمزامنة ونافذة
+             التأكيد مفتوحة: نص التأكيد اللي شافه أحمد ما
+             كانش شاملهم، فالحذف يقف ويتعاد من الأول بدل
+             ما يمسحهم بصمت */
+          var subIds2 = g2.subs.map(function(x){ return x.id; })
+            .sort().join(",");
+          if(subIds2 !== cSubIds ||
+             Math.abs(custCredit(c2) - cCredit) > 0.005){
+            toast("العميل اتغير وعنده " + g2.subs.length +
+              " اشتراك دلوقتي، احذف تاني لو متأكد");
             render(); return;
           }
           /* لقطة الطلبات المعلّقة قبل الحذف: الطلب نفسه مشفر
@@ -4481,7 +4537,8 @@ document.addEventListener("submit", function(ev){
        في الاسم كان الأول يروح لخانته والتاني يفضل محفوظ جوه
        الاسم نفسه. نفس الرقم مكرر يتنضف عادي، ورقمين مختلفين
        الحفظ يقف عشان أحمد يختار الصح بدل ما رقم يضيع. */
-    /* الرقم الملزوق بمسافات أو شرطات («01099 999999» أو
+    /* الرقم الملزوق بمسافات أو شرطات أو نقط أو أقواس
+       («0100.000.0009» أو «(0100) 000-0009» أو «01099 999999» أو
        «+20 109 999 9999») رقم صحيح برضه ويتنقل لخانته، مش
        يفضل محفوظ جوه الاسم عشان شكله مفصول. */
     /* الرقم الدولي الصريح (+966… أو 00966…) والرقم المحلي
@@ -4502,8 +4559,8 @@ document.addEventListener("submit", function(ev){
       /* البادئة نفسها ممكن تكون بأرقام عربية/فارسية/عريضة
          («٠١٠…» جوه الاسم) زي باقي الرقم، وإلا الرقم يفضل
          محفوظ جوه الاسم وخانة الواتساب فاضية */
-      "(?:\\+[2٢۲２][0٠۰０]|[0٠۰０]{2}[2٢۲２][0٠۰０])[ -]?[1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
-      "|[0٠۰０][1١۱１](?:[ -]?[0-9٠-٩۰-۹０-９]){9}" +
+      "(?:\\+[2٢۲２][0٠۰０]|[0٠۰０]{2}[2٢۲２][0٠۰０])[ .()\-]*[1١۱１](?:[ .()\-]*[0-9٠-٩۰-۹０-９]){9}" +
+      "|[0٠۰０][1١۱１](?:[ .()\-]*[0-9٠-٩۰-۹０-９]){9}" +
       /* كود مصر العاري (20100…) والمشترك العاري من غير صفر
          (100…) جوه الاسم بيتنقلوا لخانتهم زي +20 و01 بالظبط،
          بس لو بادئة موبايل مصري صالحة فعلاً (010/011/012/015)
@@ -4511,11 +4568,11 @@ document.addEventListener("submit", function(ev){
          مش رقم (النظرة السالبة تحت)، فتاريخ أو مبلغ أو رقم
          طلب شبه الرقم ما يتلقطش إلا لو رقم موبايل صالح */
       (ccNow === "20"
-        ? "|[2٢۲２][0٠۰０][ -]?[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ -]?[0-9٠-٩۰-۹０-９]){8}" +
-          "|[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ -]?[0-9٠-٩۰-۹０-９]){8}"
+        ? "|[2٢۲２][0٠۰０][ .()\-]*[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ .()\-]*[0-9٠-٩۰-۹０-９]){8}" +
+          "|[1١۱１][0٠۰０1١۱１2٢۲２5٥۵５](?:[ .()\-]*[0-9٠-٩۰-۹０-９]){8}"
         : "") +
-      "|(?:\\+|[0٠۰０]{2})(?:[ -]?[0-9٠-٩۰-۹０-９]){8,15}" +
-      (ccNow !== "20" ? "|[0٠۰０](?:[ -]?[0-9٠-٩۰-۹０-９]){7,10}" : "") +
+      "|(?:\\+|[0٠۰０]{2})(?:[ .()\-]*[0-9٠-٩۰-۹０-９]){8,15}" +
+      (ccNow !== "20" ? "|[0٠۰０](?:[ .()\-]*[0-9٠-٩۰-۹０-９]){7,10}" : "") +
       ")(?![0-9٠-٩۰-۹０-９])", "g");
     var phonesInName = [], phoneMatch;
     while((phoneMatch = phoneRe.exec(cdata.name)) !== null){
@@ -4567,8 +4624,10 @@ document.addEventListener("submit", function(ev){
           .replace(/[٠-٩]/g, function(ch){
             return String(ch.charCodeAt(0) - 0x0660); })
           .replace(/[۰-۹]/g, function(ch){
-            return String(ch.charCodeAt(0) - 0x06F0); });
-        var seqs = latin.match(/\+?\d(?:[ -]?\d)*/g) || [];
+            return String(ch.charCodeAt(0) - 0x06F0); })
+          .replace(/[０-９]/g, function(ch){
+            return String(ch.charCodeAt(0) - 0xFF10); });
+        var seqs = latin.match(/\+?\d(?:[ .-]?\d)*/g) || [];
         for(var si = 0; si < seqs.length; si++){
           var d = seqs[si].replace(/\D/g, "");
           if(/^01\d{7,8}$/.test(d) || /^01\d{10,11}$/.test(d) ||
@@ -4848,6 +4907,19 @@ document.addEventListener("submit", function(ev){
         !(existingSub && existingSub.end === end)){
       release();
       toast("تاريخ الانتهاء بعيد قوي، راجعه");
+      return;
+    }
+    /* بداية من أكتر من 10 سنين (غلطة سنة زي 1026 غالباً):
+       أول ضغطة تحذّر والتانية تحفظ، وتعديل اشتراك قديم
+       بنفس بدايته ما يتعطّلش */
+    if(start < addMonths(todayStr(), -120) &&
+        !(existingSub && existingSub.start === start) &&
+        !warnConfirmedReady(form, "oldDateConfirmed",
+          "sub|" + (id || "") + "|" + start + "|" + end)){
+      toast("⚠️ تاريخ بداية الاشتراك " + fmtDate(start) +
+        " قديم قوي، اضغط حفظ تاني لو متأكد");
+      if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
+      release();
       return;
     }
     var subWarn = bigAmountWarnings(
@@ -5541,6 +5613,15 @@ document.addEventListener("submit", function(ev){
       release();
       return;
     }
+    /* وتاريخ من أكتر من 10 سنين (غلطة سنة) زي المستقبلي */
+    if(sDate < addMonths(todayStr(), -120) &&
+        !warnConfirmedReady(form, "oldDateConfirmed", sDate + "|" + sCust + "|" + sService + "|" + sAmt + "|" + sPaid)){
+      toast("⚠️ تاريخ البيع " + fmtDate(sDate) +
+        " قديم قوي، اضغط تسجيل تاني لو متأكد");
+      if(submitBtn) submitBtn.textContent = "سجّل رغم كده";
+      release();
+      return;
+    }
     state.sales.push({
       id: uid(), date: sDate, customerName: sCust,
       customerId: saleCustomerIdFor(sCust), service: sService,
@@ -5692,6 +5773,17 @@ document.addEventListener("submit", function(ev){
     if(eDate > todayStr() && !warnConfirmedReady(form, "futureConfirmed", eDate + "|" + (id || "") + "|" + eTitle + "|" + eAmt)){
       toast("⚠️ تاريخ المصروف " + fmtDate(eDate) +
         " التاريخ لسه مجاش، اضغط حفظ تاني لو متأكد");
+      if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
+      release();
+      return;
+    }
+    /* وتاريخ من أكتر من 10 سنين (غلطة سنة) زي المستقبلي،
+       وتعديل مصروف قديم بنفس تاريخه ما يتعطّلش */
+    if(eDate < addMonths(todayStr(), -120) &&
+        !(expOldRec && expOldRec.date === eDate) &&
+        !warnConfirmedReady(form, "oldDateConfirmed", eDate + "|" + (id || "") + "|" + eTitle + "|" + eAmt)){
+      toast("⚠️ تاريخ المصروف " + fmtDate(eDate) +
+        " قديم قوي، اضغط حفظ تاني لو متأكد");
       if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
       release();
       return;
