@@ -3626,6 +3626,19 @@ function portalRenewalsCardHtml(){
         'unicode-bidi:isolate;overflow-wrap:anywhere">' +
         esc(value) + "</span>");
     }
+    /* كلمة المرور المعروفة بتظهر مع زر نسخ في الكارتين:
+       الحالية عند العميل الموجود، ولقطة الطلب عند اليتيم
+       (زي سجل «تم تجديدهم» لعميل محذوف بالظبط) */
+    var pendingPw = cust ? cust.portalPassword : entry.password;
+    var pendingPwRow = portalPasswordValid(pendingPw)
+      ? row("الباسورد",
+          '<span dir="ltr" style="direction:ltr;' +
+          'unicode-bidi:isolate;overflow-wrap:anywhere">' +
+          esc(portalNormalizePassword(pendingPw)) +
+          "</span> " +
+          portalPasswordCopyBtnHtml(
+            portalNormalizePassword(pendingPw), custName))
+      : "";
     /* طلب مدفوع بقى غير صالح: بيبان ببياناته وسبب المشكلة
        وزرار الرفض بس، من غير تأكيد لحد ما السبب يتصلح
        فيرجع كارت عادي لوحده */
@@ -3633,6 +3646,7 @@ function portalRenewalsCardHtml(){
       return '<div class="renewal-entry">' +
         row("العميل", "<strong>" + esc(custName) + "</strong>") +
         (custPhone ? numRow("الرقم", custPhone) : "") +
+        pendingPwRow +
         (platName ? row("المنصة", esc(platName)) : "") +
         (entry.undecryptable ? "" :
           row("المدة", esc(monthsText)) +
@@ -3675,15 +3689,7 @@ function portalRenewalsCardHtml(){
     return '<div class="renewal-entry">' +
       row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
       (custPhone ? numRow("الرقم", custPhone) : "") +
-      (portalPasswordValid(cust.portalPassword)
-        ? row("الباسورد",
-            '<span dir="ltr" style="direction:ltr;' +
-            'unicode-bidi:isolate;overflow-wrap:anywhere">' +
-            esc(portalNormalizePassword(cust.portalPassword)) +
-            "</span> " +
-            portalPasswordCopyBtnHtml(
-              portalNormalizePassword(cust.portalPassword),
-              cust.name)) : "") +
+      pendingPwRow +
       row("المنصة", esc(platName)) +
       accRow + accWarnRow +
       (planName && planName !== monthsText

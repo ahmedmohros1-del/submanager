@@ -1,4 +1,4 @@
-<!-- KYVARA Plus 2.19 (mysub-000219) -->
+<!-- KYVARA Plus 2.20 (mysub-000220) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -2644,10 +2644,24 @@ elResult.addEventListener("click", function(ev){
       var hint = line.querySelector &&
         line.querySelector(".copy-hint");
       if(ok){
+        /* نجاح بعد فشل: رسالة الفشل القديمة تتمسح،
+           من غير ما نمسح رسالة تانية أهم منها */
+        var copyMsg = document.getElementById("renew-msg");
+        if(copyMsg &&
+           copyMsg.textContent === "ما اتنسخش، انسخه يدوي")
+          showRenewMsg("");
         if(hint){
           hint.textContent = "اتنسخ";
+          /* إعادة النسخ بسرعة: مؤقّت الضغطة الأولى ما
+             يقطعش «اتنسخ» بتاعة الضغطة الأخيرة */
+          if(hint._copyHintTimer &&
+             typeof clearTimeout === "function")
+            clearTimeout(hint._copyHintTimer);
           if(typeof setTimeout === "function")
-            setTimeout(function(){ hint.textContent = "نسخ"; }, 1500);
+            hint._copyHintTimer = setTimeout(function(){
+              hint._copyHintTimer = null;
+              hint.textContent = "نسخ";
+            }, 1500);
         }
       }else{
         showRenewMsg("ما اتنسخش، انسخه يدوي");
@@ -3278,7 +3292,17 @@ function saveCachedData(phoneIntl, docIdValue, data){
     var nowMs = Date.now();
     if(bodyText === lastCachedDataText &&
        nowMs - lastCachedDataAt >= 0 &&
-       nowMs - lastCachedDataAt < 5 * 60 * 1000) return;
+       nowMs - lastCachedDataAt < 5 * 60 * 1000){
+      /* الحارس بالذاكرة بس ما يكفيش: الكاش ممكن يتمسح
+         لتحرير مساحة أو من بره، فالتخطي بشرط وجود نفس
+         النسخة فعلاً في التخزين (نفس نمط saveAdminContact) */
+      var storedCache = loadCachedData();
+      if(storedCache &&
+         storedCache.phoneIntl === phoneIntl &&
+         storedCache.docId === docIdValue &&
+         JSON.stringify(storedCache.data) ===
+           JSON.stringify(data)) return;
+    }
     var parsedBody = JSON.parse(bodyText);
     parsedBody.ts = nowMs;
     localStorage.setItem(CACHE_KEY, JSON.stringify(parsedBody));

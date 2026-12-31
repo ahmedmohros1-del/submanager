@@ -447,7 +447,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.48";
+  return "نسخة التطبيق: 3.49";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -482,6 +482,11 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
      وصلش أو شكله مش سليم يفضل «تحديث» بس */
   var updateVersionLabelBusy = false;
   var updateVersionLabelSeq = 0;
+  /* التفعيل ما يحصلش غير بعد تأكيد إن نسخة السيرفر
+     أحدث فعلاً: ضغطة قبل رجوع الفحص أو بعد فشله
+     (نت قطع) كانت ممكن تفعّل نسخة أقدم منتظرة */
+  var updateVersionConfirmedNewer = false;
+  var updateActivationPending = false;
   /* مقارنة أرقام نسخ بصيغة 3.27: الأحدث بس هو اللي يتعرض
      جنب «تحديث»، والأقدم/المساوي يفضل «تحديث» بس */
   function appVersionNewer(candidate, running){
@@ -499,6 +504,9 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
        برقم اللي قبله. مهلة 10 ثواني زي fetchSwText */
     if(updateVersionLabelBusy) return;
     updateVersionLabelBusy = true;
+    /* تأكيد جلب سابق ما يفضلش صالح أثناء جلب جديد:
+       السيرفر ممكن يكون رجع لورا بين الظهورين */
+    updateVersionConfirmedNewer = false;
     var mySeq = ++updateVersionLabelSeq;
     var ctl = null, timer = null, opts = { cache:"no-store" };
     try{
@@ -523,6 +531,9 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
         if(mySeq === updateVersionLabelSeq){
           updateVersionLabelSeq++;
           updateVersionLabelBusy = false;
+          /* الفحص ما أكّدش حاجة: ضغطة معلقة ما تفضلش
+             عالقة، والشريط يفضل لضغطة تانية تعيد الفحص */
+          updateActivationPending = false;
         }
         if(timer) clearTimeout(timer);
         timer = null;
@@ -540,6 +551,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
              /^\d+(\.\d+){1,3}$/.test(v.appVersion) &&
              running && appVersionNewer(v.appVersion, running)){
             updateIsDowngrade = false;
+            updateVersionConfirmedNewer = true;
             btn.textContent = "تحديث " + v.appVersion;
             /* أحدث فعلاً: الشريط يظهر حتى لو كان مخفياً
                من رجوع سابق للسيرفر في نفس الجلسة */
@@ -549,21 +561,36 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
             if(document.body && document.body.classList &&
                document.body.classList.add)
               document.body.classList.add("update-bar-on");
+            /* ضغطة حصلت قبل التأكيد بتكمل لوحدها من
+               نفس الضغطة، من غير ضغطة تانية */
+            if(updateActivationPending){
+              updateActivationPending = false;
+              activateUpdate();
+            }
           }else if(btn && v && typeof v.appVersion === "string" &&
              /^\d+(\.\d+){1,3}$/.test(v.appVersion) && running){
             /* السيرفر رجع لنسخة مساوية/أقدم من الشغالة:
                الشريط ما يعرضهاش كتحديث والضغطة ما تنزّلش
                التطبيق لورا، زي شيل أندرويد بالظبط */
             updateIsDowngrade = true;
+            updateActivationPending = false;
             btn.textContent = "تحديث";
             hideUpdateBar();
-          }else if(btn && v)
-            /* جلب نجح بس الرقم مشوّه: رقم ظهور سابق ما
-               يفضلش مكتوب على الزرار */
-            btn.textContent = "تحديث";
+          }else{
+            /* رقم مشوّه أو رد فاضي: مفيش تأكيد، فمفيش
+               تفعيل، ورقم ظهور سابق ما يفضلش على الزرار */
+            updateActivationPending = false;
+            if(btn && v) btn.textContent = "تحديث";
+          }
           fitUpdateBar();
-        }).catch(function(){ done(); });
-    }catch(e){ done(); }
+        }).catch(function(){
+          var isLatest = mySeq === updateVersionLabelSeq;
+          done();
+          /* الفحص فشل (نت قطع): الضغطة المعلقة تتلغي
+             والشريط يفضل، وضغطة تانية تعيد الفحص */
+          if(isLatest) updateActivationPending = false;
+        });
+    }catch(e){ done(); updateActivationPending = false; }
   }
   var updateIsDowngrade = false;
   function hideUpdateBar(){
@@ -601,6 +628,14 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
   var updateWaitingTyping = false;
   function activateUpdate(){
     if(updateIsDowngrade){ hideUpdateBar(); return; }
+    if(!updateVersionConfirmedNewer){
+      /* لسه مفيش تأكيد إن اللي على السيرفر أحدث:
+         الضغطة تتسجل والفحص يشتغل، ولو أكّد أحدث
+         التفعيل بيكمل لوحده من نفس الضغطة */
+      updateActivationPending = true;
+      labelUpdateButton();
+      return;
+    }
     if(isTypingNow()){
       /* ضغطة «تحديث» واحدة تكفي: التفعيل يستنى يخلص
          كتابة ويشتغل لوحده، من غير ضغطة تانية */
