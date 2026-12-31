@@ -1548,6 +1548,15 @@ function normalizeState(){
   st.autoLockMinutes = 0;
   /* بقايا بوت قديمة في بيانات/نسخ احتياطية سابقة: بتتمسح بأمان
      عند التحميل، من غير ما تلمس أي بيانات حقيقية */
+  /* حالة واجهة (كارت/قسم مفتوح، تبويب، بحث، تمرير) محلية
+     لكل جهاز بس: أي أثر ليها في بيانات جاية من مزامنة/
+     استيراد قديم يتمسح هنا فما يتزامنش ولا يفتح حاجة عند
+     جهاز تاني (بلاغ أحمد 2026-12-31) */
+  ["openCustomers","openPlatforms","openCustomerActions",
+   "openSubActions","settingsOpen","_settingsOpen","uiState",
+   "currentView","activeTab","custSearch","accSearch",
+   "expSearch","renewSearch","scrollTop"].forEach(function(k){
+    delete st[k]; delete state[k]; });
   delete st.aiApiKey; delete st.groqApiKey; delete st.aiModel;
   delete st.aiProvider; delete st.aiProviderPicked; delete st.groqFastModel;
   /* تذكير النسخة الاحتياطية: تاريخ آخر تصدير ناجح، وتاريخ آخر مرة

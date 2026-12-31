@@ -1209,8 +1209,10 @@ function subLine(customer, s){
 }
 /* كل عميل سطر مضغوط واحد (الاسم والرقم وملخص صغير)، والضغط
    عليه يفتح تفاصيله كاملة وضغطة تانية تقفلها — كروت العملاء
-   كانت كبيرة ومليانة أزرار. نتيجة بحث بعميل واحد بتتفتح
-   لوحدها. حالة الفتح في الذاكرة بس، مش في البيانات. */
+   كانت كبيرة ومليانة أزرار. مفيش فتح تلقائي حتى لو النتيجة
+   عميل واحد: أخو أحمد كان يفتح التطبيق يلاقي خانة العميل
+   مفتوحة (بلاغ 2026-12-31). حالة الفتح في ذاكرة الجهاز ده
+   بس، مش في البيانات ولا المزامنة. */
 var openCustomers = Object.create(null);
 /* فهرس بحث العملاء بيتبني مرة لكل نسخة بيانات (عدّاد
    dataVersion بيزيد مع كل حفظ وتطبيع): نص بحث كل عميل
@@ -1296,8 +1298,7 @@ function customerListFiltered(){
   return rows.map(function(r){ return r.c; });
 }
 function toggleCustomer(id){
-  var cur = openCustomers[id] != null ? !!openCustomers[id]
-    : customerListFiltered().length === 1;
+  var cur = !!openCustomers[id];
   openCustomers[id] = !cur;
   render();
 }
@@ -1387,8 +1388,7 @@ function customerResultsHtml(out){
     html += cappedCust.rows.map(function(c){
       var subs = (subsByCustomer[c.id] || []).slice()
         .sort(compareSubsForDisplay);
-      var open = openCustomers[c.id] != null ? !!openCustomers[c.id]
-        : list.length === 1;
+      var open = !!openCustomers[c.id];
       var owed = owedByCustomer[c.id] || 0;
       var nearest = null;
       for(var i=0;i<subs.length;i++){
@@ -1476,13 +1476,12 @@ function customerResultsHtml(out){
    للمزوّد. من غير شاشة هنا، الباقة بتتعمل لوحدها ومينفعش تتعدل. */
 /* كل منصة سطر مضغوط واحد (الاسم وعدد الباقات)، والضغط عليها
    يفتح باقاتها تحتها وضغطة تانية تقفلها — القائمة كانت طويلة
-   ومكررة. منصة واحدة بس بتتفتح لوحدها عشان الشكل يفضل بسيط.
-   حالة الفتح في الذاكرة بس، مش في البيانات. */
+   ومكررة. مفيش فتح تلقائي حتى لو منصة واحدة، وحالة الفتح
+   في ذاكرة الجهاز ده بس، مش في البيانات ولا المزامنة. */
 var openPlatforms = Object.create(null);
 function togglePlatformPlans(id){
   var plats = state.platforms || [];
-  var cur = openPlatforms[id] != null ? !!openPlatforms[id]
-    : plats.length === 1;
+  var cur = !!openPlatforms[id];
   openPlatforms[id] = !cur;
   render();
 }
@@ -1515,8 +1514,7 @@ function planRowsHtml(){
     /* الرسم ما يزرعش باقات ولا يعدّل البيانات: التهيئة في
        normalizeState (طريق الحفظ) مرة واحدة */
     var plans = sortPlansByDur(pl.plans || []);
-    var open = openPlatforms[pl.id] != null ? !!openPlatforms[pl.id]
-      : plats.length === 1;
+    var open = !!openPlatforms[pl.id];
     var head = '<button class="btn btn-block" type="button" data-action="toggle-platform" data-id="' +
       esc(pl.id) + '" aria-expanded="' + (!!open) + '" style="justify-content:space-between;text-align:right;margin-bottom:8px">' +
       '<span><strong>' + esc(pl.name) + '</strong> ' +
