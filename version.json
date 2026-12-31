@@ -1,6 +1,6 @@
 {
- "version": "socialdeals-088343",
- "appVersion": "3.46",
+ "version": "socialdeals-088344",
+ "appVersion": "3.47",
  "files": [
   "app1.js",
   "app20.js",
@@ -29,10 +29,10 @@
   "app59.js": "e97627c13b631de82cb4256a11da23e96a04f80a9079ff084ee626d9b918931a",
   "app69.js": "b098d9ad458438fb362a1053f8901444d06c5594527e6d8ca0cb5dcd8335b138",
   "app70.js": "46820a4446dad798ffe7ad2a397e4867ae01d85139dfecab648183b08f9b77a1",
-  "icon.svg": "a770d8543c4514613c2e5e303c4f322e819aa350ada4ed028cad7e7d01739969",
-  "index.html": "815b028694e5d5e48bc2cff4b238b547b4584cc97f1116b9a730fe65ba720a58",
-  "manifest.webmanifest": "c290f6c20265bd226215a730fef87ed3cfb5290f011ad57b348224c683bd0775",
-  "sw.js": "d9699220f21072c6af522960a2d8e7e12a17de259084498f79ad258ce9f238ae",
+  "icon.svg": "6c68473628feca65c9d9820652073fae1e49fb80d5419d9fab2d1218394bef0d",
+  "index.html": "0afdef2bd2b6d09e0ba82dd8cc3ca18122b94780fea622a1910d49e8b6c59456",
+  "manifest.webmanifest": "44d09669e64e9ca947677a8fd4906b6a1db83623759f53bf74f3c48cc87e13a5",
+  "sw.js": "842aa102c674d2d0b8b4a1a8bb5095b6133c33f0434ac499f23f9f4d3a98b387",
   "portal.html": "145ce2bfa4fa9c93be8c681211d7f496bd3d9d0af5c308e1f0707a6b23fc483f"
  }
 }

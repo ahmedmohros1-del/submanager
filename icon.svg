@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="KYVARA">
-  <rect width="512" height="512" rx="112" fill="#123f7b"/>
-  <rect x="88" y="88" width="336" height="336" rx="52" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="6"/>
-  <text x="256" y="345" text-anchor="middle" font-family="Segoe UI, Tahoma, Arial, sans-serif"
-        font-size="280" font-weight="700" fill="#ffffff">K</text>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#123f7b"/><stop offset="1" stop-color="#0b2a5b"/>
+  </linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="#ffffff" stroke-width="5"/>
+  <text x="256" y="368" text-anchor="middle" font-family="Segoe UI, Tahoma, Arial, sans-serif"
+        font-size="300" font-weight="700" fill="#f5c542">K</text>
 </svg>
