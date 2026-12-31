@@ -3449,7 +3449,11 @@ function portalRenewalHistoryHtml(){
     return '<div class="renewal-entry">' + head +
       (phone ? portalRenewalNumRowHtml("الرقم", phone) : "") +
       (password
-        ? portalRenewalNumRowHtml("الباسورد", password) : "") +
+        ? portalRenewalRowHtml("الباسورد",
+            '<span dir="ltr" style="direction:ltr;' +
+            'unicode-bidi:isolate;overflow-wrap:anywhere">' +
+            esc(password) + "</span> " +
+            portalPasswordCopyBtnHtml(password, name)) : "") +
       (r.plan && r.plan !== monthsText
         ? portalRenewalRowHtml("الباقة", esc(r.plan)) : "") +
       portalRenewalRowHtml("المدة", esc(monthsText)) +
@@ -3672,8 +3676,14 @@ function portalRenewalsCardHtml(){
       row("العميل", "<strong>" + esc(cust.name) + "</strong>") +
       (custPhone ? numRow("الرقم", custPhone) : "") +
       (portalPasswordValid(cust.portalPassword)
-        ? numRow("الباسورد",
-            portalNormalizePassword(cust.portalPassword)) : "") +
+        ? row("الباسورد",
+            '<span dir="ltr" style="direction:ltr;' +
+            'unicode-bidi:isolate;overflow-wrap:anywhere">' +
+            esc(portalNormalizePassword(cust.portalPassword)) +
+            "</span> " +
+            portalPasswordCopyBtnHtml(
+              portalNormalizePassword(cust.portalPassword),
+              cust.name)) : "") +
       row("المنصة", esc(platName)) +
       accRow + accWarnRow +
       (planName && planName !== monthsText
@@ -4148,6 +4158,53 @@ function portalSetPassword(c, raw){
   delete c.portalCodeMigratedAt;
   return { ok:true, password:text };
 }
+/* نسخ كلمة مرور العميل بضغطة زر (طلب أحمد 2026-12-31):
+   Clipboard لو متاح، وبديل textarea قديم لWebView أندرويد 9،
+   نفس نمط نسخ رقم الدفع في تطبيق العميل بالظبط */
+function portalCopyFallback(text){
+  var area = null;
+  var prevFocus = (typeof document !== "undefined")
+    ? document.activeElement : null;
+  try{
+    area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    if(area.setSelectionRange) area.setSelectionRange(0, text.length);
+    var ok = document.execCommand && document.execCommand("copy");
+    return !!ok;
+  }catch(e){ return false; }
+  finally{
+    if(area && area.parentNode) area.parentNode.removeChild(area);
+    if(prevFocus && prevFocus !== area &&
+       prevFocus !== document.body &&
+       typeof prevFocus.focus === "function" &&
+       document.activeElement !== prevFocus){
+      try{ prevFocus.focus(); }catch(e2){}
+    }
+  }
+}
+function portalCopyText(text){
+  text = String(text == null ? "" : text);
+  try{
+    if(typeof navigator !== "undefined" && navigator.clipboard &&
+       typeof navigator.clipboard.writeText === "function")
+      return navigator.clipboard.writeText(text).then(
+        function(){ return true; },
+        function(){ return portalCopyFallback(text); });
+  }catch(e){}
+  return Promise.resolve(portalCopyFallback(text));
+}
+function portalPasswordCopyBtnHtml(password, name){
+  if(!password) return "";
+  return '<button class="btn btn-sm" type="button" ' +
+    'data-action="portal-password-copy" data-pw="' +
+    esc(password) + '" aria-label="نسخ كلمة مرور ' +
+    esc(name || "") + '" style="min-height:44px">نسخ</button>';
+}
 function portalPasswordLineHtml(c){
   if(!portalEnabled()) return "";
   /* كلمة مرور ناقصة/تالفة ما تبانش فاضية أبداً: تتولد
@@ -4197,13 +4254,15 @@ function portalPasswordLineHtml(c){
       'data-action="portal-password-cancel" data-id="' + esc(c.id) + '">إلغاء</button>' +
       "</span>" + noPhoneWarn;
   }
-  return '<span class="meta" style="display:block;margin-top:6px">كلمة المرور: ' +
+  return '<span class="meta" style="display:flex;align-items:center;' +
+    'gap:8px;flex-wrap:wrap;margin-top:6px">كلمة المرور: ' +
     '<button type="button" data-action="portal-password-edit" data-id="' +
     esc(c.id) + '" aria-label="تعديل كلمة مرور ' + esc(c.name) + '" ' +
     'style="background:none;border:none;padding:10px 8px;margin:0;' +
     'min-height:44px;display:inline-flex;align-items:center;gap:4px;font:inherit;' +
     'color:inherit;cursor:pointer"><strong dir="ltr">' +
-    esc(shownPassword || "") + "</strong> ✏️</button></span>" +
+    esc(shownPassword || "") + "</strong> ✏️</button>" +
+    portalPasswordCopyBtnHtml(shownPassword, c.name) + "</span>" +
     noPhoneWarn;
 }
 function portalCardHtml(){
@@ -4274,7 +4333,12 @@ document.addEventListener("click", function(ev){
   if(!el || !state) return;
   var action = el.getAttribute("data-action");
   var id = el.getAttribute("data-id");
-  if(action === "portal-password-edit"){
+  if(action === "portal-password-copy"){
+    portalCopyText(el.getAttribute("data-pw") || "").then(function(ok){
+      toast(ok ? "اتنسخ ✅" : "ما اتنسخش، انسخها يدوي");
+    });
+  }
+  else if(action === "portal-password-edit"){
     portalPasswordEditingId = id;
     portalPasswordDraft = null;
     render();
@@ -4473,6 +4537,8 @@ var __portal = {
   enabled:portalEnabled, newPassword:portalNewPassword,
   setPassword:portalSetPassword,
   passwordLineHtml:portalPasswordLineHtml,
+  copyText:portalCopyText,
+  passwordCopyBtnHtml:portalPasswordCopyBtnHtml,
   processPwChanges:portalProcessPwChanges,
   processRenewals:portalProcessRenewals,
   renewals:function(){ return portalRenewalsList.slice(); },
