@@ -30,6 +30,16 @@
     padding:24px 20px;width:100%;max-width:430px}
   h1{text-align:center;font-size:19px;margin:0 0 6px}
   .sub{text-align:center;color:var(--muted);font-size:13.5px;margin:0 0 18px}
+  /* الهوية فوق زي الشكل القديم: دايرة أفاتار وجنبها الرقم
+     مكان الاسم (أمر أحمد)، من غير اسم العميل */
+  .identity{display:none;align-items:center;gap:12px;margin:0 0 18px}
+  .identity.on{display:flex}
+  .identity .avatar{flex:none;width:52px;height:52px;border-radius:50%;
+    background:linear-gradient(135deg,#0b2a5b,#123f7b);color:#f5c542;
+    display:flex;align-items:center;justify-content:center}
+  .identity .avatar svg{width:26px;height:26px}
+  .identity .who{font-weight:800;font-size:18px;letter-spacing:.4px;
+    overflow-wrap:anywhere;min-width:0}
   .field{margin-bottom:14px}
   .field label{display:block;font-weight:700;margin-bottom:6px}
   .field input{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;
@@ -200,8 +210,11 @@
 <body>
 <div class="wrap">
   <div class="card">
-    <h1>متابعة اشتراكي 🔗</h1>
-    <p class="sub" id="identity" dir="ltr"></p>
+    <h1 id="pageTitle">متابعة اشتراكي 🔗</h1>
+    <div class="identity" id="identity">
+      <span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+      <span class="who" id="identityPhone" dir="ltr"></span>
+    </div>
     <form id="loginForm" novalidate>
       <div class="field">
         <label for="phone">رقم الواتساب</label>
@@ -270,6 +283,14 @@ var elPwSubmit = document.getElementById("pwSubmitBtn");
 var elPwCancel = document.getElementById("pwCancelBtn");
 var elForgot = document.getElementById("forgotLink");
 var elIdentity = document.getElementById("identity");
+var elIdentityPhone = document.getElementById("identityPhone");
+var elPageTitle = document.getElementById("pageTitle");
+/* الرقم فوق مكان الاسم جنب الأفاتار، والعنوان يختفي وقتها */
+function setIdentity(phone){
+  elIdentityPhone.textContent = phone || "";
+  elIdentity.classList.toggle("on", !!phone);
+  elPageTitle.style.display = phone ? "none" : "";
+}
 
 /* تركيز راجع لمكانه من غير ما الصفحة تنط له: إعادة الرسم
    والتحديث التلقائي كانوا بيحرّكوا الشاشة تحت العميل */
@@ -2939,7 +2960,7 @@ function render(data, isCached){
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
   var currency = textValue(data.currency, "جنيه") || "جنيه";
   var shownRemaining = 0;
-  /* الرقم فوق مكان الاسم تحت العنوان، من غير اسم العميل
+  /* الرقم فوق مكان الاسم جنب الأفاتار، من غير اسم العميل
      (أمر أحمد)، ومش جوه كارت الاشتراك: المصري محلي */
   var phoneIntl = digitsOnly(currentLogin && currentLogin.phoneIntl);
   var phone = /^20\d{10}$/.test(phoneIntl)
@@ -2947,7 +2968,7 @@ function render(data, isCached){
     : phoneIntl ? "+" + phoneIntl
     : digitsOnly(currentLogin && currentLogin.phone);
   var html = '';
-  elIdentity.textContent = phone;
+  setIdentity(phone);
   var todayD = portalTodayDate();
   var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
@@ -3944,7 +3965,7 @@ function doLookup(phone, password, _remember, fromSaved,
                  : (typeof data.cid === "string" &&
                     /^[0-9a-f]{16}$/.test(data.cid)))){
       elResult.innerHTML = "";
-      elIdentity.textContent = "";
+      setIdentity("");
       elActions.style.display = "none";
       elForm.style.display = "";
       hidePwForm();
@@ -3961,7 +3982,7 @@ function doLookup(phone, password, _remember, fromSaved,
        (!data && result.malformed)){
       if(!currentLogin){
         elResult.innerHTML = "";
-      elIdentity.textContent = "";
+      setIdentity("");
         elActions.style.display = "none";
         elForm.style.display = "";
       }
@@ -3970,7 +3991,7 @@ function doLookup(phone, password, _remember, fromSaved,
     }
     if(!data){
       elResult.innerHTML = "";
-      elIdentity.textContent = "";
+      setIdentity("");
       elActions.style.display = "none";
       elForm.style.display = "";
       hidePwForm();
@@ -4410,7 +4431,7 @@ function logoutToLoginForm(){
   elPassword.value = "";
   hidePwForm();
   elResult.innerHTML = "";
-      elIdentity.textContent = "";
+      setIdentity("");
   elActions.style.display = "none";
   elForm.style.display = "";
   elError.style.display = "none";
