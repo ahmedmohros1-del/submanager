@@ -1,4 +1,4 @@
-<!-- KYVARA Plus 2.28 (mysub-000228) -->
+<!-- KYVARA Plus 2.29 (mysub-000229) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -46,7 +46,6 @@
   .sub-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--surface2)}
   .sub-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .sub-head>span{min-width:0}
-  .sub-phone{color:var(--muted);font-size:12.5px;margin:2px 0 0;text-align:start}
   .platform{font-weight:800;font-size:15px;
     overflow-wrap:break-word;overflow-wrap:anywhere}
   .sub,.meta{overflow-wrap:break-word;overflow-wrap:anywhere}
@@ -203,7 +202,7 @@
 <div class="wrap">
   <div class="card">
     <h1>متابعة اشتراكي 🔗</h1>
-    <p class="sub"></p>
+    <p class="sub" id="identity" dir="ltr"></p>
     <form id="loginForm" novalidate>
       <div class="field">
         <label for="phone">رقم الواتساب</label>
@@ -271,6 +270,7 @@ var elPwMsg = document.getElementById("pwMsg");
 var elPwSubmit = document.getElementById("pwSubmitBtn");
 var elPwCancel = document.getElementById("pwCancelBtn");
 var elForgot = document.getElementById("forgotLink");
+var elIdentity = document.getElementById("identity");
 
 /* تركيز راجع لمكانه من غير ما الصفحة تنط له: إعادة الرسم
    والتحديث التلقائي كانوا بيحرّكوا الشاشة تحت العميل */
@@ -2940,16 +2940,15 @@ function render(data, isCached){
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
   var currency = textValue(data.currency, "جنيه") || "جنيه";
   var shownRemaining = 0;
-  /* الرقم جوه أول كارت اشتراك، من غير اسم العميل (أمر أحمد):
-     المصري محلي */
+  /* الرقم فوق مكان الاسم تحت العنوان، من غير اسم العميل
+     (أمر أحمد)، ومش جوه كارت الاشتراك: المصري محلي */
   var phoneIntl = digitsOnly(currentLogin && currentLogin.phoneIntl);
   var phone = /^20\d{10}$/.test(phoneIntl)
     ? "0" + phoneIntl.slice(2)
     : phoneIntl ? "+" + phoneIntl
     : digitsOnly(currentLogin && currentLogin.phone);
   var html = '';
-  var phoneLine = phone
-    ? '<p class="sub-phone" dir="ltr">' + esc(phone) + '</p>' : '';
+  elIdentity.textContent = phone;
   var todayD = portalTodayDate();
   var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
@@ -2963,8 +2962,6 @@ function render(data, isCached){
   html += expiryAlertsHtml(data,
     subEntries.map(function(e){ return e.sub; }), todayD, pay,
     subEntries.map(function(e){ return e.index; }));
-  if(!visibleEntries.length && phoneLine)
-    html += '<div style="margin-top:18px">' + phoneLine + '</div>';
   if(!subs.length) html += '<p class="sub">مفيش اشتراكات</p>';
   else if(!visibleEntries.length)
     html += '<p class="sub">مفيش اشتراكات شغالة</p>';
@@ -2978,7 +2975,6 @@ function render(data, isCached){
       esc(textValue(sub.platform, "اشتراك") || "اشتراك") +
       (plan ? ' <span class="meta">' + esc(plan) + '</span>' : "") +
       '</span>' + statusBadge(sub) + '</div>' +
-      (entryPos === 0 ? phoneLine : '') +
       '<p class="meta">بدأ ' + esc(fmtDate(sub.start)) +
       ' • هيخلص ' + esc(fmtDate(sub.end)) + '</p>' +
       (remaining > 0
@@ -3949,6 +3945,7 @@ function doLookup(phone, password, _remember, fromSaved,
                  : (typeof data.cid === "string" &&
                     /^[0-9a-f]{16}$/.test(data.cid)))){
       elResult.innerHTML = "";
+      elIdentity.textContent = "";
       elActions.style.display = "none";
       elForm.style.display = "";
       hidePwForm();
@@ -3965,6 +3962,7 @@ function doLookup(phone, password, _remember, fromSaved,
        (!data && result.malformed)){
       if(!currentLogin){
         elResult.innerHTML = "";
+      elIdentity.textContent = "";
         elActions.style.display = "none";
         elForm.style.display = "";
       }
@@ -3973,6 +3971,7 @@ function doLookup(phone, password, _remember, fromSaved,
     }
     if(!data){
       elResult.innerHTML = "";
+      elIdentity.textContent = "";
       elActions.style.display = "none";
       elForm.style.display = "";
       hidePwForm();
@@ -4412,6 +4411,7 @@ function logoutToLoginForm(){
   elPassword.value = "";
   hidePwForm();
   elResult.innerHTML = "";
+      elIdentity.textContent = "";
   elActions.style.display = "none";
   elForm.style.display = "";
   elError.style.display = "none";

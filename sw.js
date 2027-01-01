@@ -1,6 +1,6 @@
 /* KYVARA service worker — بيفتح التطبيق من غير نت.
    زوّد رقم النسخة (CACHE) مع كل نشر عشان الموبايل يجيب الملفات الجديدة. */
-var CACHE = 'socialdeals-088360';
+var CACHE = 'socialdeals-088362';
 var BUILD_DATE = '2027-01-01';
 var ASSETS = [
   './',

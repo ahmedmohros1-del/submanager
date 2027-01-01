@@ -1314,9 +1314,13 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
     var name = (p && p.name) || "";
     var norm = normOf(name);
     var aliasIdx = [];
-    if(norm) aliases.forEach(function(pair, i){
-      if(norm === pair[0] || norm === pair[1]) aliasIdx.push(i);
-    });
+    if(norm){
+      var core = platformCoreName(norm);
+      aliases.forEach(function(pair, i){
+        if(norm === pair[0] || norm === pair[1] ||
+           core === pair[0] || core === pair[1]) aliasIdx.push(i);
+      });
+    }
     return { norm:norm, canon:canonNormOf(name),
       aliasIdx:aliasIdx,
       id:p && p.id ? String(p.id) : "" };
@@ -2826,6 +2830,15 @@ function accountSeatPeak(accountId, excludeSubId, from, to){
   });
   return peak;
 }
+/* قلب اسم المنصة من غير لاحقة وصفية معروفة: «Disney+» و
+   «ChatGPT Plus» و«Canva Pro» نفس منصاتها المسجلة بالعربي،
+   فاللاحقة ما تعملش منصة تانية صفرية. «TV» و«Music» بيفرّقوا
+   منصات فعلاً فما يتشالوش (نفس قاعدة platformNameMatches) */
+function platformCoreName(n){
+  return String(n || "").replace(/\+$/, "")
+    .replace(/ (plus|pro|premium|family|prime video|video|بلس|برو|بريميوم|فاميلي)$/, "")
+    .trim();
+}
 /* اسم المنصة بصيغته المسجلة: «يوتيوب» بترجع YouTube Premium
    المسجلة بدل ما تعمل منصة تانية منفصلة بنفس المعنى. */
 var _canonNameCache = (typeof Map === "function") ? new Map() : null;
@@ -2947,9 +2960,10 @@ function canonicalPlatformName(name){
       }
     }
   }
-  var hits = [];
+  var hits = [], qCore = platformCoreName(q);
   PLATFORM_ALIASES.forEach(function(pair){
-    if(q !== pair[0] && q !== pair[1]) return;
+    if(q !== pair[0] && q !== pair[1] &&
+       qCore !== pair[0] && qCore !== pair[1]) return;
     candidates.forEach(function(n, ni){
       if(platformNameMatchesAlias(candNorms[ni], pair) &&
          hits.indexOf(n) < 0) hits.push(n);
@@ -2966,10 +2980,13 @@ function samePlatformName(a, b){
   if(na === nb) return true;
   if(normalizeText(canonicalPlatformName(a)) ===
      normalizeText(canonicalPlatformName(b))) return true;
+  var ca = platformCoreName(na), cb = platformCoreName(nb);
   return (typeof PLATFORM_ALIASES !== "undefined" ? PLATFORM_ALIASES : [])
     .some(function(pair){
-      return (na === pair[0] || na === pair[1]) &&
-             (nb === pair[0] || nb === pair[1]);
+      return (na === pair[0] || na === pair[1] ||
+              ca === pair[0] || ca === pair[1]) &&
+             (nb === pair[0] || nb === pair[1] ||
+              cb === pair[0] || cb === pair[1]);
     });
 }
 function ensurePlatform(name){
