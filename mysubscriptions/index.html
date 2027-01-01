@@ -1,4 +1,4 @@
-<!-- KYVARA Plus 2.26 (mysub-000226) -->
+<!-- KYVARA Plus 2.27 (mysub-000227) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -46,6 +46,7 @@
   .sub-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px;background:var(--surface2)}
   .sub-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .sub-head>span{min-width:0}
+  .sub-phone{color:var(--muted);font-size:12.5px;margin:2px 0 0;text-align:start}
   .platform{font-weight:800;font-size:15px;
     overflow-wrap:break-word;overflow-wrap:anywhere}
   .sub,.meta{overflow-wrap:break-word;overflow-wrap:anywhere}
@@ -2939,14 +2940,16 @@ function render(data, isCached){
     function(s){ return s && typeof s === "object" && !Array.isArray(s); });
   var currency = textValue(data.currency, "جنيه") || "جنيه";
   var shownRemaining = 0;
-  /* فوق رقم الواتساب بدل الاسم (أمر أحمد): المصري محلي */
+  /* الرقم جوه أول كارت اشتراك، من غير اسم العميل (أمر أحمد):
+     المصري محلي */
   var phoneIntl = digitsOnly(currentLogin && currentLogin.phoneIntl);
   var phone = /^20\d{10}$/.test(phoneIntl)
     ? "0" + phoneIntl.slice(2)
     : phoneIntl ? "+" + phoneIntl
     : digitsOnly(currentLogin && currentLogin.phone);
-  var html = '<p class="sub" dir="ltr" style="margin-top:18px">' +
-    esc(phone) + '</p>';
+  var html = '';
+  var phoneLine = phone
+    ? '<p class="sub-phone" dir="ltr">' + esc(phone) + '</p>' : '';
   var todayD = portalTodayDate();
   var subEntries = sortedSubEntries(rawSubs, todayD);
   /* الملغي ما يظهرش غير بـ«عرض الكل»: الشغال والمنتهي بس */
@@ -2960,10 +2963,12 @@ function render(data, isCached){
   html += expiryAlertsHtml(data,
     subEntries.map(function(e){ return e.sub; }), todayD, pay,
     subEntries.map(function(e){ return e.index; }));
+  if(!visibleEntries.length && phoneLine)
+    html += '<div style="margin-top:18px">' + phoneLine + '</div>';
   if(!subs.length) html += '<p class="sub">مفيش اشتراكات</p>';
   else if(!visibleEntries.length)
     html += '<p class="sub">مفيش اشتراكات شغالة</p>';
-  html += visibleEntries.map(function(entry){
+  html += visibleEntries.map(function(entry, entryPos){
     var sub = entry.sub, i = entry.index;
     var remaining = moneyValue(sub.remaining);
     shownRemaining += remaining;
@@ -2973,6 +2978,7 @@ function render(data, isCached){
       esc(textValue(sub.platform, "اشتراك") || "اشتراك") +
       (plan ? ' <span class="meta">' + esc(plan) + '</span>' : "") +
       '</span>' + statusBadge(sub) + '</div>' +
+      (entryPos === 0 ? phoneLine : '') +
       '<p class="meta">بدأ ' + esc(fmtDate(sub.start)) +
       ' • هيخلص ' + esc(fmtDate(sub.end)) + '</p>' +
       (remaining > 0
