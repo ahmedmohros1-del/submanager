@@ -162,12 +162,16 @@ function portalNormalizeForgotContact(raw){
     .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n\t]/g, "");
   if(!text || text.length > 500) return "";
   if(/^https?:\/\//i.test(text)){
+    /* مسافة أو تنصيص في المسار = لينك مكسور بيودّي العميل
+       لصفحة غلط؛ يترفض هنا فيطلع تحذير «مش مظبوطة» وقت
+       الحفظ، زي صيغة النطاق العاري بالظبط */
+    if(/[\s"'<>`]/.test(text)) return "";
     var host = text.replace(/^https?:\/\//i, "")
       .split(/[\/?#]/)[0];
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(host)
       ? text : "";
   }
-  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(text) &&
+  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s"'<>`]*)?$/i.test(text) &&
      !/^[0-9.]+$/.test(text))
     return "https://" + text;
   var num = portalNormalizePayNumber(text);
@@ -2109,9 +2113,10 @@ function portalRunPool(items, worker){
     if(firstError) throw firstError;
   });
 }
-/* الرقم السابق مرشح فك لطلبات التجديد المدفوعة بس:
-   طلب تغيير كلمة مرور اتبعت بالرقم القديم ما يتطبقش
-   بعد تغيير الرقم، صاحبه يدخل بالجديد ويطلب من جديد */
+/* الرقم السابق مرشح فك لطلبات التجديد المدفوعة وطلبات
+   تغيير كلمة المرور معاً (7 أيام): طلب اتبعت بالرقم القديم
+   وبعده أحمد غيّر الرقم يتفك بالرقم السابق ويتطبق أو
+   يترفض بإشعار، ما يضيعش بصمت */
 /* خريطة الرقم للعميل بتتبني مع كل فحص خمول (كل 2.5 ثانية)
    مرتين، والعملاء ما اتغيروش بين فحصين: تتخزن على نسخة
    البيانات، وأي حفظ/تطبيع يبطلها */
@@ -2169,7 +2174,7 @@ function portalProcessPwChanges(password){
      كان بيحجب النشر والمزامنة. اللي يزيد يفضل للجولة الجاية
      (المهلة بتتقصر تحت) بدل ما يتحذف أو يعلّق التطبيق */
   var budget = { left:12 };
-  var byPhone = portalCandidatesByPhone(processState.customers);
+  var byPhone = portalCandidatesByPhone(processState.customers, true);
   function deleteRequest(id){
     portalKeepForget("p", id);
     try{
@@ -2236,11 +2241,16 @@ function portalProcessPwChanges(password){
          من أول رؤية مش من تاريخه */
       createdAt:portalTrustedTs(rawCreatedAt) };
   }
-  /* فك طلب واحد بكلمات مرشحي رقمه الحالية (مطبعة زي دخول
-     العميل، وكل كلمة مميزة مرة واحدة). النجاح بيرجع صاحبه
-     وكلمته الجديدة من غير ما يتطبق حاجة لسه، والفشل بيرجع
-     null. تصادم نفس الرقم+نفس الكلمة: ambiguous ويحتفظ
-     بالطلب. نفاد سقف الجولة: deferred ويكمل الجاية */
+  /* فك طلب واحد بكلمات مرشحي رقمه الحالية الأول وبعدها
+     السابقة (مطبعة زي دخول العميل، وكل كلمة مميزة مرة
+     واحدة). النجاح بالحالية بيرجع صاحبه وكلمته الجديدة
+     من غير ما يتطبق حاجة لسه. النجاح بالسابقة بس معناه
+     الباسورد اتغيرت بعد ما الطلب اتبعت (أحمد غيّرها
+     يدوياً): الطلب يترفض بإشعار pwno وباسورد أحمد تفضل
+     زي ما هي، بدل ما يتمسح بصمت والعميل مستني الموافقة.
+     الفشل بيرجع null. تصادم نفس الرقم+نفس الكلمة:
+     ambiguous ويحتفظ بالطلب. نفاد سقف الجولة: deferred
+     ويكمل الجاية */
   function tryDecrypt(item){
     var candidates = byPhone[item.phone] || [];
     item.noCandidate = !candidates.length;
@@ -2251,15 +2261,21 @@ function portalProcessPwChanges(password){
       if(cached.ambiguous) item.ambiguous = true;
       return Promise.resolve(null);
     }
+    var attempts = [];
+    candidates.forEach(function(c){
+      attempts.push({ cust:c, viaPrev:false,
+        password:portalNormalizePassword(c.portalPassword) });
+    });
+    candidates.forEach(function(c){
+      var prevPw = portalPrevPasswordOf(c);
+      if(prevPw) attempts.push({ cust:c, viaPrev:true,
+        password:prevPw });
+    });
     var idx = 0, tried = Object.create(null);
     function tryNext(){
-      while(idx < candidates.length){
-        var c0 = candidates[idx];
-        var pw0 = portalNormalizePassword(c0.portalPassword);
-        if(!tried[pw0]) break;
-        idx++;
-      }
-      if(idx >= candidates.length){
+      while(idx < attempts.length &&
+            tried[attempts[idx].password]) idx++;
+      if(idx >= attempts.length){
         if(candidates.length)
           portalPwChangeCache[item.id] = { key:key,
             failKey:portalRenewalFailKey(candidates) };
@@ -2270,13 +2286,17 @@ function portalProcessPwChanges(password){
         return Promise.resolve(null);
       }
       budget.left--;
-      var c = candidates[idx++];
+      var attempt = attempts[idx++];
+      var c = attempt.cust;
       var current = portalNormalizePassword(c.portalPassword);
-      tried[current] = true;
-      return portalPwChangeTry(item.phone, current, item.iv, item.data)
-        .then(function(res){
+      tried[attempt.password] = true;
+      return portalPwChangeTry(item.phone, attempt.password,
+        item.iv, item.data).then(function(res){
         if(!res) return tryNext();
-        if(portalPasswordSharers(candidates, c).length > 1){
+        if(attempts.filter(function(x){
+             return x.password === attempt.password &&
+               x.cust !== c;
+           }).length){
           item.ambiguous = true;
           portalPwChangeCache[item.id] = { key:key, ambiguous:true,
             failKey:portalRenewalFailKey(candidates) };
@@ -2285,7 +2305,8 @@ function portalProcessPwChanges(password){
         delete portalPwChangeCache[item.id];
         var next = portalNormalizePassword(
           res.payload && res.payload.newPassword);
-        if(!portalPasswordValid(next) || next === current){
+        if(attempt.viaPrev || !portalPasswordValid(next) ||
+           next === current){
           item.invalid = true;
           item.invalidCust = c;
           return null;
@@ -2443,7 +2464,8 @@ function portalProcessPwChanges(password){
           var collision = (processState.customers || [])
             .some(function(x){
               return x !== group.cust &&
-                normalizePhone(x.phone) === latest.item.phone &&
+                normalizePhone(x.phone) ===
+                  normalizePhone(group.cust.phone) &&
                 portalNormalizePassword(x.portalPassword) ===
                   latest.next;
             });
@@ -4206,6 +4228,16 @@ function portalSetPassword(c, raw){
     });
     if(taken)
       return { ok:false, error:"مستخدمة لعميل تاني بنفس الرقم" };
+  }
+  /* حفظ نفس القيمة زي ما هي ما يجدّدش ختم التغيير: ختم
+     جديد على قيمة قديمة كان بيهزم تغيير باسورد حقيقي من
+     العميل على جهاز تاني في الدمج ويرجّع القديمة */
+  if(portalNormalizePassword(c.portalPassword) === text){
+    c.portalPassword = text;
+    delete c.portalCode;
+    delete c.portalLegacyCode;
+    delete c.portalCodeMigratedAt;
+    return { ok:true, password:text };
   }
   portalRememberPrevPassword(c, c.portalPassword, text);
   c.portalPassword = text;

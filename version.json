@@ -1,6 +1,6 @@
 {
- "version": "socialdeals-088348",
- "appVersion": "3.51",
+ "version": "socialdeals-088356",
+ "appVersion": "3.59",
  "files": [
   "app1.js",
   "app20.js",
@@ -19,20 +19,20 @@
   "portal.html"
  ],
  "hashes": {
-  "app1.js": "5f5a38b757945597af0fe44b95709c8ed00c59cca05551e4ee4930a6cfd3da9a",
+  "app1.js": "8f9295e2e3ae5b96f46d3070cb2dfc22f917c7c51abed2c6c11aca4e5a870361",
   "app20.js": "008ed82a3275ce7654e96c338c49e3fd0db3e546cdf8ab800ac1ee61470b0e8c",
-  "app4.js": "c12faeea7828855103f7fce3efd859becb17518c268071b5e07f93db13dbc3a4",
+  "app4.js": "85c76c05136352d3271194bb364e23879bfc69f3f4079df526e6659d6ec18754",
   "app42.js": "fd88049797ca147fb8983b6d455d2ce1ee61206c4d691bc499445dc613595d25",
   "app43.js": "cc293460ab62adb261f8ceb0a70a0f3df58a69d0cbb756c91fe183ee70ec4d89",
   "app5.js": "e520a2cd10e41c41216fdd16f8945dd4a1c3ef415ac056f335f890d823ea51d4",
   "app56.js": "f6e22ba711c4266b3fccbd0a24a648b21c48ac936e6ff275d9ace8452d3bd5cd",
-  "app59.js": "e97627c13b631de82cb4256a11da23e96a04f80a9079ff084ee626d9b918931a",
+  "app59.js": "c88bd708e195b2cf0a4874350d26ee9e051ddeb6429e4ddcff0a5054f2196e08",
   "app69.js": "b098d9ad458438fb362a1053f8901444d06c5594527e6d8ca0cb5dcd8335b138",
-  "app70.js": "efa223ab347aaaf9468eaf3d878dfc955abff81dd7f7c2783ff7e750ee88f8b5",
+  "app70.js": "4928b26be1e6e56ddf654b0cc6162b54893c16445f18730b283a64b96534d755",
   "icon.svg": "6c68473628feca65c9d9820652073fae1e49fb80d5419d9fab2d1218394bef0d",
-  "index.html": "89d9149a2fc7096f194b44be85934d99e22ac32b00fa41849252b0bf1f6fb78b",
+  "index.html": "20d0c793cb58d4b764e52febc65723413684df82fb43b9dbb9adcdce9becd558",
   "manifest.webmanifest": "44d09669e64e9ca947677a8fd4906b6a1db83623759f53bf74f3c48cc87e13a5",
-  "sw.js": "855b28b0694808d0c6dca454caa4cc76a21b9f019f78de26d846e89cef1b88b0",
-  "portal.html": "53a961fd1de4d1c2c676b11ed2b047fc1bd6e4189be384b267ec8d3364da5202"
+  "sw.js": "bed3650028b1d33d50a55848022f29083d852aabd7cde87217d1ba83adf2793b",
+  "portal.html": "996f1213ecb0ef05af34ab2eb340ac3aa461ee179f5b2c8b6fdb5be73cf59aec"
  }
 }

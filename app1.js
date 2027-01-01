@@ -1292,9 +1292,11 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
   if(!Array.isArray(sourcePlatforms) ||
      !Array.isArray(targetPlatforms)) return;
   /* مطابقة المنصة بنفس قواعد samePlatformName، بس التطبيع
-     والاسم الرسمي يتحسبوا مرة لكل اسم مختلف في النداء ده:
-     canonicalPlatformName بيلف على كل الحسابات، ونداؤه لكل
-     زوج منصات كان بيخلي التطبيع ياخد ثانية مع حسابات كتير */
+     والاسم الرسمي ومجموعات المرادفات يتحسبوا مرة لكل منصة
+     في النداء ده، والمصادر تتفهرس بمعرّفها واسمها فكل هدف
+     يزور المرشحين المطابقين بس بترتيبهم الأصلي. من غير
+     الفهرسة منصات مكررة الاسم بالآلاف (ملف تالف/جزئي)
+     كانت بتخلي التطبيع تربيعياً ويعلّق الفتح على أندرويد 9 */
   var normCache = Object.create(null),
     canonCache = Object.create(null);
   function normOf(n){
@@ -1306,57 +1308,103 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
       canonCache[n] = normalizeText(canonicalPlatformName(n));
     return canonCache[n];
   }
-  function samePlatName(a, b){
-    var na = normOf(a), nb = normOf(b);
-    if(!na || !nb) return false;
-    if(na === nb) return true;
-    if(canonNormOf(a) === canonNormOf(b)) return true;
-    return (typeof PLATFORM_ALIASES !== "undefined" ? PLATFORM_ALIASES : [])
-      .some(function(pair){
-        return (na === pair[0] || na === pair[1]) &&
-               (nb === pair[0] || nb === pair[1]);
-      });
+  var aliases = typeof PLATFORM_ALIASES !== "undefined"
+    ? PLATFORM_ALIASES : [];
+  function metaOf(p){
+    var name = (p && p.name) || "";
+    var norm = normOf(name);
+    var aliasIdx = [];
+    if(norm) aliases.forEach(function(pair, i){
+      if(norm === pair[0] || norm === pair[1]) aliasIdx.push(i);
+    });
+    return { norm:norm, canon:canonNormOf(name),
+      aliasIdx:aliasIdx,
+      id:p && p.id ? String(p.id) : "" };
   }
+  var srcMeta = sourcePlatforms.map(metaOf);
+  var byId = Object.create(null), byNorm = Object.create(null),
+    byCanon = Object.create(null), byAlias = Object.create(null);
+  function indexAdd(map, key, i){
+    if(!key && key !== 0) return;
+    (map[key] || (map[key] = [])).push(i);
+  }
+  sourcePlatforms.forEach(function(source, i){
+    if(!source || !Array.isArray(source.plans)) return;
+    if(!source.plans.some(function(sp){
+      return sp && num(sp.price) > 0;
+    })) return;
+    var m = srcMeta[i];
+    indexAdd(byId, m.id, i);
+    if(m.norm){
+      indexAdd(byNorm, m.norm, i);
+      indexAdd(byCanon, m.canon, i);
+      m.aliasIdx.forEach(function(ai){ indexAdd(byAlias, ai, i); });
+    }
+  });
   targetPlatforms.forEach(function(target){
     if(!target || typeof target !== "object") return;
     if(!Array.isArray(target.plans)) target.plans = [];
+    var tm = metaOf(target);
+    var cand = Object.create(null), candList = [];
+    function collect(list){
+      (list || []).forEach(function(i){
+        if(!cand[i]){ cand[i] = 1; candList.push(i); }
+      });
+    }
+    collect(byId[tm.id]);
+    if(tm.norm){
+      collect(byNorm[tm.norm]);
+      collect(byCanon[tm.canon]);
+      tm.aliasIdx.forEach(function(ai){ collect(byAlias[ai]); });
+    }
+    if(!candList.length) return;
+    candList.sort(function(a, b){ return a - b; });
+    /* فهرس باقات الهدف مرة واحدة: بالمعرّف (الأخير يكسب زي
+       اللف القديم) وبالمـدة (مسعّرة؟ وأول صفر)، وبيتحدث مع
+       كل ملء/إضافة بدل لف الباقات لكل باقة مصدر */
+    var planById = Object.create(null),
+      durPriced = Object.create(null),
+      durZero = Object.create(null);
+    target.plans.forEach(function(tp){
+      if(!tp) return;
+      if(tp.id) planById[String(tp.id)] = tp;
+      var dk = planDurKey(tp);
+      if(num(tp.price) > 0) durPriced[dk] = true;
+      else if(!durZero[dk]) durZero[dk] = tp;
+    });
     var changed = false;
-    sourcePlatforms.forEach(function(source){
-      if(!source || source === target ||
-         !Array.isArray(source.plans)) return;
-      var samePlat = (source.id && target.id &&
-          String(source.id) === String(target.id)) ||
-        samePlatName(source.name || "", target.name || "");
-      if(!samePlat) return;
+    candList.forEach(function(si){
+      var source = sourcePlatforms[si];
+      if(!source || source === target) return;
       source.plans.forEach(function(sp){
         if(!sp || !(num(sp.price) > 0)) return;
+        var dk = planDurKey(sp);
+        var sameId = sp.id ? planById[String(sp.id)] : null;
+        /* مدة مسعّرة أصلاً ومفيش باقة صفر بنفس المعرّف:
+           مفيش حاجة تتنقل، من غير فحص شواهد حذف */
+        if(durPriced[dk] && !(sameId && !(num(sameId.price) > 0)))
+          return;
         if(planDeletedAfter(target, sp)) return;
-        var sameId = null, sameDurZero = null, sameDurPriced = false;
-        target.plans.forEach(function(tp){
-          if(!tp) return;
-          if(sp.id && String(tp.id) === String(sp.id)) sameId = tp;
-          if(planDurKey(tp) === planDurKey(sp)){
-            if(num(tp.price) > 0) sameDurPriced = true;
-            else if(!sameDurZero) sameDurZero = tp;
-          }
-        });
         if(sameId){
           if(!(num(sameId.price) > 0) &&
              !(cappedStamp(sameId._pu) > cappedStamp(sp._pu))){
             sameId.price = num(sp.price);
             if(cappedStamp(sp._pu) > cappedStamp(sameId._pu))
               sameId._pu = cappedStamp(sp._pu);
+            durPriced[planDurKey(sameId)] = true;
             changed = true;
           }
           return;
         }
-        if(sameDurPriced) return;
+        if(durPriced[dk]) return;
+        var sameDurZero = durZero[dk] || null;
         if(sameDurZero){
           if(cappedStamp(sameDurZero._pu) > cappedStamp(sp._pu))
             return;
           sameDurZero.price = num(sp.price);
           if(cappedStamp(sp._pu) > cappedStamp(sameDurZero._pu))
             sameDurZero._pu = cappedStamp(sp._pu);
+          durPriced[dk] = true;
           changed = true;
           return;
         }
@@ -1367,7 +1415,7 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
            الحمل التاني يلاقيها sameId وما يكررهاش، وشاهد
            حذفها (deletedPlans بنفس المعرّف) يمنع رجوعها */
         var carrySeed = String(target.id || "") + "|" +
-          String(sp.id || "") + "|" + planDurKey(sp);
+          String(sp.id || "") + "|" + dk;
         var carryH1 = 5381, carryH2 = 52711;
         for(var carryI = 0; carryI < carrySeed.length; carryI++){
           var carryCh = carrySeed.charCodeAt(carryI);
@@ -1389,6 +1437,8 @@ function carryPricedPlans(sourcePlatforms, targetPlatforms){
           seats:sp.seats == null ? null : sp.seats };
         if(cappedStamp(sp._pu) > 0) copy._pu = cappedStamp(sp._pu);
         target.plans.push(copy);
+        planById[carryId] = copy;
+        durPriced[dk] = true;
         changed = true;
       });
     });
@@ -2399,6 +2449,39 @@ function normalizeState(){
         aliasIds.slice(0, aliasIds.length - 5000)
           .forEach(function(id){
             delete syncMeta.custAlias[id];
+          });
+      }
+    }
+    /* ذاكرة مستندات البوابة المنشورة: استيراد/ترحيل تالف
+       بعدد ضخم كان بيعدي زي ما هو فيتخزن ويتشفر مع كل
+       حفظ. تنضيف شكل وسقف 5000 الأحدث (زي custAlias)؛
+       النشر نفسه بيعيد بناءها من المطلوب فالقص آمن */
+    if(syncMeta.portalKnownDocs &&
+       typeof syncMeta.portalKnownDocs === "object" &&
+       !Array.isArray(syncMeta.portalKnownDocs)){
+      Object.keys(syncMeta.portalKnownDocs).forEach(function(id){
+        var e = syncMeta.portalKnownDocs[id];
+        if(!e || typeof e !== "object" || Array.isArray(e) ||
+           id.length > 200){
+          delete syncMeta.portalKnownDocs[id]; return;
+        }
+        Object.keys(e).forEach(function(k){
+          if(typeof e[k] === "string" && e[k].length > 500)
+            e[k] = e[k].slice(0, 500);
+          else if(e[k] && typeof e[k] === "object")
+            delete e[k];
+        });
+      });
+      var knownIds = Object.keys(syncMeta.portalKnownDocs);
+      if(knownIds.length > 5000){
+        knownIds.sort(function(x, y){
+          var ex = syncMeta.portalKnownDocs[x],
+            ey = syncMeta.portalKnownDocs[y];
+          return num(ex.u || ex.at) - num(ey.u || ey.at);
+        });
+        knownIds.slice(0, knownIds.length - 5000)
+          .forEach(function(id){
+            delete syncMeta.portalKnownDocs[id];
           });
       }
     }

@@ -158,7 +158,7 @@
             ? pendingRenewalsBlockingPlan(plat, plan) : [];
         if(pendingPlan2.length){
           toast("فيه " + pendingPlan2.length +
-            " فيه طلب تجديد معلّق على الباقة دي، ما اتحذفتش");
+            " طلب تجديد معلّق على الباقة دي، ما اتحذفتش");
           render(); return;
         }
         /* لقطة قبل الحذف والتثبيت: لو الحفظ فشل الباقة
@@ -291,7 +291,7 @@
             ? pendingRenewalsBlockingPlatform(plat2) : [];
         if(pendingPlat2.length){
           toast("فيه " + pendingPlat2.length +
-            " فيه طلب تجديد معلّق على المنصة دي، ما اتحذفتش");
+            " طلب تجديد معلّق على المنصة دي، ما اتحذفتش");
           render(); return;
         }
         /* فترات قديمة تكلفتها من الباقة تتثبت قبل الحذف */
@@ -332,8 +332,17 @@
   /* ---------- حفظ تعديل البيع ---------- */
   document.addEventListener("submit", function(ev){
     var form = ev.target;
-    if(form && form.getAttribute("data-form") === "rename-platform"){
-      ev.preventDefault();
+    var formKind59 = form && form.getAttribute
+      ? form.getAttribute("data-form") : null;
+    if(formKind59 !== "rename-platform" &&
+       formKind59 !== "edit-sale") return;
+    ev.preventDefault();
+    /* زي النماذج الرئيسية: ضغطة تانية وقعت على حفظ نافذة
+       لسه فاتحة تتجاهل، والنموذج يفضل لضغطة مقصودة */
+    if(form.closest && form.closest(".modal") &&
+       typeof modalTapGuarded === "function" && modalTapGuarded())
+      return;
+    if(formKind59 === "rename-platform"){
       if(form.dataset.submitting === "1") return;
       var platR = findPlatformRec(form.getAttribute("data-id"));
       if(!platR){ closeModal(); toast("المنصة دي مش موجودة"); return; }
@@ -379,8 +388,6 @@
       else { persist(); closeModal(true); render(); renameRelease(); }
       return;
     }
-    if(!form || form.getAttribute("data-form") !== "edit-sale") return;
-    ev.preventDefault();
     if(form.dataset.submitting === "1") return;
     var id = form.getAttribute("data-id");
     var sale = findSale(id);

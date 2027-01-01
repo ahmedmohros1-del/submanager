@@ -223,7 +223,11 @@ function render(){
           candForm.getAttribute("data-form") === focusBtn.formKind &&
           candForm.getAttribute("data-id") === focusBtn.formId;
       if(match){
-        try{ cand.focus(); }catch(e){}
+        /* استرجاع التركيز بعد رسم مزامنة ما يحرّكش الصفحة
+           من مكانها، وويب فيو قديم ما يعرفش الاختيار يرجع
+           للتركيز العادي */
+        try{ cand.focus({ preventScroll:true }); }
+        catch(e){ try{ cand.focus(); }catch(e2){} }
         break;
       }
     }
@@ -232,7 +236,8 @@ function render(){
     var el = document.getElementById(typing.id);
     if(el){
       if(el.value !== typing.value) el.value = typing.value;
-      el.focus();
+      try{ el.focus({ preventScroll:true }); }
+      catch(e){ try{ el.focus(); }catch(e2){} }
       try{ el.setSelectionRange(typing.start, typing.end); }catch(e){}
     }
   }
@@ -254,6 +259,11 @@ function resetListShowAll(keys){
 }
 var _viewScroll = {};
 function goto(view, fromPop){
+  /* اسم شاشة قديم/مجهول في سجل الرجوع (شاشة اتسمّت أو
+     اتشالت في تحديث) ما يطلعش شاشة فاضية: يقع على
+     الرئيسية */
+  if(!Object.prototype.hasOwnProperty.call(VIEW_TITLES, view))
+    view = "home";
   if(view === currentView && $("#view") && $("#view").innerHTML){
     if(!fromPop) window.scrollTo(0,0);
     return;
@@ -266,6 +276,16 @@ function goto(view, fromPop){
   }catch(e){}
   resetListShowAll();
   currentView = view; render();
+  /* ظهور هادي لمحتوى الشاشة الجديدة بس عند التنقل بين
+     التبويبات، مش مع كل رسم مزامنة أو بحث */
+  try{
+    var viewEl2 = $("#view");
+    if(viewEl2 && viewEl2.classList){
+      viewEl2.classList.remove("view-in");
+      void viewEl2.offsetWidth;
+      viewEl2.classList.add("view-in");
+    }
+  }catch(e){}
   if(typeof syncNavHeight === "function") syncNavHeight();
   window.scrollTo(0, fromPop ? (_viewScroll[view] || 0) : 0);
   if(!fromPop){
@@ -364,6 +384,72 @@ if(typeof document !== "undefined" && document.addEventListener){
         document.body.classList.remove("kb-open");
     }, 60);
   });
+  /* قفل الكيبورد بزر الرجوع أو السحب أو الرجوع من الخلفية
+     ممكن يسيب الخانة مركّزة من غير focusout، فالشريط
+     السفلي كان يفضل مختفي. ارتفاع الشاشة هو الشاهد:
+     رجع لطوله الكامل يبقى الكيبورد قفل، وانكمش جامد
+     والخانة مركّزة يبقى فتح (حتى لو التركيز ما اتغيرش) */
+  var _kbMaxH = 0, _kbW = 0, _kbShrunk = false, _kbLastH = 0;
+  function kbViewportCheck(){
+    try{
+      var vv = (typeof window !== "undefined" &&
+        window.visualViewport) ? window.visualViewport : null;
+      var h = vv ? vv.height
+        : (typeof window !== "undefined" ? window.innerHeight : 0);
+      var w = vv ? vv.width
+        : (typeof window !== "undefined" ? window.innerWidth : 0);
+      if(!h) return;
+      if(w && _kbW && Math.abs(w - _kbW) > 40){
+        /* تدوير الشاشة: الطول الكامل اتغير، نبدأ من جديد */
+        _kbMaxH = h; _kbW = w; _kbShrunk = false; _kbLastH = h;
+        if(!kbField(document.activeElement))
+          document.body.classList.remove("kb-open");
+        return;
+      }
+      if(w) _kbW = w;
+      /* أول قياس والكيبورد مفتوح أصلاً: الطول الكامل ما
+         اتسجلش، بس نمو مفاجئ كبير بعده يعني الكيبورد قفل */
+      if(_kbLastH && h - _kbLastH > 120 &&
+         document.body.classList.contains("kb-open")){
+        _kbShrunk = false;
+        document.body.classList.remove("kb-open");
+      }
+      _kbLastH = h;
+      if(h > _kbMaxH) _kbMaxH = h;
+      if(_kbMaxH - h > 120){
+        _kbShrunk = true;
+        if(kbField(document.activeElement))
+          document.body.classList.add("kb-open");
+      } else if(_kbShrunk && _kbMaxH - h < 80){
+        /* ما نمسحش إلا لو شفنا الانكماش فعلاً قبلها:
+           كيبورد بيغطي من غير ما يصغّر الشاشة ما يخليش
+           أي resize عابر يرجّع الشريط فوقه */
+        _kbShrunk = false;
+        document.body.classList.remove("kb-open");
+      }
+    }catch(e){}
+  }
+  function kbClearIfIdle(){
+    if(!kbField(document.activeElement))
+      document.body.classList.remove("kb-open");
+    /* مزامنة قياس الارتفاع دايماً، عشان نمو قديم ما
+       يتفسرش بعدين إنه قفل كيبورد وهو لسه مفتوح */
+    kbViewportCheck();
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden) kbClearIfIdle();
+  });
+  var _kbWin = (typeof window !== "undefined") ? window : null;
+  if(_kbWin && _kbWin.addEventListener){
+    _kbWin.addEventListener("resize", kbViewportCheck);
+    _kbWin.addEventListener("orientationchange", kbViewportCheck);
+    _kbWin.addEventListener("pageshow", kbClearIfIdle);
+    _kbWin.addEventListener("focus", kbClearIfIdle);
+    if(_kbWin.visualViewport &&
+       _kbWin.visualViewport.addEventListener)
+      _kbWin.visualViewport.addEventListener(
+        "resize", kbViewportCheck);
+  }
   document.addEventListener("keydown", function(ev){
     var t = ev.target;
     if((ev.key === "Enter" || ev.keyCode === 13) && t &&
@@ -414,6 +500,50 @@ function refreshKeepFocus(id){
       return;
     }
   }
+  /* بحث الحسابات: النتائج والعدد بس، زي العملاء، فخانة
+     البحث والكيبورد والمؤشر ما يتهزوش مع كل حرف */
+  if(id === "accSearch" && currentView === "accounts" &&
+     typeof accountResultsHtml === "function"){
+    var accBox = document.getElementById("accResults");
+    if(accBox){
+      var accOut = {};
+      accBox.innerHTML = accountResultsHtml(accOut);
+      var accCnt = document.getElementById("accCount");
+      if(accCnt) accCnt.textContent = "حساباتي (" +
+        (accSearch ? accOut.count : state.accounts.length) + ")";
+      return;
+    }
+  }
+  /* بحث التجديدات: خانة البحث نفسها تفضل مكانها بنفس
+     العقدة والتركيز، وباقي الشاشة بس يتبدل بنتائج البحث.
+     لو مفيش تجديدات أصلاً والبحث اتمسح، الشاشة ترجع
+     لفراغها من غير خانة بحث بالرسم الكامل تحت */
+  if(id === "renewSearch" && currentView === "renewals"){
+    var renewInput = document.getElementById("renewSearch");
+    var viewBox = document.getElementById("view");
+    if(renewInput && viewBox && viewBox.contains &&
+       viewBox.contains(renewInput) &&
+       typeof document.createElement === "function"){
+      var renewTmp = document.createElement("div");
+      renewTmp.innerHTML = viewRenewals();
+      var renewNewInput = renewTmp.querySelector
+        ? renewTmp.querySelector("#renewSearch") : null;
+      if(renewNewInput){
+        if(renewNewInput.parentNode)
+          renewNewInput.parentNode.removeChild(renewNewInput);
+        var renewKids = Array.prototype.slice.call(
+          viewBox.childNodes || []);
+        renewKids.forEach(function(node){
+          if(node !== renewInput) viewBox.removeChild(node);
+        });
+        while(renewTmp.firstChild)
+          viewBox.appendChild(renewTmp.firstChild);
+        if(typeof portalUpdateRenewalsBadge === "function")
+          portalUpdateRenewalsBadge();
+        return;
+      }
+    }
+  }
   var old = document.getElementById(id);
   var selStart = old ? old.selectionStart : null;
   var selEnd = old ? old.selectionEnd : null;
@@ -424,7 +554,8 @@ function refreshKeepFocus(id){
   if(modalRoot && modalRoot.innerHTML) return;
   var el = document.getElementById(id);
   if(el){
-    el.focus();
+    try{ el.focus({ preventScroll:true }); }
+    catch(e){ try{ el.focus(); }catch(e2){} }
     try{
       el.setSelectionRange(selStart == null ? el.value.length : selStart,
         selEnd == null ? el.value.length : selEnd);
@@ -585,6 +716,59 @@ function _searchPrep(query){
       aliasPairs.push({ src:pair[1], alt:pair[0] });
     }
   });
+  /* بداية المرادف أثناء الكتابة («نتف» من نتفليكس، «يوتيو»
+     من يوتيوب، «ديزن» من ديزني) تلاقي المنصة زي اقتراحات
+     المنصات بالظبط، بدل «مفيش نتائج» لحد ما الكلمة تكمل.
+     3 حروف أقل حاجة والمرادف نفسه أول كلمته 4 حروف فأكتر،
+     فالمرادفات القصيرة (ابل/تود/osn) وحرفين ما يعملوش
+     ضوضاء. الكلمة لازم تكون كلمة بحث كاملة بداية مرادف،
+     مش حتة من نص كلمة («قابل» مش ابل)، و«ال» لازقة في
+     أولها حدود مقبولة زي المرادف الكامل */
+  if(q){
+    var seenPair = Object.create(null);
+    aliasPairs.forEach(function(p){
+      seenPair[p.src + "\n" + p.alt] = true; });
+    q.split(" ").forEach(function(tok){
+      var bare = tok.length >= 5 && tok.indexOf("ال") === 0
+        ? tok.slice(2) : tok;
+      if(bare.length < 3) return;
+      PLATFORM_ALIASES.forEach(function(pair){
+        for(var side = 0; side < 2; side++){
+          var alias = pair[side], alt = pair[1 - side];
+          if(alias.length <= bare.length ||
+             alias.split(" ")[0].length < 4 ||
+             alias.indexOf(bare) !== 0) continue;
+          var key = tok + "\n" + alt;
+          if(seenPair[key]) continue;
+          seenPair[key] = true;
+          aliases.push(alt);
+          aliasPairs.push({ src:tok, alt:alt });
+        }
+      });
+    });
+    /* «disney plus» مكتوبة حروف تلاقي Disney+ المسجلة
+       بـ+ لازقة، والعكس «disney+» تلاقي المكتوبة حروف:
+       plus/بلس بعد اسم هي نفس علامة + في أي منصة
+       (Disney+/Apple TV+/Paramount+...)، في تجهيز البحث
+       بس من غير لمس تطبيع النص العام ولا أسماء المنصات */
+    var qToksPlus = q.split(" ");
+    qToksPlus.forEach(function(tok, i){
+      if((tok === "plus" || tok === "بلس") && i > 0){
+        aliasPairs.push({ src:qToksPlus[i - 1] + " " + tok,
+          alt:qToksPlus[i - 1] + "+" });
+        if(i > 1) aliasPairs.push({
+          src:qToksPlus[i - 2] + " " + qToksPlus[i - 1] +
+            " " + tok,
+          alt:qToksPlus[i - 2] + " " + qToksPlus[i - 1] + "+" });
+      }
+      if(tok.length > 1 && tok.charAt(tok.length - 1) === "+"){
+        aliasPairs.push({ src:tok,
+          alt:tok.slice(0, -1) + " plus" });
+        aliasPairs.push({ src:tok,
+          alt:tok.slice(0, -1) + " بلس" });
+      }
+    });
+  }
   _searchPrepCache = { raw:raw, cc:ccKey, q:q,
     tokens:q ? q.split(" ") : [], dates:dates,
     digits:digits, wants:wants, suffix:suffix,
@@ -675,7 +859,30 @@ function searchMatch(haystack, query, preparedHay){
     if(!dateOk) return false;
     if(!q) return true;
   }else if(!q) return true;
-  if(h.indexOf(q) >= 0) return true;
+  /* رقم مكتوب بمجموعات («0100 000 0000»): كل مجموعة لوحدها
+     حتة من أرقام عملاء تانيين، فالمطابقة النصية للمجموعات
+     كانت ترجّع الكل. كلمتين رقميتين فأكتر في البحث = كل
+     كلمة رقمية لازم تقع على حدود أرقام (اللي قبلها وبعدها
+     مش رقم)، ومطابقة الهاتف الموحدة تحت هي الحاسمة للرقم
+     الكامل. كلمة رقمية واحدة تفضل بحثاً جزئياً زي ما هي */
+  var digitToks = prep.tokens.filter(function(t){
+    return /^\d+$/.test(t); });
+  function boundedInHay(needle){
+    var from = 0, at;
+    while((at = h.indexOf(needle, from)) >= 0){
+      var b = at ? h.charAt(at - 1) : "",
+          a = h.charAt(at + needle.length);
+      if(!/\d/.test(b) && !/\d/.test(a)) return true;
+      from = at + 1;
+    }
+    return false;
+  }
+  function tokInHay(t){
+    return (digitToks.length >= 2 && /^\d+$/.test(t))
+      ? boundedInHay(t) : h.indexOf(t) >= 0;
+  }
+  if(digitToks.length >= 2 ? boundedInHay(q)
+     : h.indexOf(q) >= 0) return true;
   /* مرادف المنصة بيغطي اسم المنصة بس، مش باقي كلمات البحث:
      «نتفليكس family» لازم تلاقي family كمان، زي «netflix family»
      بالظبط. كل مرادف يتشال من كلمة البحث والباقي يتطابق،
@@ -690,7 +897,7 @@ function searchMatch(haystack, query, preparedHay){
        كاملة بس، من غير قص يجيب نتائج وهمية من نص كلمة
        («الهام» ما تلاقيش «مهام») */
     if(rest.split(" ").every(function(t){
-      return h.indexOf(t) >= 0 ||
+      return tokInHay(t) ||
         (t.length === 5 && t.indexOf("ال") === 0 &&
          (" " + h + " ").indexOf(" " + t.slice(2) + " ") >= 0);
     })) return true;
@@ -748,7 +955,7 @@ function searchMatch(haystack, query, preparedHay){
      الغالبة) من غير تقسيم وبناء خريطة مع كل سجل؛ واللي
      ناقصه كلمة يكمل على matchRest ببدائلها (ال/مرادف) */
   if(prep.tokens.length && prep.tokens.every(function(t){
-       return h.indexOf(t) >= 0; })) return true;
+       return tokInHay(t); })) return true;
   if(matchRest(q)) return true;
   /* الاسم بمسافة ومن غيرها واحد: بحث بكلمة واحدة ملزقة
      يلاقي الاسم المكتوب كلمتين والعكس */
@@ -1073,6 +1280,17 @@ function listCap(list, key){
       esc(key) + '">عرض الكل (' + list.length + ')</button>' };
 }
 function viewAccounts(){
+  /* النتائج لوحدها زي العملاء: البحث يحدّثها بس من غير
+     ما يعيد رسم الشاشة ويبدّل خانة البحث تحت الكيبورد */
+  var out = {};
+  var results = accountResultsHtml(out);
+  return '<input class="search" id="accSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="بحث الحسابات" placeholder="بحث…" value="'+esc(accSearch)+'">'+
+  '<div class="section-head"><h2 id="accCount">حساباتي ('+
+  (accSearch ? out.count : state.accounts.length)+')</h2>'+
+  '<button class="btn btn-sm btn-primary" type="button" data-action="add-account">＋ حساب رئيسي</button></div>'+
+  '<div id="accResults">'+results+'</div>';
+}
+function accountResultsHtml(out){
   var accToday = todayStr();
   /* الإشغال بيتحسب مرة واحدة لكل الحسابات، مش لف على كل
      الاشتراكات لكل حساب، وبيتستخدم في البحث والكروت مع بعض */
@@ -1120,11 +1338,8 @@ function viewAccounts(){
     if(!eb) return -1;
     return ga === 2 ? (ea > eb ? -1 : 1) : (ea < eb ? -1 : 1);
   });
-  var html =
-  '<input class="search" id="accSearch" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="بحث الحسابات" placeholder="بحث…" value="'+esc(accSearch)+'">'+
-  '<div class="section-head"><h2>حساباتي ('+
-  (accSearch ? list.length : state.accounts.length)+')</h2>'+
-  '<button class="btn btn-sm btn-primary" type="button" data-action="add-account">＋ حساب رئيسي</button></div>';
+  if(out) out.count = list.length;
+  var html = "";
   if(!state.accounts.length){
     html += '<div class="empty"><div style="font-size:34px;line-height:1.2">👑</div><p>مفيش حسابات</p></div>';
   } else if(!list.length){
@@ -1709,8 +1924,17 @@ function toggleSettingsSection(key, btn){
     var body = card && card.querySelector
       ? card.querySelector("[data-settings-body]") : null;
     if(body){
-      if(open) body.removeAttribute("hidden");
-      else body.setAttribute("hidden", "");
+      if(open){
+        body.removeAttribute("hidden");
+        /* ظهور هادي للقسم اللي اتفتح دلوقتي بس */
+        try{
+          if(body.classList){
+            body.classList.remove("acc-in");
+            void body.offsetWidth;
+            body.classList.add("acc-in");
+          }
+        }catch(e){}
+      } else body.setAttribute("hidden", "");
     }
   }
 }
@@ -3282,6 +3506,9 @@ document.addEventListener("click", function(ev){
       break;
     }
     case "skip-customer-phone": {
+      /* زي «رجوع»: ضغطة تانية سريعة وقعت على «تخطي» في
+         تنبيه لسه فاتح ما تحفظش العميل من غير رقم بصمت */
+      if(typeof modalTapGuarded === "function" && modalTapGuarded()) break;
       /* «تخطي» في تنبيه الرقم: نقفل التنبيه بس ونرجع لنموذج
          العميل اللي تحته بخاناته، ونحفظه من غير رقم */
       closeModal();
@@ -3462,7 +3689,7 @@ document.addEventListener("click", function(ev){
           var pending2 = custPendingRenewals(c2.id);
           if(pending2.length !== cPending.length){
             toast("العميل عنده " + pending2.length +
-              " فيه طلب تجديد معلّق مدفوع، احذف تاني لو متأكد");
+              " طلب تجديد معلّق مدفوع، احذف تاني لو متأكد");
             render(); return;
           }
           /* اشتراك أو رصيد دفع زيادة وصل بالمزامنة ونافذة
@@ -3562,10 +3789,20 @@ document.addEventListener("click", function(ev){
             if(pendingRenewalsForSub(id).length !== cpend){
               toast("الاشتراك عنده " +
                 pendingRenewalsForSub(id).length +
-                " فيه طلب تجديد معلّق مدفوع، الغيه تاني لو متأكد");
+                " طلب تجديد معلّق مدفوع، الغيه تاني لو متأكد");
               render(); return;
             }
-            if(Math.max(0, num(cs2.price) - num(cs2.paid)) !== cremain){
+            /* تجديد/تعديل وصل بالمزامنة والنافذة مفتوحة: التحذير
+               اللي اتعرض بقى قديم، فالإلغاء يقف زي الحذف بالظبط
+               (النهاية/السعر/المدفوع/العميل/المنصة) مش الباقي بس —
+               تجديد مدفوع بالكامل ما بيغيّرش الباقي */
+            var ccust2 = findCustomer(cs2.customerId);
+            if((ccust2 ? ccust2.name : "") !== (ccust ? ccust.name : "") ||
+               subPlatformName(cs2) !== subPlatformName(cs) ||
+               num(cs2.price) !== num(cs.price) ||
+               num(cs2.paid) !== num(cs.paid) ||
+               (cs2.end || "") !== (cs.end || "") ||
+               Math.max(0, num(cs2.price) - num(cs2.paid)) !== cremain){
               toast("الاشتراك اتغير وباقيه دلوقتي " +
                 money(Math.max(0, num(cs2.price) - num(cs2.paid))) +
                 " — راجعه والغيه تاني لو متأكد");
@@ -3653,12 +3890,16 @@ document.addEventListener("click", function(ev){
       if(s2){
         var cust = findCustomer(s2.customerId);
         var dpend = pendingRenewalsForSub(s2.id).length;
-        var dfin = num(s2.paid) > 0.005 ||
+        var dremain = s2.status === "cancelled" ? 0 :
+          Math.max(0, num(s2.price) - num(s2.paid));
+        var dfin = num(s2.paid) > 0.005 || dremain > 0.005 ||
           (s2.history || []).some(function(h){
             return num(h && h.paid) > 0.005; });
         openConfirm("حذف الاشتراك",
           "اشتراك "+(cust?cust.name:"")+" في "+subPlatformName(s2)+" هيتمسح"+
           (dfin ? " وسجل ماليته هيتمسح" : "")+
+          (dremain > 0.005 ?
+            "، والباقي "+money(dremain)+" مش هيبقى مستحق" : "")+
           (dpend ? ". عنده " + dpend +
             " طلب تجديد معلّق مدفوع هيبان غير صالح في «التجديدات»" : "")+
           ". متأكد؟",
@@ -3670,7 +3911,7 @@ document.addEventListener("click", function(ev){
             if(pendingRenewalsForSub(id).length !== dpend){
               toast("الاشتراك عنده " +
                 pendingRenewalsForSub(id).length +
-                " فيه طلب تجديد معلّق مدفوع، احذفه تاني لو متأكد");
+                " طلب تجديد معلّق مدفوع، احذفه تاني لو متأكد");
               render(); return;
             }
             if((cust3 ? cust3.name : "") !== (cust ? cust.name : "") ||
@@ -3817,6 +4058,18 @@ document.addEventListener("submit", function(ev){
             mergedKnown[id] = entry && typeof entry === "object"
               ? Object.assign({}, entry) : entry;
           });
+          /* الدمج نفسه ممكن يعدي سقف التطبيع (5000+5000):
+             قص الأقدم بنفس قاعدة app1 */
+          var mergedIds = Object.keys(mergedKnown);
+          if(mergedIds.length > 5000){
+            mergedIds.sort(function(x, y){
+              var ex = mergedKnown[x], ey = mergedKnown[y];
+              return num(ex && (ex.u || ex.at)) -
+                num(ey && (ey.u || ey.at));
+            });
+            mergedIds.slice(0, mergedIds.length - 5000)
+              .forEach(function(id){ delete mergedKnown[id]; });
+          }
           state._sync.portalKnownDocs = mergedKnown;
         }
         carryOrphanRenewalsOnImport(prev.state, state,
@@ -4409,7 +4662,7 @@ document.addEventListener("submit", function(ev){
       if(zeroPending.length){
         release();
         toast("فيه " + zeroPending.length +
-          " فيه طلب تجديد معلّق على الباقة دي، سعرها ما يتصفرش دلوقتي");
+          " طلب تجديد معلّق على الباقة دي، سعرها ما يتصفرش دلوقتي");
         return;
       }
     }
@@ -4765,7 +5018,7 @@ document.addEventListener("submit", function(ev){
         if(!warnConfirmedReady(form, "pendingPhoneConfirmed", pendPhoneKey)){
           release();
           toast("⚠️ العميل عنده " + pendPhoneEntries.length +
-            " تغيير الرقم ممكن يخفي طلب التجديد المعلّق، اضغط حفظ تاني لو متأكد");
+            " طلب تجديد معلّق مدفوع، وتغيير الرقم ممكن يخفي طلب التجديد المعلّق، اضغط حفظ تاني لو متأكد");
           if(submitBtn) submitBtn.textContent = "احفظ رغم كده";
           return;
         }

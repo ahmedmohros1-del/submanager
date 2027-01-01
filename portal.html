@@ -173,6 +173,28 @@
     font-size:15.5px;min-height:52px}
   @media (prefers-color-scheme:dark){.btn-renew{color:#0b2a5b}}
   .renew-title{font-size:16.5px}
+  /* حركة خفيفة بس: ضغطة الزرار وفتحة لوحة التجديد،
+     من غير أي تغيير في الشكل أو الألوان أو المقاسات */
+  .btn,.btn-renew,.btn-show-all,.pay-line,.decision-ok,
+  .forgot-link{transition:transform .15s ease,opacity .15s ease}
+  .btn:active,.btn-renew:active,.btn-show-all:active,
+  .pay-line:active,.decision-ok:active{transform:scale(.98)}
+  .forgot-link[aria-busy="true"]{opacity:.55;pointer-events:none}
+  .renew-panel{scroll-margin-top:16px;
+    animation:renewFade .18s ease}
+  .renew-payer,.renew-msg{scroll-margin-top:16px;
+    scroll-margin-bottom:16px}
+  @keyframes renewFade{
+    from{opacity:0;transform:translateY(4px)}
+    to{opacity:1;transform:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .btn,.btn-renew,.btn-show-all,.pay-line,.decision-ok,
+    .forgot-link{transition:none}
+    .btn:active,.btn-renew:active,.btn-show-all:active,
+    .pay-line:active,.decision-ok:active{transform:none}
+    .renew-panel{animation:none}
+  }
 </style>
 </head>
 <body>
@@ -248,6 +270,13 @@ var elPwSubmit = document.getElementById("pwSubmitBtn");
 var elPwCancel = document.getElementById("pwCancelBtn");
 var elForgot = document.getElementById("forgotLink");
 
+/* تركيز راجع لمكانه من غير ما الصفحة تنط له: إعادة الرسم
+   والتحديث التلقائي كانوا بيحرّكوا الشاشة تحت العميل */
+function focusNoScroll(el){
+  if(!el || !el.focus) return;
+  try{ el.focus({ preventScroll:true }); }
+  catch(e){ try{ el.focus(); }catch(e2){} }
+}
 function esc(s){
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
     return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
@@ -306,6 +335,13 @@ var EXTRA_COUNTRY_CODES = ["1","7","27","30","31","32","33","34","36","39",
   "94","98","233","234","254","255","351","352","353","354","356","358","359","370","371","372",
   "374","375","380","381","382","385","386","387","389","420","421","593","880","886","977",
   "992","993","994","995","996","998"];
+/* طول رقم المشترك المعروف لكل دولة عربية (نفس جدول
+   KYVARA): بيحدد أي تفسير محلي/عاري شكله صالح أصلاً */
+var SUBSCRIBER_LEN = { "20":[10], "966":[9], "971":[9],
+  "965":[8], "974":[8], "973":[8], "968":[8], "962":[9],
+  "961":[7,8], "964":[10], "963":[9], "970":[9], "967":[9],
+  "218":[9], "213":[9], "216":[8], "212":[9], "249":[9],
+  "222":[8], "252":[7,8,9], "253":[8], "269":[7] };
 /* نفس ترتيب KYVARA Plus: المرشح الأرجح الأول، وباقي
    الاحتمالات آخر حاجة على دفعات متوازية صغيرة. الدخول
    بالرقم وكلمة المرور معاً، فكل مرشح رقم بيتحسب له معرف
@@ -348,30 +384,53 @@ function phoneCandidateGroups(raw){
     if(d.indexOf("015") === 0) add(rest, "49" + d.slice(1));
     if(d.indexOf("010") === 0) add(rest, "82" + d.slice(1));
   }else if(d.charAt(0) === "0" && d.length >= 8){
-    add(primary, "20" + d.slice(1));
+    /* محلي بصفر البداية: الاحتمالات اللي شكلها صالح فعلاً
+       بس، بنفس ترتيب الأولوية القديم. تجربة كل أكواد
+       الدول (~98 مرشح، كل واحد PBKDF2 تقيل) على رقم
+       مكتوب غلط (013… أو 010 ناقص رقم) كانت بتعلّق
+       الدخول لحد مهلة الـ15 ثانية وترجع «مشكلة اتصال»
+       بدل «الرقم أو كلمة المرور غلط». دلوقتي: التفسير
+       المصري الأول (المنشور لو اتحفظ محلياً عند أحمد)،
+       الرقم زي ما اتكتب، بدايات مميزة معروفة، وبعدها
+       الدول العربية اللي طول رقم مشتركها يطابق طول
+       الرقم المكتوب فعلاً (سعودي 05… مثلاً) */
+    var sub = d.slice(1);
+    add(primary, "20" + sub);
     add(rest, d);
     /* بدايات مميزة تتحط بدري في الاحتمالات بدل آخر القائمة:
-       إيطالي 06 الصفر جزء من الرقم المنشور (3906… مش 396…),
-       وألماني 015/016/017 وغانا 02/05 وإكوادور 09 بصفرها
-       المحلي بيتحذف بعد كود الدولة */
+       إيطالي 06 الصفر جزء من الرقم المنشور (3906… مش 396…)،
+       وإيطالي 03 موبايل، وألماني 015/016/017 وبريطاني
+       07 وغانا 02/05 وإكوادور 09 بصفرها المحلي بيتحذف
+       بعد كود الدولة */
     if(/^06\d{7,8}$/.test(d)) add(rest, "39" + d);
-    if(/^01[567]\d{8,9}$/.test(d)) add(rest, "49" + d.slice(1));
-    if(/^0[25]\d{8}$/.test(d)) add(rest, "233" + d.slice(1));
-    if(/^09\d{8}$/.test(d)) add(rest, "593" + d.slice(1));
+    if(/^03\d{8,9}$/.test(d)) add(rest, "39" + sub);
+    if(/^01[567]\d{8,9}$/.test(d)) add(rest, "49" + sub);
+    if(/^07\d{9}$/.test(d)) add(rest, "44" + sub);
+    if(/^0[25]\d{8}$/.test(d)) add(rest, "233" + sub);
+    if(/^09\d{8}$/.test(d)) add(rest, "593" + sub);
     COUNTRY_CODES.forEach(function(cc){
-      if(cc !== "20") add(rest, cc + d.slice(1));
-    });
-    EXTRA_COUNTRY_CODES.forEach(function(cc){
-      add(rest, cc + d.slice(1));
+      if(cc !== "20" &&
+         (SUBSCRIBER_LEN[cc] || []).indexOf(sub.length) >= 0)
+        add(rest, cc + sub);
     });
   }else if(d.length === 10 && d.charAt(0) === "1"){
     add(primary, "20" + d);
     add(rest, d);
   }else{
     add(primary, d);
-    if(d.length >= 7 && d.length <= 10)
-      COUNTRY_CODES.concat(EXTRA_COUNTRY_CODES)
-        .forEach(function(cc){ add(rest, cc + d); });
+    if(d.length >= 7 && d.length <= 10){
+      /* مشترك عاري من غير صفر ولا كود دولة: نفس القاعدة،
+         الدول العربية اللي طول مشتركها يطابق طوله بس
+         (كويتي 8 أرقام، سعودي 9)، ومصري أرضي من غير
+         صفر (9 أرقام) وإيطالي موبايل 3… (10 أرقام) */
+      COUNTRY_CODES.forEach(function(cc){
+        if(cc !== "20" &&
+           (SUBSCRIBER_LEN[cc] || []).indexOf(d.length) >= 0)
+          add(rest, cc + d);
+      });
+      if(d.length === 9) add(rest, "20" + d);
+      if(/^3\d{9}$/.test(d)) add(rest, "39" + d);
+    }
   }
   function plausible(x){ return x.length >= 8 && x.length <= 15; }
   return { primary:primary.filter(plausible),
@@ -710,12 +769,16 @@ function normalizeForgotContact(raw){
     .replace(/[\u200B-\u200F\uFEFF\u2060-\u2069\u061C\u00AD\u202A-\u202E\u206A-\u206F\r\n\t]/g, "");
   if(!text || text.length > 500) return "";
   if(/^https?:\/\//i.test(text)){
+    /* مسافة أو تنصيص في المسار = لينك مكسور بيودّي العميل
+       لصفحة غلط؛ يترفض هنا فيطلع تحذير «مش مظبوطة» وقت
+       الحفظ، زي صيغة النطاق العاري بالظبط */
+    if(/[\s"'<>`]/.test(text)) return "";
     var host = text.replace(/^https?:\/\//i, "")
       .split(/[\/?#]/)[0];
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(host)
       ? text : "";
   }
-  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(text) &&
+  if(/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s"'<>`]*)?$/i.test(text) &&
      !/^[0-9.]+$/.test(text))
     return "https://" + text;
   var num = text.replace(/[٠-٩]/g, function(c){
@@ -809,11 +872,22 @@ function renewOptions(sub){
   }
   return [];
 }
+/* خيارات التجديد القابلة للتنفيذ فعلاً: من غير وجهة دفع
+   (إنستاباي/محفظة) الخيار المدفوع طريق مسدود في خطوة
+   الدفع، فبيتشال ويتبقى «من غير دفع» لو الرصيد غطّى
+   السعر. رقم «متابعة العملاء لنا» لوحده مش وجهة دفع،
+   فما يفتحش التجديد المدفوع ولا يتحبس العميل في النص */
+function renewUsableOptions(sub, pay){
+  var options = renewOptions(sub);
+  if(pay && (pay.instapay || pay.wallet)) return options;
+  return options.filter(function(o){ return o.p === 0; });
+}
 function canRenew(sub, data){
   var pay = payInfo(data);
   return !!(sub && sub.status !== "cancelled" &&
     renewSid(sub) != null && pay &&
-    (pay.instapay || pay.wallet));
+    (pay.instapay || pay.wallet ||
+     renewUsableOptions(sub, pay).length));
 }
 function monthsLabel(m){
   if(m === 1) return "شهر";
@@ -1882,7 +1956,7 @@ function copyFallback(text){
        prevFocus !== document.body &&
        typeof prevFocus.focus === "function" &&
        document.activeElement !== prevFocus){
-      try{ prevFocus.focus(); }catch(e2){}
+      focusNoScroll(prevFocus);
     }
   }
 }
@@ -1891,6 +1965,11 @@ function copyFallback(text){
 function renewButtonHtml(sub, index, urgent, pay){
   var sid = renewSid(sub);
   if(sid == null || !pay || sub.status === "cancelled") return "";
+  /* باقات مسعّرة موجودة بس مفيش وجهة دفع ولا خيار من غير
+     دفع: مفيش زرار يودّي لطريق مسدود. من غير باقات أصلاً
+     الزرار يفضل ويفتح «كلّم الإدارة لمعرفة السعر» */
+  if(renewOptions(sub).length &&
+     !renewUsableOptions(sub, pay).length) return "";
   if(pendingRenewal(sid, sub.end))
     return '<div class="renew-pending">طلبك وصل، في انتظار التأكيد</div>';
   return '<button type="button" class="btn-renew' +
@@ -2135,7 +2214,7 @@ function focusRenewFirst(){
   for(var i = 0; i < selectors.length; i++){
     var el = slot.querySelector(selectors[i]);
     if(el && el.focus){
-      try{ el.focus(); return; }catch(e){}
+      focusNoScroll(el); return;
     }
   }
 }
@@ -2157,8 +2236,9 @@ function openRenew(index){
   if(!sub || typeof sub !== "object" || !pay ||
      sub.status === "cancelled") return false;
   var sid = renewSid(sub);
-  var options = renewOptions(sub);
+  var options = renewUsableOptions(sub, pay);
   if(sid == null) return false;
+  if(renewOptions(sub).length && !options.length) return false;
   if(pendingRenewal(sid, sub.end)) return false;
   var slot = renewSlot(index);
   if(!slot) return false;
@@ -2202,9 +2282,7 @@ function closeRenew(fromPopstate, keepHistory, focusBack){
   if(focusBack && closedIndex != null){
     var focusBtn = document.getElementById(
       "renew-btn-" + closedIndex);
-    if(focusBtn && focusBtn.focus){
-      try{ focusBtn.focus(); }catch(e){}
-    }
+    focusNoScroll(focusBtn);
   }
   if(keepHistory || fromPopstate) return;
   releaseHistoryLayer("renew");
@@ -2346,7 +2424,7 @@ function renewMaterialCheck(state, data, payFrom){
   if(!sub || sub.status === "cancelled")
     return { changed:true, sub:sub, options:[], pay:null,
       selected:-1 };
-  var options = renewOptions(sub), pay = payInfo(data);
+  var pay = payInfo(data), options = renewUsableOptions(sub, pay);
   var chosen = state.options[state.selected] || {};
   var selected = -1;
   options.forEach(function(o, k){
@@ -2443,20 +2521,20 @@ function submitRenew(){
     showRenewMsg("اختار بتدفع منين الأول.");
     var methodField = document.querySelector(
       'input[name="renew-method"]');
-    if(methodField && methodField.focus) methodField.focus();
+    focusNoScroll(methodField);
     return Promise.resolve(false);
   }
   if(payFrom && !cleanPayerPhone(payFrom.payer)){
     showRenewMsg("اكتب رقم الموبايل اللي دفعت منه (11 رقم)");
     var payerField = document.getElementById("renew-payer");
-    if(payerField && payerField.focus) payerField.focus();
+    focusNoScroll(payerField);
     return Promise.resolve(false);
   }
   if(payFrom && !payFrom.to){
     showRenewMsg("اختار الرقم اللي حوّلت له.");
     var toField = document.querySelector(
       'input[name="renew-to"]');
-    if(toField && toField.focus) toField.focus();
+    focusNoScroll(toField);
     return Promise.resolve(false);
   }
   /* رقم الدافع هو رقم الاستلام نفسه: غالباً العميل لزق
@@ -2467,12 +2545,22 @@ function submitRenew(){
        cleanPayerPhone(payFrom.to)){
     var sameKey = cleanPayerPhone(payFrom.payer) + "|" +
       cleanPayerPhone(payFrom.to);
-    if(state.sameNumberWarned !== sameKey){
-      state.sameNumberWarned = sameKey;
+    /* دوسة مزدوجة ما تعديش التحذير: التأكيد بنفس الرقمين
+       ما يمشيش غير بعد 600ms من ظهور التحذير (نفس حارس
+       KYVARA)، وتأكيد أقدم من 5 دقائق يرجّع التحذير */
+    var sameElapsed = Date.now() -
+      (state.sameNumberWarnedAt || 0);
+    if(state.sameNumberWarned !== sameKey ||
+       sameElapsed < 600 || sameElapsed > 300000){
+      if(state.sameNumberWarned !== sameKey ||
+         sameElapsed > 300000){
+        state.sameNumberWarned = sameKey;
+        state.sameNumberWarnedAt = Date.now();
+      }
       showRenewMsg("ده رقم الاستلام نفسه، اكتب الرقم اللي " +
         "دفعت منه. لو دفعت منه فعلاً اضغط «تم الدفع» تاني.");
       var sameField = document.getElementById("renew-payer");
-      if(sameField && sameField.focus) sameField.focus();
+      focusNoScroll(sameField);
       return Promise.resolve(false);
     }
   }
@@ -2500,9 +2588,7 @@ function submitRenew(){
     if(currentLogin === session && renewState === state){
       var btn = document.getElementById("renew-send");
       if(btn) btn.disabled = false;
-      if(sendWasFocused && btn && btn.focus){
-        try{ btn.focus(); }catch(e){}
-      }
+      if(sendWasFocused) focusNoScroll(btn);
       showRenewMsg(text);
     }
     return false;
@@ -2526,9 +2612,7 @@ function submitRenew(){
          لوحدها بعد النجاح: «طلبك وصل» باينة مكان الزرار */
       /* رسالة واحدة بس: «طلبك وصل» مكان الزرار، واللوحة
          تتقفل بدل ما تكرر نفس المعنى تحتها */
-      if(sendWasFocused && elRefresh && elRefresh.focus){
-        try{ elRefresh.focus(); }catch(e){}
-      }
+      if(sendWasFocused) focusNoScroll(elRefresh);
       if(pendingSaved === false && renewState === state){
         /* العلامة ما اتحفظتش (مساحة مليانة): اللوحة تفضل
            مفتوحة بالتنبيه بدل قفل صامت وإرسال مكرر بعدين */
@@ -2545,9 +2629,7 @@ function submitRenew(){
       if(currentLogin === session && renewState === state){
         var btn = document.getElementById("renew-send");
         if(btn) btn.disabled = false;
-        if(sendWasFocused && btn && btn.focus){
-          try{ btn.focus(); }catch(e){}
-        }
+        if(sendWasFocused) focusNoScroll(btn);
         showRenewMsg("طلب التجديد ما اتبعتش، حاول تاني");
       }
       return false;
@@ -2643,10 +2725,24 @@ elResult.addEventListener("click", function(ev){
       var hint = line.querySelector &&
         line.querySelector(".copy-hint");
       if(ok){
+        /* نجاح بعد فشل: رسالة الفشل القديمة تتمسح،
+           من غير ما نمسح رسالة تانية أهم منها */
+        var copyMsg = document.getElementById("renew-msg");
+        if(copyMsg &&
+           copyMsg.textContent === "ما اتنسخش، انسخه يدوي")
+          showRenewMsg("");
         if(hint){
           hint.textContent = "اتنسخ";
+          /* إعادة النسخ بسرعة: مؤقّت الضغطة الأولى ما
+             يقطعش «اتنسخ» بتاعة الضغطة الأخيرة */
+          if(hint._copyHintTimer &&
+             typeof clearTimeout === "function")
+            clearTimeout(hint._copyHintTimer);
           if(typeof setTimeout === "function")
-            setTimeout(function(){ hint.textContent = "نسخ"; }, 1500);
+            hint._copyHintTimer = setTimeout(function(){
+              hint._copyHintTimer = null;
+              hint.textContent = "نسخ";
+            }, 1500);
         }
       }else{
         showRenewMsg("ما اتنسخش، انسخه يدوي");
@@ -2916,14 +3012,14 @@ function render(data, isCached){
             resultFocus.attrs[a];
         })) restored = cand;
       });
-      if(restored && restored.focus) restored.focus();
-      else if(elRefresh && elRefresh.focus) elRefresh.focus();
+      if(restored) focusNoScroll(restored);
+      else focusNoScroll(elRefresh);
     }catch(e){}
   }
   /* نموذج الدخول هيختفي: التركيز ما يقعش على body */
   try{
-    if(elForm.contains && elForm.contains(document.activeElement) &&
-       elRefresh.focus) elRefresh.focus();
+    if(elForm.contains && elForm.contains(document.activeElement))
+      focusNoScroll(elRefresh);
   }catch(e){}
   /* بعد الدخول النموذج يختفي: العميل شايف اشتراكه بس.
      الخروج بيرجّع النموذج */
@@ -3075,7 +3171,7 @@ function fetchBatch(candidates, password, deadline, accept){
     });
   });
 }
-/* باقي الاحتمالات في مسبح متوازي 6 من غير حواجز دفعات:
+/* باقي الاحتمالات في مسبح متوازي 3 من غير حواجز دفعات:
    دفعات 4 كانت بتخلي طلباً بطيئاً واحداً يعطّل اللي بعده،
    فالفحص ما يكملش في المهلة والباسورد الغلط يبان «مشكلة
    اتصال». أول نتيجة سليمة بترتيب الاحتمالات الأصلي تكسب،
@@ -3087,6 +3183,18 @@ function fetchBatches(candidates, password, deadline, accept){
   return new Promise(function(resolve){
     var results = new Array(candidates.length);
     var next = 0, active = 0, done = false;
+    /* الخادم رد فعلاً (404) على مرشح واحد على الأقل
+       وما فيش خطأ شبكة: المهلة لو خلصت والباقي معلّق
+       الحكم «الرقم أو كلمة المرور غلط» مش «مشكلة اتصال» */
+    function answered404(){
+      var answered = false;
+      for(var i = 0; i < results.length; i++){
+        if(!results[i]) continue;
+        if(results[i].error) return false;
+        answered = true;
+      }
+      return answered;
+    }
     /* المهلة خلصت: البحث يقف هنا ويرجع، ما يستناش حسابات
        أو طلبات معلّقة وراه والزرار يفضل معطّل */
     var hardTimer = null;
@@ -3105,8 +3213,9 @@ function fetchBatches(candidates, password, deadline, accept){
           if(results[i] && !firstError)
             firstError = results[i].error;
         }
-        resolve({ data:null,
-          error:firstError || new Error("timeout") });
+        resolve({ data:null, answered:answered404(),
+          error:answered404() ? null
+            : (firstError || new Error("timeout")) });
       }, Math.max(0, deadline - Date.now()));
     }
     function finish(value){
@@ -3128,11 +3237,16 @@ function fetchBatches(candidates, password, deadline, accept){
         if(!firstError) firstError = results[i].error;
       }
       done = true;
-      finish({ data:null, error:firstError });
+      finish({ data:null, error:firstError,
+        answered:answered404() });
       return true;
     }
     function launch(){
-      while(!done && active < 6 && next < candidates.length){
+      /* مسبح 3 بس: PBKDF2 شغل معالج، و6 متوازيين على
+         أندرويد 9 بيبطّأوا بعض والمرشح الصحيح نفسه.
+         وما فيش حساب جديد يبدأ بعد ما المهلة تخلص */
+      while(!done && active < 3 && next < candidates.length &&
+            Date.now() < deadline){
         (function(i){
           active++;
           fetchCandidate(candidates[i], password, deadline,
@@ -3238,6 +3352,12 @@ function lookupDetailed(phone, password, known, deadline){
       if(sawMalformed) return { data:null, phoneIntl:null,
         docId:null, malformed:true };
       var err = r2.error || r.error;
+      /* الخادم رد 404 على المرشحات والمهلة خلصت على
+         الباقي: دي إجابة «مش موجود» مش مشكلة اتصال،
+         فالرسالة تبقى «الرقم أو كلمة المرور غلط» */
+      if(err && err.message === "timeout" &&
+         (r2.answered || (!r.error && groups.primary.length)))
+        err = null;
       if(err) throw err;
       return { data:null, phoneIntl:null, docId:null };
     });
@@ -3277,7 +3397,17 @@ function saveCachedData(phoneIntl, docIdValue, data){
     var nowMs = Date.now();
     if(bodyText === lastCachedDataText &&
        nowMs - lastCachedDataAt >= 0 &&
-       nowMs - lastCachedDataAt < 5 * 60 * 1000) return;
+       nowMs - lastCachedDataAt < 5 * 60 * 1000){
+      /* الحارس بالذاكرة بس ما يكفيش: الكاش ممكن يتمسح
+         لتحرير مساحة أو من بره، فالتخطي بشرط وجود نفس
+         النسخة فعلاً في التخزين (نفس نمط saveAdminContact) */
+      var storedCache = loadCachedData();
+      if(storedCache &&
+         storedCache.phoneIntl === phoneIntl &&
+         storedCache.docId === docIdValue &&
+         JSON.stringify(storedCache.data) ===
+           JSON.stringify(data)) return;
+    }
     var parsedBody = JSON.parse(bodyText);
     parsedBody.ts = nowMs;
     localStorage.setItem(CACHE_KEY, JSON.stringify(parsedBody));
@@ -3630,8 +3760,21 @@ function showError(text){
 }
 var refreshWasFocused = false;
 var submitWasFocused = false, changeWasFocused = false;
+/* تحديث تلقائي هادي: ما يعطّلش الأزرار ولا يغيّر نصها،
+   فما فيش وميض كل 8 ثواني ولا ضغطة تضيع على زرار معطّل.
+   ضغطة «تحديث» يدوية أثناءه بتتخزن وتتنفذ بعده على طول */
+var lookupQuiet = false;
+var manualRefreshQueued = false;
+var pwSubmitQueued = false, pwSubmitQueuedSession = null;
 function resetLookupButtons(){
   lookupBusy = false;
+  if(lookupQuiet){
+    lookupQuiet = false;
+    submitWasFocused = false;
+    refreshWasFocused = false;
+    changeWasFocused = false;
+    return;
+  }
   elSubmit.disabled = false;
   elSubmit.textContent = "دخول";
   elRefresh.disabled = false;
@@ -3639,34 +3782,33 @@ function resetLookupButtons(){
   /* زرار اتعطّل وهو مركّز (دخول/تحديث/تغيير): التركيز
      يرجع له، فنجاح الدخول يلاقي التركيز جوه النموذج
      وينقله render لزرار التحديث */
-  if(submitWasFocused && elForm.style.display !== "none" &&
-     elSubmit.focus){
+  if(submitWasFocused && elForm.style.display !== "none"){
     submitWasFocused = false;
-    try{ elSubmit.focus(); }catch(e){}
-  }else if(refreshWasFocused && currentLogin && elRefresh.focus){
+    focusNoScroll(elSubmit);
+  }else if(refreshWasFocused && currentLogin){
     refreshWasFocused = false;
-    try{ elRefresh.focus(); }catch(e){}
-  }else if(changeWasFocused && currentLogin && elChange.focus){
+    focusNoScroll(elRefresh);
+  }else if(changeWasFocused && currentLogin){
     changeWasFocused = false;
-    try{ elChange.focus(); }catch(e){}
+    focusNoScroll(elChange);
   }
   submitWasFocused = false;
   changeWasFocused = false;
 }
 function hidePwForm(fromPopstate, focusBack){
+  pwSubmitQueued = false;
+  pwSubmitQueuedSession = null;
   if(!fromPopstate) releaseHistoryLayer("pw");
   if(typeof resetPwEyes === "function") resetPwEyes();
   elPwForm.style.display = "none";
   elPwNew.value = "";
   elPwConfirm.value = "";
   elPwMsg.style.display = "none";
-  if(focusBack && elChange && elChange.focus){
-    try{ elChange.focus(); }catch(e){}
-  }
+  if(focusBack) focusNoScroll(elChange);
 }
 /* fromSaved معناها تحديث الجلسة الحالية بنفس بياناتها */
 function doLookup(phone, password, _remember, fromSaved,
-    knownDocId, knownCid, knownPhoneIntl){
+    knownDocId, knownCid, knownPhoneIntl, quiet){
   var seq = ++lookupSeq;
   var phoneStr = cleanPhoneValue(phone);
   password = normalizePassword(password);
@@ -3722,6 +3864,7 @@ function doLookup(phone, password, _remember, fromSaved,
     }
   }
   elError.style.display = "none";
+  lookupQuiet = !!quiet;
   function invalid(msg){
     resetLookupButtons();
     showError(msg);
@@ -3736,14 +3879,17 @@ function doLookup(phone, password, _remember, fromSaved,
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر");
   lookupBusy = true;
-  submitWasFocused = document.activeElement === elSubmit;
-  changeWasFocused = document.activeElement === elChange;
-  if(document.activeElement === elRefresh)
-    refreshWasFocused = true;
-  elSubmit.disabled = true;
-  elSubmit.textContent = "بيحمّل…";
-  elRefresh.disabled = true;
-  elChange.disabled = true;
+  lookupQuiet = !!quiet;
+  if(!quiet){
+    submitWasFocused = document.activeElement === elSubmit;
+    changeWasFocused = document.activeElement === elChange;
+    if(document.activeElement === elRefresh)
+      refreshWasFocused = true;
+    elSubmit.disabled = true;
+    elSubmit.textContent = "بيحمّل…";
+    elRefresh.disabled = true;
+    elChange.disabled = true;
+  }
   /* مهلة واحدة صارمة للدخول كله 15 ثانية، مش لكل مرحلة:
      الرقم المصري الغلط بيرجع «غلط» بعد مرشحين اتنين بس،
      وبحث احتمالات الدول يقف عند الحد ده والزرار يرجع
@@ -3901,6 +4047,32 @@ function doLookup(phone, password, _remember, fromSaved,
       ? "المتابعة مش مفعّلة، كلّم الإدارة"
       : "مشكلة اتصال، حاول تاني");
     return false;
+  }).then(function(result){
+    /* ضغطة تحديث يدوية جت والتحديث التلقائي الهادي شغال:
+       تتنفذ دلوقتي بزرارها الباين بدل ما تضيع */
+    if(manualRefreshQueued){
+      manualRefreshQueued = false;
+      if(currentLogin && !lookupBusy && !pwBusy)
+        return doLookup(currentLogin.phone,
+          currentLogin.password, false, true,
+          currentLogin.docId, currentLogin.cid,
+          currentLogin.phoneIntl);
+    }
+    if(pwSubmitQueued){
+      var queuedSession = pwSubmitQueuedSession;
+      pwSubmitQueued = false;
+      pwSubmitQueuedSession = null;
+      /* جلسة التحديث الناجح كائن جديد بنفس الرقم
+         والباسورد، فالمطابقة بيهم مش بهوية الكائن */
+      if(currentLogin && queuedSession &&
+         currentLogin.phoneIntl === queuedSession.phoneIntl &&
+         currentLogin.password === queuedSession.password &&
+         !lookupBusy && !pwBusy &&
+         elPwForm.style.display !== "none" &&
+         typeof submitPwChange === "function")
+        submitPwChange(null);
+    }
+    return result;
   });
 }
 /* «نسيت الباسورد»: تحويل مباشر من غير أي رسالة (طلب أحمد
@@ -4030,24 +4202,55 @@ function fetchPublicContact(){
    وفشلها/غياب البيانات يرجع للكاش من غير تعطيل.
    ما بيعرّضش أي بيانات: بيحدّث التواصل بس */
 var forgotRefreshPromise = null;
+var forgotRefreshBackground = false;
 var lastContactRefreshAt = 0;
-function refreshAdminContact(){
-  if(forgotRefreshPromise) return forgotRefreshPromise;
+/* background = تجديد خلفي على شاشة الدخول: مستند التواصل
+   العام ودخول محفوظ بس، من غير بحث PBKDF2 ببيانات
+   مكتوبة في الخانات كل 30 ثانية والعميل بيكتب. ضغطة
+   «نسيت كلمة المرور؟» نفسها (background فاضية) هي اللي
+   تستعمل البيانات المكتوبة لو العام فشل */
+function refreshAdminContact(background){
+  if(forgotRefreshPromise){
+    if(background || !forgotRefreshBackground)
+      return forgotRefreshPromise;
+    /* ضغطة نسيت لحقت تجديداً خلفياً شغالاً: بعده، لو
+       العام ما جابش، مرحلة المستند بالبيانات المكتوبة
+       تتنفذ قبل التحويل بدل التحويل بالكاش القديم */
+    return forgotRefreshPromise.then(function(ok){
+      if(ok) return true;
+      return refreshAdminContactFromDoc(false);
+    });
+  }
+  /* ختم المحاولة يتسجل دايماً، نجحت أو فشلت أو ما فيش
+     بيانات: من غيره الفشل كان بيخلي التجديد يضرب كل
+     8 ثواني للأبد بدل كل 30 ثانية */
+  lastContactRefreshAt = Date.now();
+  forgotRefreshBackground = !!background;
   /* العام الأول: بيشتغل من غير أي بيانات دخول، فالعميل
      الجديد يوصل لتواصل أحمد قبل أول دخول. فشله (قواعد
-     لسه ما اتنشرتش/نت واقع) يكمل لمسار مستند العميل */
+     لسه ما اتنشرتش/نت واقع) يكمل لمسار مستند العميل،
+     ونجاحه بيغني عن مرحلة بحث PBKDF2 خالص */
   forgotRefreshPromise = fetchPublicContact().then(function(ok){
     forgotRefreshPromise = null;
-    if(ok){ lastContactRefreshAt = Date.now(); return true; }
-    return refreshAdminContactFromDoc();
+    forgotRefreshBackground = false;
+    if(ok) return true;
+    return refreshAdminContactFromDoc(background);
   }, function(){
     forgotRefreshPromise = null;
-    return refreshAdminContactFromDoc();
+    forgotRefreshBackground = false;
+    return refreshAdminContactFromDoc(background);
   });
   return forgotRefreshPromise;
 }
-function refreshAdminContactFromDoc(){
-  if(forgotRefreshPromise) return forgotRefreshPromise;
+function refreshAdminContactFromDoc(background){
+  if(forgotRefreshPromise){
+    if(background || !forgotRefreshBackground)
+      return forgotRefreshPromise;
+    return forgotRefreshPromise.then(function(ok){
+      if(ok) return true;
+      return refreshAdminContactFromDoc(false);
+    });
+  }
   var deadline = Date.now() + 3000;
   var saved = null;
   try{
@@ -4079,7 +4282,7 @@ function refreshAdminContactFromDoc(){
       deadline).then(function(r){
         return accept(r && r.data); },
         function(){ return null; });
-  }else if(elPhone && elPassword &&
+  }else if(!background && elPhone && elPassword &&
       digitsOnly(elPhone.value).length >= 8 &&
       validPassword(normalizePassword(elPassword.value)) &&
       typeof lookupDetailed === "function"){
@@ -4090,14 +4293,17 @@ function refreshAdminContactFromDoc(){
   }
   if(!attempt) return Promise.resolve(false);
   lastContactRefreshAt = Date.now();
+  forgotRefreshBackground = !!background;
   forgotRefreshPromise = withDeadline(attempt, deadline)
     .then(function(data){
       forgotRefreshPromise = null;
+      forgotRefreshBackground = false;
       if(!data) return false;
       saveAdminContact(data);
       return true;
     }, function(){
       forgotRefreshPromise = null;
+      forgotRefreshBackground = false;
       return false;
     });
   return forgotRefreshPromise;
@@ -4107,14 +4313,41 @@ if(elForgot && elForgot.addEventListener)
   elForgot.addEventListener("click", function(ev){
     if(ev && ev.preventDefault) ev.preventDefault();
     var seq = ++forgotPressSeq;
+    /* رد فعل فوري على الضغطة طول ما التواصل بيتجدد
+       (لحد ثواني): اللينك يبهت ويتعطّل من غير أي تغيير
+       في الكلام، ويرجع لطبيعته قبل التحويل على طول */
+    try{
+      elForgot.disabled = true;
+      if(elForgot.setAttribute){
+        elForgot.setAttribute("aria-busy", "true");
+        elForgot.setAttribute("aria-disabled", "true");
+      }
+      if(elForgot.style) elForgot.style.opacity = ".55";
+    }catch(e){}
     if(forgotFallbackTimer){
       clearTimeout(forgotFallbackTimer);
       forgotFallbackTimer = null;
     }
     clearForgotMsg();
+    /* خطأ دخول قديم («الرقم أو كلمة المرور غلط») ما يفضلش
+       باين بعد ضغطة «نسيت» والتحويل المباشر: العميل لما
+       يرجع من واتساب يلاقي الشاشة نضيفة. لو التحويل اتمنع
+       الاحتياطي بيظهر رسالته هو بعد المهلة */
+    if(elError){
+      elError.textContent = "";
+      elError.style.display = "none";
+    }
     forgotWentAway = false;
     function go(){
       if(seq !== forgotPressSeq) return;
+      try{
+        elForgot.disabled = false;
+        if(elForgot.removeAttribute){
+          elForgot.removeAttribute("aria-busy");
+          elForgot.removeAttribute("aria-disabled");
+        }
+        if(elForgot.style) elForgot.style.opacity = "";
+      }catch(e){}
       var url = forgotPasswordUrl();
       if(!url){
         showError(forgotContactText() ||
@@ -4153,6 +4386,10 @@ elForm.addEventListener("submit", function(ev){
 });
 elRefresh.addEventListener("click", function(){
   refreshWasFocused = document.activeElement === elRefresh;
+  if(currentLogin && lookupBusy && lookupQuiet && !pwBusy){
+    manualRefreshQueued = true;
+    return;
+  }
   if(currentLogin && !lookupBusy && !pwBusy)
     doLookup(currentLogin.phone, currentLogin.password, false, true,
       currentLogin.docId, currentLogin.cid, currentLogin.phoneIntl);
@@ -4171,11 +4408,15 @@ function logoutToLoginForm(){
   elActions.style.display = "none";
   elForm.style.display = "";
   elError.style.display = "none";
-  if(elPhone.focus){ try{ elPhone.focus(); }catch(e){} }
+  /* الخروج ما يركّزش على خانة الرقم: الكيبورد كانت بتطلع
+     لوحدها أول ما العميل يخرج */
 }
 elLogout.addEventListener("click", logoutToLoginForm);
 elChange.addEventListener("click", function(){
-  if(!currentLogin || lookupBusy || pwBusy) return;
+  /* تحديث تلقائي هادي شغال: فتح نموذج الباسورد ما يستناش
+     ولا يضيع، والإرسال نفسه بيستنى انتهاء التحديث */
+  if(!currentLogin || pwBusy ||
+     (lookupBusy && !lookupQuiet)) return;
   if(showingCachedData){
     showError("للعرض بس، تغيير الباسورد بعد ما النت يرجع");
     return;
@@ -4198,9 +4439,21 @@ function showPwMsg(text, isError){
   elPwMsg.className = isError ? "error" : "notice";
   elPwMsg.style.display = "block";
 }
-elPwForm.addEventListener("submit", function(ev){
-  ev.preventDefault();
-  if(pwBusy || lookupBusy || !currentLogin) return;
+function submitPwChange(ev){
+  if(ev && ev.preventDefault) ev.preventDefault();
+  if(pwBusy || !currentLogin) return;
+  if(lookupBusy){
+    /* حفظ أثناء تحديث تلقائي هادي: الضغطة تتخزن وتتنفذ
+       بعده بدل ما تضيع، والإلغاء/الخروج بيلغيها */
+    if(lookupQuiet){
+      pwSubmitQueued = true;
+      pwSubmitQueuedSession = {
+        phoneIntl:currentLogin.phoneIntl,
+        password:currentLogin.password };
+      showPwMsg("بيتبعت طلب التغيير…", false);
+    }
+    return;
+  }
   if(showingCachedData){
     showPwMsg("للعرض بس، تغيير الباسورد بعد ما النت يرجع", true);
     return;
@@ -4233,17 +4486,17 @@ elPwForm.addEventListener("submit", function(ev){
     showPwMsg(Array.from(next).length > 64
       ? "كلمة المرور أطول من 64 حرف"
       : "كلمة المرور 10 حروف أو أكثر", true);
-    try{ elPwNew.focus(); }catch(e){}
+    focusNoScroll(elPwNew);
     return;
   }
   if(next === session.password){
     showPwMsg("الجديدة زي الحالية", true);
-    try{ elPwNew.focus(); }catch(e){}
+    focusNoScroll(elPwNew);
     return;
   }
   if(confirm !== next){
     showPwMsg("التأكيد مش زي الجديدة", true);
-    try{ elPwConfirm.focus(); }catch(e){}
+    focusNoScroll(elPwConfirm);
     return;
   }
   pwBusy = true;
@@ -4255,9 +4508,8 @@ elPwForm.addEventListener("submit", function(ev){
     pwBusy = false;
     elPwSubmit.disabled = false;
     if(pwSubmitWasFocused &&
-       elPwForm.style.display !== "none" && elPwSubmit.focus){
-      try{ elPwSubmit.focus(); }catch(e){}
-    }
+       elPwForm.style.display !== "none")
+      focusNoScroll(elPwSubmit);
     /* تغيير الباسورد يمسح النسخة المحفوظة بالقديم */
     clearCachedDataFor(session.phoneIntl, session.docId);
     /* خرج أو بدّل حسابه أثناء الإرسال: الطلب وصل، والمعلّق
@@ -4293,15 +4545,15 @@ elPwForm.addEventListener("submit", function(ev){
     pwBusy = false;
     elPwSubmit.disabled = false;
     if(pwSubmitWasFocused && currentLogin === session &&
-       elPwForm.style.display !== "none" && elPwSubmit.focus){
-      try{ elPwSubmit.focus(); }catch(e){}
-    }
+       elPwForm.style.display !== "none")
+      focusNoScroll(elPwSubmit);
     if(currentLogin !== session) return;
     /* فشل إرسال (قواعد لسه ما اتنشرتش أو شبكة): الدخول
        والمعلّق القديم زي ما هما */
     showPwMsg("طلب التغيير ما اتبعتش، حاول تاني", true);
   });
-});
+}
+elPwForm.addEventListener("submit", submitPwChange);
 /* وهو مفتوح: تحديث دوري كل 8 ثواني ورجوع فوري زي تطبيق
    العميل، فقرار التجديد أو أي تغيير يبان من غير تحديث
    يدوي. بيقف مع لوحة التجديد أو الكتابة أو الإخفاء،
@@ -4324,7 +4576,7 @@ function autoRefresh(){
     var refreshGap2 = Date.now() - lastContactRefreshAt;
     if((refreshGap2 < 0 || refreshGap2 >= 30000) &&
        elForm && elForm.style.display !== "none")
-      refreshAdminContact();
+      refreshAdminContact(true);
     return;
   }
   try{
@@ -4346,15 +4598,24 @@ function autoRefresh(){
   if(autoRefreshCooldownUntil &&
      Date.now() < autoRefreshCooldownUntil &&
      autoRefreshCooldownUntil - Date.now() <= 60000) return;
+  /* هادي: الأزرار ما تتعطّلش ولا تومض كل دورة، وطلب
+     تغيير باسورد معلّق بيتجرّب في نفس البحث الهادي */
   var attempt = doLookup(currentLogin.phone, currentLogin.password,
     false, true, currentLogin.docId, currentLogin.cid,
-    currentLogin.phoneIntl);
+    currentLogin.phoneIntl, true);
   if(attempt && typeof attempt.then === "function")
     attempt.then(function(ok){
       if(ok && !showingCachedData) lastAutoRefreshAt = Date.now();
     }, function(){});
   else lastAutoRefreshAt = Date.now();
 }
+/* غلاف الأندرويد بينادي دي عند الرجوع للتطبيق
+   (onResume): تحديث فوري زي رجوع الظهور بالظبط،
+   والتكرار بيتحرس بlookupBusy وخنق الـ4 ثواني جوه
+   autoRefresh، فالرجوع المزدوج ما يعملش بحثين */
+function mySubsReturn(){ autoRefresh(); }
+if(typeof window !== "undefined")
+  window.__mySubsReturn = mySubsReturn;
 if(typeof window.addEventListener === "function"){
   window.addEventListener("popstate", renewPopstate);
   window.addEventListener("pageshow", autoRefresh);
@@ -4393,14 +4654,37 @@ function restoreSavedLogin(){
      محفوظة، العميل يشوف بياناته ويقدر يعيد بضغطة واحدة */
   if(elPhone) elPhone.value = saved.phone || "";
   if(elPassword) elPassword.value = saved.password || "";
+  /* الكاش الأول: نسخة محفوظة مطابقة للدخول المحفوظ
+     (نفس الرقم والمعرف والبصمة، ومن غير باسورد معلّق)
+     تتعرض على طول، والتحديث الشبكي بعدها يبدّلها
+     بالطازة. شبكة معلّقة ما تخبيش النسخة 15 ثانية
+     ورا شاشة دخول، ولو وقعت فعلاً مسار النسخة
+     المحفوظة الأوفلاين بيظهر بتنبيهه زي ما هو */
+  var cacheFirst = false;
+  if(!saved.pendingPassword &&
+     !loadPendingPasswordStore(saved.phoneIntl)){
+    var cached = loadCachedData();
+    if(cached && cached.phoneIntl === saved.phoneIntl &&
+       saved.docId && cached.docId === saved.docId &&
+       (!saved.cid || !cached.cid || cached.cid === saved.cid)){
+      currentLogin = { phone:saved.phone,
+        phoneIntl:saved.phoneIntl, password:saved.password,
+        docId:saved.docId,
+        cid:cached.cid || saved.cid || null,
+        pendingPassword:null, pendingPasswordTs:null };
+      saveAdminContact(cached.data);
+      render(cached.data, false);
+      cacheFirst = true;
+    }
+  }
   doLookup(saved.phone, saved.password, false, true,
-    saved.docId, saved.cid, saved.phoneIntl);
+    saved.docId, saved.cid, saved.phoneIntl, cacheFirst);
   return true;
 }
 restoreSavedLogin();
 /* عميل جديد على شاشة الدخول: هات تواصل «نسيت كلمة
    المرور» العام من دلوقتي، فالضغطة تحوّل على طول */
-refreshAdminContact();
+refreshAdminContact(true);
 /* للاختبارات بس */
 var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   docId:docId, phoneCandidates:phoneCandidates,
@@ -4413,7 +4697,8 @@ var __mySubs = { lookup:lookup, lookupDetailed:lookupDetailed,
   dismissDecisionNotice:dismissDecisionNotice,
   dismissExpiryAlert:dismissExpiryAlert,
   renewNext:renewNext, renewBack:renewBack,
-  autoRefresh:autoRefresh,
+  autoRefresh:autoRefresh, mySubsReturn:mySubsReturn,
+  focusNoScroll:focusNoScroll,
   setRenewOption:setRenewOption,
   renewNewEnd:renewNewEnd, renewDatesText:renewDatesText,
   renewPanelHtml:renewPanelHtml,
