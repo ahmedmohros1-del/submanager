@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="light dark" />
+<meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#123f7b" />
 <title>متابعة اشتراكي — KYVARA Plus</title>
 <style>
   :root{
-    --bg:#edf1f8; --surface:#ffffff; --surface2:#f3f6fc; --ink:#101c2e; --muted:#5b6b82;
-    --line:#d7e0ee; --brand:#123f7b; --brand-soft:#e1eaf7;
-    --amber:#b45309; --amber-soft:#fef3d8; --red:#b3261e; --red-soft:#fdecea;
-    --shadow:0 6px 24px rgba(11,42,91,.10);
+    --bg:#0b2a5b; --surface:#14315e; --surface2:#1a3d70; --ink:#e8eef8; --muted:#a9bedd;
+    --line:#2c5288; --brand:#7db3ec; --brand-soft:#16305a;
+    --amber:#f2b04a; --amber-soft:#3a2c10; --red:#ff8a80; --red-soft:#3d1a17;
+    --shadow:0 6px 24px rgba(0,0,0,.45);
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --bg:#0a1220; --surface:#131f33; --surface2:#1a2942; --ink:#e8eef8; --muted:#9db0c8;
-      --line:#2a3a55; --brand:#7db3ec; --brand-soft:#16305a;
+      --bg:#0b2a5b; --surface:#14315e; --surface2:#1a3d70; --ink:#e8eef8; --muted:#a9bedd;
+      --line:#2c5288; --brand:#7db3ec; --brand-soft:#16305a;
       --amber:#f2b04a; --amber-soft:#3a2c10; --red:#ff8a80; --red-soft:#3d1a17;
       --shadow:0 6px 24px rgba(0,0,0,.45);
     }
   }
   *{box-sizing:border-box}
   html,body,button,a,input,select,textarea,label{touch-action:manipulation}
-  body{margin:0;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.6;
+  body{margin:0;background:linear-gradient(180deg,#0b2a5b,#123f7b);background-attachment:fixed;color:var(--ink);font-size:14.5px;line-height:1.6;
     font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic","Noto Sans Arabic",system-ui,sans-serif}
   .wrap{min-height:100vh;min-height:100dvh;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
@@ -37,7 +37,7 @@
   .field input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
   .btn{width:100%;min-height:52px;border:1.5px solid var(--brand);background:var(--brand);color:#fff;
     border-radius:14px;padding:10px 16px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit}
-  @media (prefers-color-scheme:dark){.btn{color:#0b2a5b}}
+  .btn{color:#0b2a5b}
   .btn[disabled]{opacity:.55;cursor:wait}
   .error{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
     border-radius:12px;padding:10px 14px;margin:12px 0;display:none;
@@ -82,7 +82,7 @@
     background:transparent;color:var(--brand);border-radius:14px;font-weight:800;
     font-size:14.5px;cursor:pointer;font-family:inherit}
   .btn-renew-urgent{background:#f5c542;color:#0b2a5b;border-color:#f5c542}
-  @media (prefers-color-scheme:dark){.btn-renew-urgent{color:#0b2a5b}}
+  .btn-renew-urgent{color:#0b2a5b}
   .renew-pending{margin-top:11px;background:var(--brand-soft);color:var(--brand);
     border-radius:14px;padding:11px;text-align:center;font-weight:800}
   .renew-panel{margin-top:11px;border:1px solid var(--line);background:var(--surface);
@@ -100,7 +100,7 @@
     background:var(--brand-soft);color:var(--muted);font-weight:800;font-size:15px}
   .renew-step.on{color:var(--brand)}
   .renew-step.on .step-num{background:var(--brand);color:#fff}
-  @media (prefers-color-scheme:dark){.renew-step.on .step-num{color:#0b2a5b}}
+  .renew-step.on .step-num{color:#0b2a5b}
   .step-line{flex:1;height:2.5px;border-radius:99px;background:var(--line);
     margin:16px 8px 0}
   .step-line.on{background:var(--brand)}
@@ -171,7 +171,7 @@
   .badge,.meta,.renew-plan{font-size:13.5px}
   .btn-renew{background:#f5c542;color:#0b2a5b;border-color:#f5c542;
     font-size:15.5px;min-height:52px}
-  @media (prefers-color-scheme:dark){.btn-renew{color:#0b2a5b}}
+  .btn-renew{color:#0b2a5b}
   .renew-title{font-size:16.5px}
   /* حركة خفيفة بس: ضغطة الزرار وفتحة لوحة التجديد،
      من غير أي تغيير في الشكل أو الألوان أو المقاسات */
