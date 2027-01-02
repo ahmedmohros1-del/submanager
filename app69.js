@@ -957,10 +957,23 @@ function syncMergePlatformPlans(winner, loser){
        ترجع السعر في الدمج اللي بعده */
     cur.seenBoth = true;
     var a = cur.plan, b = pn;
+    /* سعر تالف (سالب/نص مش رقم/object) مش تصفير مقصود:
+       ما يكسبش بختمه الأحدث على سعر صالح، وإلا باقة
+       مسعّرة تتصفّر من payload تالف وتختفي من العميل.
+       الصفر الصريح رقم صالح ويفضل يكسب بختمه زي ما هو */
+    function validPrice(p){
+      if(typeof p === "number") return isFinite(p) && p >= 0;
+      if(typeof p === "string" && p.trim() !== "")
+        return num(p) > 0 || /^[0٠۰٠]+([.,٫][0٠۰٠]+)?$/
+          .test(p.trim());
+      return false;
+    }
+    var aValid = validPrice(a.price), bValid = validPrice(b.price);
     /* a من الفائز أو b منه: ختم الباقة الأحدث يكسب،
        وبعده المسعّرة تكسب الصفر، وبعده باقة الفائز */
     var aPu = num(a._pu), bPu = num(b._pu), pickB = null;
-    if(aPu !== bPu) pickB = bPu > aPu;
+    if(aValid !== bValid) pickB = bValid;
+    else if(aPu !== bPu) pickB = bPu > aPu;
     else if((num(a.price) > 0) !== (num(b.price) > 0))
       pickB = num(b.price) > 0;
     else pickB = fromWinner && !cur.fromWinner;
@@ -1558,7 +1571,8 @@ function syncMergePayloads(a, b){
          اللي يحتفظ بالمعرّف الأصلي هو صاحب أصغر نص ثابت في
          مجموعة التكرار، والباقي معرّفه من بصمة محتواه */
       var rawIds = Object.create(null),
-        dupGroups = Object.create(null), keepers = [];
+        dupGroups = Object.create(null), keepers = [],
+        droppedDup = typeof Set !== "undefined" ? new Set() : [];
       list.forEach(function(r0){
         if(!r0 || typeof r0 !== "object" || Array.isArray(r0)) return;
         var rawId0 = r0.id == null ? "" : String(r0.id);
@@ -1569,6 +1583,33 @@ function syncMergePayloads(a, b){
       Object.keys(dupGroups).forEach(function(rawId0){
         var group = dupGroups[rawId0];
         if(group.length < 2){ keepers.push(group[0]); return; }
+        /* سجل تجديد مكرر جوه نفس الطرف (موافقة ورفض لنفس
+           الطلب): الموافقة اتنفذت فعلاً فتكسب لوحدها،
+           والباقي ما يتعادش تسميته dup- ويعيش كسجل تاريخ
+           متناقض — نفس قاعدة الدمج بين جهازين تحت */
+        if(c === "renewalLog"){
+          var approved = group.filter(function(r0){
+            return r0.status === "approved";
+          });
+          if(approved.length &&
+             approved.length < group.length){
+            var best = approved[0];
+            approved.forEach(function(r0){
+              var at = Math.max(num(r0.decidedAt), num(r0._u)),
+                bestAt = Math.max(num(best.decidedAt),
+                  num(best._u));
+              if(at > bestAt || (at === bestAt &&
+                 syncStable(r0) > syncStable(best))) best = r0;
+            });
+            keepers.push(best);
+            group.forEach(function(r0){
+              if(r0 === best) return;
+              if(droppedDup.add) droppedDup.add(r0);
+              else droppedDup.push(r0);
+            });
+            return;
+          }
+        }
         var keeper = group[0], keeperText = syncStable(group[0]);
         for(var gi = 1; gi < group.length; gi++){
           var text = syncStable(group[gi]);
@@ -1581,6 +1622,8 @@ function syncMergePayloads(a, b){
         baseCounts = Object.create(null);
       list.forEach(function(r0){
         if(!r0 || typeof r0 !== "object" || Array.isArray(r0)) return;
+        if(droppedDup.has ? droppedDup.has(r0)
+                           : droppedDup.indexOf(r0) >= 0) return;
         var r = r0, rawId = r.id == null ? "" : String(r.id);
         if(!rawId || !(keeperSet ? keeperSet.has(r0)
                                  : keepers.indexOf(r0) >= 0)){
@@ -2599,8 +2642,13 @@ function syncListDevices(password){
     /* قفل/إيقاف حصل والقائمة بتتجاب: النتيجة ما ترجعش
        تملأ الحالة اللي القفل مسحها */
     if(syncS.stateGen !== gen) return syncS.devices;
-    syncS.devices = docs.map(function(d){
-      var f = d.fields || {};
+    /* عنصر تالف (null أو غير كائن) جوه القائمة ما يوقّعش
+       السرد كله: يتخطى والسليم يكمل */
+    syncS.devices = docs.filter(function(d){
+      return d && typeof d === "object" && !Array.isArray(d);
+    }).map(function(d){
+      var f = (d.fields && typeof d.fields === "object")
+        ? d.fields : {};
       var parts = String(d.name || "").split("/");
       return {
         id:parts[parts.length - 1] || "",
@@ -2614,8 +2662,13 @@ function syncListDevices(password){
             .slice(0, 80).join("").replace(/\s+/g, " ").trim();
           return nm || "جهاز";
         })(),
-        lastSeen:f.lastSeen && f.lastSeen.timestampValue
-          ? Date.parse(f.lastSeen.timestampValue) : 0
+        /* تاريخ تالف Date.parse بيرجع NaN مش صفر، وNaN
+           يبوّظ مقارنة الترتيب فيتصدر الجهاز التالف */
+        lastSeen:(function(){
+          var t = f.lastSeen && f.lastSeen.timestampValue
+            ? Date.parse(f.lastSeen.timestampValue) : 0;
+          return isFinite(t) ? t : 0;
+        })()
       };
     }).sort(function(a, b){ return b.lastSeen - a.lastSeen; });
     syncS.lastListAt = Date.now();

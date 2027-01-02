@@ -1425,19 +1425,26 @@ function portalMaskedMatchesKnown(desired, masked){
    إعدادات، والخانة الفاضية تمسحه. فشله (قواعد لسه ما
    اتنشرتش) ما يعطّلش نشر العملاء، وبيتعاد بهدوء */
 var portalPublicContact = { value:null, okAt:0, tryAt:0,
-  busy:false };
-function portalPublishPublicContact(password){
-  if(!state || !password || portalPublicContact.busy ||
-     typeof syncApi !== "function")
+  busy:false, rerun:false };
+function portalPublishPublicContact(password, forceRerun){
+  if(!state || !password || typeof syncApi !== "function")
     return Promise.resolve(false);
+  /* تغيير/إفراغ الخانة أثناء نشر شغال ما يضيعش: نعلّم
+     إعادة، ولما الشغال يخلص القيمة الحالية تتنشر لوحدها
+     (المزامنة ممكن تكون موقوفة يدوياً أو التطبيق يتقفل
+     بعد الحفظ، فمفيش دورة جاية تعوّض) */
+  if(portalPublicContact.busy){
+    portalPublicContact.rerun = true;
+    return Promise.resolve(true);
+  }
   var value = portalPaySettings().contact || "";
   var now = Date.now();
-  if(portalPublicContact.value === value &&
+  if(!forceRerun && portalPublicContact.value === value &&
      portalPublicContact.okAt &&
      now - portalPublicContact.okAt >= 0 &&
      now - portalPublicContact.okAt < 10 * 60 * 1000)
     return Promise.resolve(true);
-  if(portalPublicContact.value === value &&
+  if(!forceRerun && portalPublicContact.value === value &&
      portalPublicContact.tryAt &&
      now - portalPublicContact.tryAt >= 0 &&
      now - portalPublicContact.tryAt < 60000 &&
@@ -1455,16 +1462,24 @@ function portalPublishPublicContact(password){
           contact:{ stringValue:value },
           updatedAt:{ integerValue:String(syncNowMs()) } } }) })
     : syncApi(password, "/public/contact", { method:"DELETE" });
+  function finish(ok){
+    portalPublicContact.busy = false;
+    if(ok) portalPublicContact.okAt = Date.now();
+    var rerun = portalPublicContact.rerun;
+    portalPublicContact.rerun = false;
+    var desired = value;
+    try{ desired = portalPaySettings().contact || ""; }
+    catch(e){}
+    if(desired !== value)
+      return portalPublishPublicContact(password);
+    if(rerun && !ok)
+      return portalPublishPublicContact(password, true);
+    return ok;
+  }
   return req.then(function(r){
-    portalPublicContact.busy = false;
-    if(r.ok || (!value && r.status === 404)){
-      portalPublicContact.okAt = Date.now();
-      return true;
-    }
-    return false;
+    return finish(!!(r.ok || (!value && r.status === 404)));
   }, function(){
-    portalPublicContact.busy = false;
-    return false;
+    return finish(false);
   });
 }
 function portalPublish(password, force, freshSync, isRetry, explicit){
