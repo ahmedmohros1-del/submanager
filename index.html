@@ -484,7 +484,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.71";
+  return "نسخة التطبيق: 3.72";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن
@@ -524,6 +524,19 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
      (نت قطع) كانت ممكن تفعّل نسخة أقدم منتظرة */
   var updateVersionConfirmedNewer = false;
   var updateActivationPending = false;
+  var updateWaitingTyping = false;
+  var updateWaitingSeq = 0;
+  /* أي إنهاء لانتظار الكتابة (فحص فشل/مهلة/رجوع لورا/
+     اختفاء الشريط) يرجّع الزرار والنص ويلغي مؤقّت
+     الانتظار، وإلا الزرار يفضل معطّلاً والنص عالقاً */
+  function resetUpdateWaiting(){
+    updateWaitingTyping = false;
+    updateWaitingSeq++;
+    var txt = document.getElementById("updateBarText");
+    if(txt) txt.textContent = "فيه تحديث جديد";
+    var btn = document.getElementById("updateBtn");
+    if(btn) btn.disabled = false;
+  }
   /* مقارنة أرقام نسخ بصيغة 3.27: الأحدث بس هو اللي يتعرض
      جنب «تحديث»، والأقدم/المساوي يفضل «تحديث» بس */
   function appVersionNewer(candidate, running){
@@ -571,6 +584,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
           /* الفحص ما أكّدش حاجة: ضغطة معلقة ما تفضلش
              عالقة، والشريط يفضل لضغطة تانية تعيد الفحص */
           updateActivationPending = false;
+          resetUpdateWaiting();
         }
         if(timer) clearTimeout(timer);
         timer = null;
@@ -617,6 +631,7 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
             /* رقم مشوّه أو رد فاضي: مفيش تأكيد، فمفيش
                تفعيل، ورقم ظهور سابق ما يفضلش على الزرار */
             updateActivationPending = false;
+            resetUpdateWaiting();
             if(btn && v) btn.textContent = "تحديث";
           }
           fitUpdateBar();
@@ -625,12 +640,13 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
           done();
           /* الفحص فشل (نت قطع): الضغطة المعلقة تتلغي
              والشريط يفضل، وضغطة تانية تعيد الفحص */
-          if(isLatest) updateActivationPending = false;
+          if(isLatest){ updateActivationPending = false; resetUpdateWaiting(); }
         });
-    }catch(e){ done(); updateActivationPending = false; }
+    }catch(e){ done(); updateActivationPending = false; resetUpdateWaiting(); }
   }
   var updateIsDowngrade = false;
   function hideUpdateBar(){
+    resetUpdateWaiting();
     var bar = document.getElementById("updateBar");
     if(bar && bar.classList && bar.classList.add)
       bar.classList.add("hidden");
@@ -662,7 +678,6 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
     return ["checkbox","radio","file","button","submit","reset",
       "image","hidden","range","color"].indexOf(type) < 0;
   }
-  var updateWaitingTyping = false;
   function activateUpdate(){
     if(updateIsDowngrade){ hideUpdateBar(); return; }
     if(!updateVersionConfirmedNewer){
@@ -678,13 +693,17 @@ if("serviceWorker" in navigator && !window.AndroidBridge){
          كتابة ويشتغل لوحده، من غير ضغطة تانية */
       if(!updateWaitingTyping){
         updateWaitingTyping = true;
+        updateWaitingSeq++;
         var txt = document.getElementById("updateBarText");
         if(txt) txt.textContent = "هيتحدث لما تخلص كتابة";
         fitUpdateBar();
         var btn = document.getElementById("updateBtn");
         if(btn) btn.disabled = true;
       }
-      setTimeout(activateUpdate, 1000);
+      var myWaitSeq = updateWaitingSeq;
+      setTimeout(function(){
+        if(myWaitSeq === updateWaitingSeq) activateUpdate();
+      }, 1000);
       return;
     }
     updateWaitingTyping = false;
