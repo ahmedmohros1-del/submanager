@@ -3534,13 +3534,39 @@ document.addEventListener("click", function(ev){
     ? ev.target.closest("[data-action]") : null;
   if(!el) return;
   var action = el.getAttribute("data-action");
-  if(action === "sync-now") syncNow().then(function(){
-    if(typeof render === "function") render();
-  });
+  if(action === "sync-now"){
+    /* الزرار يتعطّل باين لحد ما المزامنة تخلص، فالضغطة
+       التانية ما تبقاش صامتة ولا تعمل مزامنتين فوق بعض */
+    if(el.disabled) return;
+    el.disabled = true;
+    var syncNowDone = function(){
+      el.disabled = false;
+      if(typeof render === "function") render();
+    };
+    try{ syncNow().then(syncNowDone, syncNowDone); }
+    catch(e){ el.disabled = false; throw e; }
+  }
   else if(action === "sync-stop") syncDisable();
-  else if(action === "sync-firstjoin")
-    syncFirstJoin(el.getAttribute("data-choice") || "merge")
-      .then(function(){ if(typeof render === "function") render(); });
+  else if(action === "sync-firstjoin"){
+    /* كل اختيارات أول انضمام تتعطّل مع بعض لحد ما الاختيار
+       يخلص، فما يداسش اختيارين متناقضين ورا بعض */
+    if(el.disabled) return;
+    var choiceBtns = document.querySelectorAll ?
+      document.querySelectorAll('[data-action="sync-firstjoin"]')
+      : [el];
+    choiceBtns.forEach(function(b){ b.disabled = true; });
+    var firstJoinDone = function(){
+      choiceBtns.forEach(function(b){ b.disabled = false; });
+      if(typeof render === "function") render();
+    };
+    try{
+      syncFirstJoin(el.getAttribute("data-choice") || "merge")
+        .then(firstJoinDone, firstJoinDone);
+    }catch(e){
+      choiceBtns.forEach(function(b){ b.disabled = false; });
+      throw e;
+    }
+  }
 });
 
 /* للاختبارات بس */

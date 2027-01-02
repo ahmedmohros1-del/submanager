@@ -16,6 +16,7 @@
 "use strict";
 
 var portalToggleBusy = false;
+var portalPasswordSaveBusy = false;
 var portalS = { lastFingerprint:"", statusText:"", busy:false, rerun:false,
   lastCustomerCount:0, lastCheckAt:0, docIdsDirty:false,
   retryTimer:null, failRetries:0, lastIdValidateAt:0,
@@ -4459,19 +4460,34 @@ document.addEventListener("click", function(ev){
     portalPasswordFocusEdit(id);
   }
   else if(action === "portal-password-save"){
+    /* ضغطة مزدوجة على حفظ كلمة المرور ما تحفظش مرتين:
+       الزرار يتعطّل باين لحد ما الحفظ يخلص */
+    if(el.disabled || portalPasswordSaveBusy) return;
     var cust = (state.customers || []).filter(function(x){
       return x.id === id; })[0];
     var field = document.getElementById("portalPasswordInput");
     if(!cust || !field) return;
     var result = portalSetPassword(cust, field.value);
     if(!result.ok){ toast(result.error); field.focus(); return; }
+    portalPasswordSaveBusy = true;
+    el.disabled = true;
     portalPasswordEditingId = null;
     portalPasswordDraft = null;
     /* الحفظ بيطبع السجل للمزامنة، والمزامنة بعدها بتنشر كلمة
        المرور الجديدة وتمسح مستند القديمة، فتبطل تشتغل على طول */
-    saveAndRender("اتغيرت كلمة المرور ✅").then(function(saved){
+    var pwSaveDone = function(saved){
+      portalPasswordSaveBusy = false;
+      el.disabled = false;
       if(saved) portalPublishExplicit();
-    });
+    };
+    try{
+      saveAndRender("اتغيرت كلمة المرور ✅")
+        .then(pwSaveDone, function(){ pwSaveDone(false); });
+    }catch(e){
+      portalPasswordSaveBusy = false;
+      el.disabled = false;
+      throw e;
+    }
   }
   else if(action === "renewal-confirm"){
     portalConfirmRenewal(id);
@@ -4503,14 +4519,23 @@ document.addEventListener("click", function(ev){
     var apply = function(){
       if(portalToggleBusy) return;
       portalToggleBusy = true;
+      el.disabled = true;
       state.settings.portalEnabled = turningOn;
       portalS.lastFingerprint = "";
-      saveAndRender(turningOn ? "اشتغلت متابعة العملاء ✅"
-                              : "وقفت متابعة العملاء")
-      .then(function(ok){
+      var toggleDone = function(ok){
         portalToggleBusy = false;
+        el.disabled = false;
         if(ok) portalPublishExplicit();
-      });
+      };
+      try{
+        saveAndRender(turningOn ? "اشتغلت متابعة العملاء ✅"
+                                : "وقفت متابعة العملاء")
+        .then(toggleDone, function(){ toggleDone(false); });
+      }catch(e){
+        portalToggleBusy = false;
+        el.disabled = false;
+        throw e;
+      }
     };
     if(turningOn) apply();
     else openConfirm("إيقاف",

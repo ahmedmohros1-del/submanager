@@ -91,7 +91,7 @@
   .btn-block{width:100%}
   .btn-big{width:100%;min-height:52px;font-size:14.5px;border-radius:14px}
   .btn-sm{min-height:42px;padding:7px 13px;font-size:12.5px;border-radius:11px}
-  .btn[disabled]{opacity:.55;cursor:wait}
+  .btn[disabled]{opacity:.7;cursor:wait}
 
   /* التخطيط */
   #topbar{position:sticky;top:0;z-index:30;background:var(--bg);padding:14px 16px 8px;
@@ -105,14 +105,14 @@
     border-top:1px solid var(--line);display:flex;justify-content:center;
     padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))}
   #bottomNav .nav-inner{display:flex;width:100%;max-width:820px}
-  #bottomNav button{flex:1;background:none;border:none;padding:8px 2px 6px;font-size:12.5px;font-weight:700;
+  #bottomNav button{flex:1;background:none;border:none;padding:8px 2px 6px;font-size:13px;font-weight:700;
     color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px}
   #bottomNav button .nav-ico{font-size:19px;line-height:1.15}
   #bottomNav button.active{color:var(--brand)}
   #bottomNav button.active .nav-ico{background:var(--brand-soft);border-radius:999px;padding:2px 13px}
   #bottomNav .nav-ico-wrap{position:relative;display:inline-flex}
   #bottomNav .nav-badge{position:absolute;top:-5px;inset-inline-end:-12px;min-width:18px;height:18px;
-    padding:0 5px;border-radius:999px;background:#b3261e;color:#fff;font-size:11px;
+    padding:0 5px;border-radius:999px;background:#b3261e;color:#fff;font-size:12px;
     font-weight:800;line-height:18px;text-align:center}
 
   /* البطاقات */
@@ -166,7 +166,7 @@
   .count-box .lbl{color:var(--muted);font-weight:700;font-size:13.5px}
 
   /* المالية: كروت أخف وأصغر بطلب أحمد، من غير تغيير باقي الشاشات */
-  .finance-view .period-mode{display:flex;gap:6px;flex-wrap:wrap}
+  .finance-view .period-mode{display:flex;gap:10px;flex-wrap:wrap}
   .finance-view .period-mode-btn{flex:1 1 auto;min-height:36px;padding:6px 9px;
     border:1px solid var(--line);border-radius:999px;background:var(--surface);
     color:var(--muted);font-size:12.5px;font-weight:700;line-height:1.3}
@@ -215,7 +215,8 @@
   body.modal-open #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}
   /* الكيبورد مفتوح: الشريط السفلي يختفي بدل ما يطفو فوقه ويتداس بالغلط */
   body.kb-open #bottomNav{display:none}
-  body.kb-open{padding-bottom:12px}
+  /* حشوة الجسم المحجوزة للشريط تفضل زي ما هي والكيبورد مفتوح،
+     فالمحتوى ما ينطش لتحت لما الشريط يختفي */
 
   /* الإعدادات: أقسام مجمعة بهدوء، نفس ألوان التطبيق */
   .settings-card{padding:16px;content-visibility:visible;contain-intrinsic-size:none}
@@ -297,6 +298,19 @@
      التبويبات، وفتح قسم إعدادات. شفافية/انزلاق بسيط من
      غير تغيير مقاس أو لون أو ترتيب */
   .btn{transition:transform .12s ease}
+  /* رد فعل ضغطة لكل زرار/صف قابل للدوس، والعناوين
+     الاختيارية تتلون بخلفية البراند الخفيفة وهي مضغوطة */
+  #gearBtn,#bottomNav button,.dur-row button,.icon-btn,
+  .settings-toggle,.renewal-head,.period-mode-btn,.count-box,
+  #updateBtn{transition:transform .12s ease,background-color .12s ease}
+  #gearBtn:active,#bottomNav button:active,.dur-row button:active,
+  .icon-btn:active,.settings-toggle:active,.renewal-head:active,
+  .period-mode-btn:active,.count-box:active,#updateBtn:active{
+    transform:scale(.98)}
+  .plan-dur,.check-label{transition:background-color .12s ease}
+  .plan-dur:active,.check-label:active{background:var(--brand-soft)}
+  /* شريط التحديث يزق المحتوى بهدوء بدل نطة مفاجئة */
+  body{transition:padding-top .18s ease}
   @keyframes sdFadeIn{from{opacity:0}to{opacity:1}}
   @keyframes sdModalIn{from{opacity:0;transform:translateY(14px)}
     to{opacity:1;transform:none}}
@@ -305,7 +319,13 @@
   #view.view-in{animation:sdFadeIn .15s ease-out}
   .settings-body.acc-in{animation:sdFadeIn .15s ease-out}
   @media (prefers-reduced-motion:reduce){
-    .btn{transition:none}
+    .btn,#gearBtn,#bottomNav button,.dur-row button,.icon-btn,
+    .settings-toggle,.renewal-head,.period-mode-btn,.count-box,
+    #updateBtn,.plan-dur,.check-label,body{transition:none}
+    #gearBtn:active,#bottomNav button:active,.dur-row button:active,
+    .icon-btn:active,.settings-toggle:active,.renewal-head:active,
+    .period-mode-btn:active,.count-box:active,#updateBtn:active{
+      transform:none}
     .modal-back,.modal,#view.view-in,.settings-body.acc-in{
       animation:none}
   }
@@ -321,6 +341,7 @@ body.update-bar-on{padding-top:var(--update-bar-h,60px)}
 body.update-bar-on #topbar{top:var(--update-bar-h,60px)}
 #updateBar button{background:#fff;color:#123f7b;border:0;border-radius:12px;
   padding:6px 14px;font-size:15.5px;font-weight:600;min-height:44px}
+#updateBtn[disabled]{opacity:.55;cursor:wait}
 </style>
 </head>
 <body>
@@ -463,7 +484,7 @@ function swStatusText(){
 /* نسخة التطبيق في الإعدادات: الرقم مكتوب في ملفات النسخة
    نفسها، فبيتحدث مع ملفات التحديث اللي نزلت واشتغلت */
 function appVersionText(){
-  return "نسخة التطبيق: 3.70";
+  return "نسخة التطبيق: 3.71";
 }
 /* جوه غلاف أندرويد الملفات بتتقدم محلياً والتحديث من
    شريط الغلاف نفسه: تسجيل SW هناك مالوش لازمة وممكن

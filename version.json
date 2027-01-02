@@ -1,6 +1,6 @@
 {
- "version": "socialdeals-088367",
- "appVersion": "3.70",
+ "version": "socialdeals-088368",
+ "appVersion": "3.71",
  "files": [
   "app1.js",
   "app20.js",
@@ -19,7 +19,7 @@
   "portal.html"
  ],
  "hashes": {
-  "app1.js": "9a2a20f04f7e88229f01fec0edd7c51b7cbfb53310488020f5ae629da6bce27d",
+  "app1.js": "01cc23c38be1109ba325c13b915c7a49f2518c24944b17b79534d5af7039ba0c",
   "app20.js": "008ed82a3275ce7654e96c338c49e3fd0db3e546cdf8ab800ac1ee61470b0e8c",
   "app4.js": "85c76c05136352d3271194bb364e23879bfc69f3f4079df526e6659d6ec18754",
   "app42.js": "fd88049797ca147fb8983b6d455d2ce1ee61206c4d691bc499445dc613595d25",
@@ -27,12 +27,12 @@
   "app5.js": "e520a2cd10e41c41216fdd16f8945dd4a1c3ef415ac056f335f890d823ea51d4",
   "app56.js": "f6e22ba711c4266b3fccbd0a24a648b21c48ac936e6ff275d9ace8452d3bd5cd",
   "app59.js": "c88bd708e195b2cf0a4874350d26ee9e051ddeb6429e4ddcff0a5054f2196e08",
-  "app69.js": "12cf9565892e53e4fdc87a85619eb3b9f0ac2bfc5f60e63cda64fef468ba5d8a",
-  "app70.js": "f04dfcf28a2b5e9308a8b7c05455cfd037f09c49a8e214930d9b8a6a6f1de5bc",
+  "app69.js": "991749007773047556d009b17620a09bcf1ef0b9134b75c0f25b3687dc6adb31",
+  "app70.js": "ca94a3fedb3ddd10b206de2175c00abff0ff3cc0df9561437fdd3933f89f4a1e",
   "icon.svg": "6c68473628feca65c9d9820652073fae1e49fb80d5419d9fab2d1218394bef0d",
-  "index.html": "e6e906e7f55e1ebea536f415064f6a9817cc167385209238e7573538c0649864",
+  "index.html": "8a7dbecc3f94e2e9433e2361d75a027fb834eb0b151a2dd78fb860554550daf5",
   "manifest.webmanifest": "44d09669e64e9ca947677a8fd4906b6a1db83623759f53bf74f3c48cc87e13a5",
-  "sw.js": "5b1a5c890ab75bac30152bef85bdabadeb25e6ad37f27f6ff020681684375d8c",
-  "portal.html": "5cd85e22ecd0f723c78bbdd31e9e38921ca0a133b5e7c499452aaccaec19252e"
+  "sw.js": "9a860e95a35ab6d69b6282100dd47fbcfca7543df842a3a5dd578e67e3d5eb4a",
+  "portal.html": "21028bdaa7a22d9404684cfa48279f8b046820d324d861423ffaec4d571da0e4"
  }
 }

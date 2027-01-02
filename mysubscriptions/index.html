@@ -1,4 +1,4 @@
-<!-- KYVARA Plus 2.31 (mysub-000231) -->
+<!-- KYVARA Plus 2.32 (mysub-000232) -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -50,6 +50,8 @@
     border-radius:14px;padding:10px 16px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit}
   @media (prefers-color-scheme:dark){.btn{color:#0b2a5b}}
   .btn[disabled]{opacity:.55;cursor:wait}
+  .renew-payer[disabled]{opacity:.7;cursor:wait}
+  .btn-show-all[disabled]{opacity:.55;cursor:wait}
   .error{background:var(--red-soft);border:1px solid var(--red);color:var(--red);
     border-radius:12px;padding:10px 14px;margin:12px 0;display:none;
     overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
@@ -219,11 +221,11 @@
     <form id="loginForm" novalidate>
       <div class="field">
         <label for="phone">رقم الواتساب</label>
-        <input id="phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" required>
+        <input id="phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" enterkeyhint="next" placeholder="01xxxxxxxxx" required>
       </div>
       <div class="field">
         <label for="password">كلمة المرور</label>
-        <input id="password" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="current-password" required>
+        <input id="password" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="current-password" enterkeyhint="done" required>
       </div>
       <div class="error" id="error" role="alert" aria-live="assertive"></div>
       <button class="btn" id="submitBtn" type="submit">دخول</button>
@@ -238,11 +240,11 @@
     <form id="pwForm" novalidate style="display:none">
       <div class="field">
         <label for="pwNew">كلمة المرور الجديدة</label>
-        <input id="pwNew" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
+        <input id="pwNew" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" enterkeyhint="next" required>
       </div>
       <div class="field">
         <label for="pwConfirm">تأكيد كلمة المرور الجديدة</label>
-        <input id="pwConfirm" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" required>
+        <input id="pwConfirm" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" autocomplete="new-password" enterkeyhint="done" required>
       </div>
       <div class="error" id="pwMsg" role="alert" aria-live="assertive"></div>
       <div class="pw-actions">
@@ -2187,7 +2189,8 @@ function renewPanelHtml(sub, index, options, selected, pay, currency, step){
   html += '</div>';
   html += '<div class="pay-head">الرقم اللي دفعت منه</div>' +
     '<input class="renew-payer" id="renew-payer" type="tel" dir="ltr" ' +
-    'inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" ' +
+    'inputmode="tel" autocomplete="tel" enterkeyhint="done" ' +
+    'placeholder="01xxxxxxxxx" ' +
     'value="' + esc(saved.payerPhone ||
       (function(){ try{ sessionStorage.removeItem("msPayerDraft");
         return sessionStorage.getItem("msPayerDraft:" +
@@ -2241,6 +2244,23 @@ function focusRenewFirst(){
     }
   }
 }
+/* اللوحة تيجي لأول الشاشة عند الفتح وتغيير الخطوة،
+   فالعميل ما يدورش عليها تحت الكارت */
+function scrollRenewPanel(){
+  try{
+    if(!renewState) return;
+    var slot = renewSlot(renewState.index);
+    var panel = slot && slot.querySelector ?
+      slot.querySelector(".renew-panel") : null;
+    if(panel && panel.scrollIntoView){
+      var reduced = typeof window !== "undefined" &&
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      panel.scrollIntoView({ block:"start",
+        behavior:reduced ? "auto" : "smooth" });
+    }
+  }catch(e){}
+}
 function openRenew(index){
   if(renewBusy || !lastData || !currentLogin) return false;
   /* اللوحة مفتوحة لنفس الاشتراك أصلاً (زرار تجديد التنبيه
@@ -2281,6 +2301,7 @@ function openRenew(index){
   renewOpen = true;
   pushRenewHistory();
   focusRenewFirst();
+  scrollRenewPanel();
   return true;
 }
 function closeRenew(fromPopstate, keepHistory, focusBack){
@@ -2318,6 +2339,7 @@ function renderRenewStep(){
     renewState.options, renewState.selected, renewState.pay,
     renewState.currency, renewState.step);
   focusRenewFirst();
+  scrollRenewPanel();
   return true;
 }
 function renewNext(){
@@ -2522,6 +2544,28 @@ function applyRenewChanged(state, check, data, session){
       "كلّم الإدارة");
   }
 }
+/* أثناء الإرسال: خانات الدفع والاختيارات ورقم الدافع
+   والرجوع يتعطّلوا باينين، والنسخ يفضل شغال */
+function setRenewSendBusy(on, keepSendDisabled){
+  try{
+    var send = document.getElementById("renew-send");
+    if(send) send.disabled = on || !!keepSendDisabled;
+    var payer = document.getElementById("renew-payer");
+    if(payer) payer.disabled = !!on;
+    if(document.querySelectorAll){
+      var fields = document.querySelectorAll(
+        'input[name="renew-method"], input[name="renew-to"], ' +
+        '[data-renew-back]');
+      for(var i = 0; i < fields.length; i++){
+        fields[i].disabled = !!on;
+        var lab = fields[i].parentNode;
+        if(lab && lab.classList &&
+           lab.classList.contains("renew-chip") && lab.style)
+          lab.style.opacity = on ? ".55" : "";
+      }
+    }
+  }catch(e){}
+}
 function submitRenew(){
   if(renewBusy || !renewState || renewState.sent || !currentLogin)
     return Promise.resolve(false);
@@ -2605,12 +2649,12 @@ function submitRenew(){
   var sendBtn = document.getElementById("renew-send");
   var sendWasFocused = !!sendBtn &&
     document.activeElement === sendBtn;
-  if(sendBtn) sendBtn.disabled = true;
+  setRenewSendBusy(true);
   function abortRenew(text){
     renewBusy = false;
     if(currentLogin === session && renewState === state){
+      setRenewSendBusy(false);
       var btn = document.getElementById("renew-send");
-      if(btn) btn.disabled = false;
       if(sendWasFocused) focusNoScroll(btn);
       showRenewMsg(text);
     }
@@ -2639,6 +2683,7 @@ function submitRenew(){
       if(pendingSaved === false && renewState === state){
         /* العلامة ما اتحفظتش (مساحة مليانة): اللوحة تفضل
            مفتوحة بالتنبيه بدل قفل صامت وإرسال مكرر بعدين */
+        setRenewSendBusy(false, true);
         showRenewMsg("طلبك وصل، بس مساحة الجهاز مليانة " +
           "ما تبعتش الطلب تاني");
         return true;
@@ -2650,8 +2695,8 @@ function submitRenew(){
       /* فشل إرسال (شبكة أو قواعد لسه ما اتنشرتش): مفيش معلّق
          يتحفظ، والخانة تفضل مفتوحة للمحاولة تاني */
       if(currentLogin === session && renewState === state){
+        setRenewSendBusy(false);
         var btn = document.getElementById("renew-send");
-        if(btn) btn.disabled = false;
         if(sendWasFocused) focusNoScroll(btn);
         showRenewMsg("طلب التجديد ما اتبعتش، حاول تاني");
       }
@@ -2791,7 +2836,23 @@ elResult.addEventListener("click", function(ev){
     /* لوحة التجديد مفتوحة وفيها مكتوب: «عرض الكل» يتأجل
        لقفلة اللوحة زي التحديث التلقائي، بدل قفلها ومسح
        رقم الدافع. closeRenew بينفذ الرسم المؤجل */
-    if(renewOpen){ deferredRender = true; return; }
+    if(renewOpen){
+      deferredRender = true;
+      /* الضغطة تبان على الزرار نفسه لحد قفلة اللوحة،
+         وضغطة تانية ترجّعها باينة مش إلغاء صامت */
+      var cancelledN = hit.el.getAttribute ?
+        hit.el.getAttribute("data-cancelled-count") : "";
+      hit.el.textContent = showAllSubs
+        ? "إخفاء الملغي"
+        : "عرض الكل (" + cancelledN + " ملغي)";
+      if(hit.el.setAttribute){
+        hit.el.setAttribute("data-show-all",
+          showAllSubs ? "0" : "1");
+        hit.el.setAttribute("aria-pressed",
+          showAllSubs ? "true" : "false");
+      }
+      return;
+    }
     if(!showAllSubs) window.scrollTo(0, 0);
     if(lastData) render(lastData);
     return;
@@ -3673,6 +3734,8 @@ function forgotPasswordUrl(){
 function showAllButtonHtml(cancelledCount){
   if(!cancelledCount) return "";
   return '<button type="button" class="btn-show-all" ' +
+    'data-cancelled-count="' + cancelledCount + '" ' +
+    'aria-pressed="' + (showAllSubs ? "true" : "false") + '" ' +
     'data-show-all="' + (showAllSubs ? "0" : "1") + '">' +
     (showAllSubs ? "إخفاء الملغي"
       : "عرض الكل (" + cancelledCount + " ملغي)") + '</button>';
@@ -3764,6 +3827,20 @@ function clearLogin(){
   docIdCache = {};
   docIdCacheCount = 0;
   lookupBusy = false;
+  /* خروج أثناء إرسال تجديد/باسورد ما يسيبش العلم مشغولاً
+     فيقفل على اللي يدخل بعده، والأزرار ترجع لطبيعتها */
+  renewBusy = false;
+  pwBusy = false;
+  manualRefreshQueued = false;
+  if(typeof elRefresh !== "undefined" && elRefresh){
+    elRefresh.disabled = false;
+    elRefresh.textContent = "🔄 تحديث";
+    if(elRefresh.style) elRefresh.style.opacity = "";
+    if(elRefresh.removeAttribute)
+      elRefresh.removeAttribute("aria-busy");
+  }
+  if(typeof elPwCancel !== "undefined" && elPwCancel)
+    elPwCancel.disabled = false;
   lookupSeq++; /* أي بحث شغال ما يرجّعش الدخول بعد الخروج */
 }
 function showError(text){
@@ -3790,6 +3867,17 @@ var submitWasFocused = false, changeWasFocused = false;
 var lookupQuiet = false;
 var manualRefreshQueued = false;
 var pwSubmitQueued = false, pwSubmitQueuedSession = null;
+/* رد فعل باين لضغطة تحديث أثناء تحديث هادي: الزرار
+   يخفت ويقول إنه بيحدّث لحد ما الضغطة تتنفذ وتخلص */
+function setRefreshFeedback(on){
+  if(!elRefresh) return;
+  elRefresh.textContent = on ? "🔄 بيحدّث…" : "🔄 تحديث";
+  if(elRefresh.style) elRefresh.style.opacity = on ? ".55" : "";
+  if(on && elRefresh.setAttribute)
+    elRefresh.setAttribute("aria-busy", "true");
+  else if(elRefresh.removeAttribute)
+    elRefresh.removeAttribute("aria-busy");
+}
 function resetLookupButtons(){
   lookupBusy = false;
   if(lookupQuiet){
@@ -3797,11 +3885,13 @@ function resetLookupButtons(){
     submitWasFocused = false;
     refreshWasFocused = false;
     changeWasFocused = false;
+    if(!manualRefreshQueued) setRefreshFeedback(false);
     return;
   }
   elSubmit.disabled = false;
   elSubmit.textContent = "دخول";
-  elRefresh.disabled = false;
+  elRefresh.disabled = !!pwBusy;
+  setRefreshFeedback(false);
   elChange.disabled = false;
   /* زرار اتعطّل وهو مركّز (دخول/تحديث/تغيير): التركيز
      يرجع له، فنجاح الدخول يلاقي التركيز جوه النموذج
@@ -3912,6 +4002,7 @@ function doLookup(phone, password, _remember, fromSaved,
     elSubmit.disabled = true;
     elSubmit.textContent = "بيحمّل…";
     elRefresh.disabled = true;
+    if(currentLogin) setRefreshFeedback(true);
     elChange.disabled = true;
   }
   /* مهلة واحدة صارمة للدخول كله 15 ثانية، مش لكل مرحلة:
@@ -4079,6 +4170,8 @@ function doLookup(phone, password, _remember, fromSaved,
        تتنفذ دلوقتي بزرارها الباين بدل ما تضيع */
     if(manualRefreshQueued){
       manualRefreshQueued = false;
+      if(!(currentLogin && !lookupBusy && !pwBusy))
+        setRefreshFeedback(false);
       if(currentLogin && !lookupBusy && !pwBusy)
         return doLookup(currentLogin.phone,
           currentLogin.password, false, true,
@@ -4404,6 +4497,20 @@ if(elForgot && elForgot.addEventListener)
        وبعدها حوّل على طول؛ الفشل يحوّل بالكاش */
     refreshAdminContact().then(go, go);
   });
+/* Enter في الرقم ينقل لكلمة المرور، وفي الجديدة للتأكيد،
+   بدل إرسال ناقص أو ضغطة ضايعة */
+elPhone.addEventListener("keydown", function(ev){
+  if(ev && (ev.key === "Enter" || ev.keyCode === 13)){
+    if(ev.preventDefault) ev.preventDefault();
+    try{ elPassword.focus(); }catch(e){}
+  }
+});
+elPwNew.addEventListener("keydown", function(ev){
+  if(ev && (ev.key === "Enter" || ev.keyCode === 13)){
+    if(ev.preventDefault) ev.preventDefault();
+    try{ elPwConfirm.focus(); }catch(e){}
+  }
+});
 elForm.addEventListener("submit", function(ev){
   ev.preventDefault();
   /* بحث شغال أصلاً: إرسال تاني بالEnter ما يعملش بحث
@@ -4415,6 +4522,7 @@ elRefresh.addEventListener("click", function(){
   refreshWasFocused = document.activeElement === elRefresh;
   if(currentLogin && lookupBusy && lookupQuiet && !pwBusy){
     manualRefreshQueued = true;
+    setRefreshFeedback(true);
     return;
   }
   if(currentLogin && !lookupBusy && !pwBusy)
@@ -4530,11 +4638,17 @@ function submitPwChange(ev){
   pwBusy = true;
   var pwSubmitWasFocused = document.activeElement === elPwSubmit;
   elPwSubmit.disabled = true;
+  /* التحديث والإلغاء يتعطّلوا باينين أثناء الإرسال بدل
+     ضغطة صامتة ما تعملش حاجة */
+  elRefresh.disabled = true;
+  elPwCancel.disabled = true;
   showPwMsg("بيتبعت طلب التغيير…", false);
   sendPasswordChange(session.phoneIntl, session.password, next)
   .then(function(){
     pwBusy = false;
     elPwSubmit.disabled = false;
+    elRefresh.disabled = false;
+    elPwCancel.disabled = false;
     if(pwSubmitWasFocused &&
        elPwForm.style.display !== "none")
       focusNoScroll(elPwSubmit);
@@ -4572,6 +4686,8 @@ function submitPwChange(ev){
   }, function(){
     pwBusy = false;
     elPwSubmit.disabled = false;
+    elRefresh.disabled = false;
+    elPwCancel.disabled = false;
     if(pwSubmitWasFocused && currentLogin === session &&
        elPwForm.style.display !== "none")
       focusNoScroll(elPwSubmit);

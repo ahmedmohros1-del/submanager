@@ -3512,6 +3512,10 @@ function enterApp(){
     try{ applyBackupResultOnEnter(); }catch(e){}
   }
   render(); resetIdle();
+  /* ارتفاع الشريط السفلي الفعلي يتحسب مرة بعد أول رسم
+     ناجح بعد الدخول، فآخر المحتوى ما يتغطاش ولا ينط
+     مع أول تنقل */
+  if(typeof syncNavHeight === "function") syncNavHeight();
   /* الجلسة بتتحفظ مع كل دخول ناجح عشان الرجوع من الخلفية ما
      يطلبش كلمة مرور حتى لو النظام قتل العملية */
   sessionSaveKey();
